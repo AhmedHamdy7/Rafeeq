@@ -6,6 +6,7 @@ use App\Domains\Notification\Support\Notifier;
 use App\Domains\Outbox\Enums\OutboxEventType;
 use App\Domains\Outbox\Jobs\PublishOutboxEvent;
 use App\Domains\Outbox\Models\OutboxEvent;
+use App\Domains\Undo\Support\UndoWindow;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -61,6 +62,12 @@ final class Outbox
             return null;
         }
 
+        $window = UndoWindow::current();
+
+        if ($window !== null) {
+            $availableAt = $availableAt === null || $availableAt->lt($window->until) ? $window->until : $availableAt;
+        }
+
         $event = new OutboxEvent;
 
         $event->forceFill([
@@ -73,6 +80,8 @@ final class Outbox
             'occurred_at' => $occurredAt ?? CarbonImmutable::now(),
             'available_at' => $availableAt,
         ])->save();
+
+        $window?->captured((string) $event->id);
 
         $job = PublishOutboxEvent::dispatch($event->id)
             ->onQueue((string) config('rafeeq.outbox.queue'))

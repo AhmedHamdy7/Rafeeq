@@ -10,6 +10,8 @@ use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\SeatApproval;
 use App\Domains\Booking\Support\SeatAvailabilityChecker;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -280,6 +282,15 @@ final readonly class ApproveSeatRequestAction
                     'skippedDays' => implode(',', array_map(fn (ScheduledTrip $day): string => $day->trip_date->toDateString(), $waiting)),
                 ]);
             }
+
+            $changes = CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
+                ->add((string) $approver->id, CardKind::SeatRequest, (string) $request->id);
+
+            foreach ($bookings as $booking) {
+                $changes->add((string) $request->passenger_user_id, CardKind::Booking, (string) $booking->getKey());
+            }
+
+            $changes->flush();
 
             return new SeatApproval($request, $member, $bookings, $skipped, $codes);
         });

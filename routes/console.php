@@ -8,7 +8,9 @@ use App\Domains\Notification\Models\Message;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\Payment\Models\PaymentWebhook;
+use App\Domains\Shared\Models\IdempotencyKey;
 use App\Domains\Shared\Support\SystemHealth;
+use App\Domains\Undo\Models\UndoToken;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -346,6 +348,8 @@ Schedule::command('model:prune', ['--model' => [
      * UNDELIVERED row is kept for ever, because it is the only evidence the mechanism failed.
      */
     OutboxEvent::class,
+    IdempotencyKey::class,
+    UndoToken::class,
 ]])
     ->dailyAt('04:45')
     ->timezone('Africa/Cairo')

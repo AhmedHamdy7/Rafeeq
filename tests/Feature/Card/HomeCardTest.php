@@ -1,0 +1,98 @@
+<?php
+
+use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Driver\Models\Vehicle;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    Storage::fake('documents');
+
+    $this->driverToken = approvedDriver(phone: '01012345678', devicePublicId: 'driver-1');
+    $this->commuteId = readyCommute($this->driverToken, Vehicle::sole()->id);
+    test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/publish")->assertOk();
+
+    $this->trip = ScheduledTrip::query()->orderBy('trip_date')->firstOrFail();
+    $this->riderToken = verifiedPassenger('01112223344', device: 'pax-1');
+});
+
+function homeOf(string $token, string $path = '/api/v1/home'): array
+{
+    return test()->flushHeaders()->withToken($token)->getJson($path)->assertOk()->json('data');
+}
+
+it('shows a waiting request as the passenger Home card (P3.3)', function () {
+    $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
+
+    $home = homeOf($this->riderToken);
+
+    expect($home['upNext']['label'])->toBe('up_next')
+        ->and($home['upNext']['seeAllCount'])->toBe(1)
+        ->and($home['upNext']['homeCard']['kind'])->toBe('seat_request')
+        ->and($home['upNext']['homeCard']['id'])->toBe($requestId)
+        ->and($home['upNext']['homeCard']['card']['tag'])->toBe('WAITING')
+        ->and($home['upNext']['homeCard']['card']['reason'])->toBe('waiting_for_driver')
+        ->and($home['upNext']['homeCard']['card']['steps'])->toBe(['requested', 'booked', 'ride_day', 'done'])
+        ->and($home['upNext']['homeCard']['title']['commitment'])->toBe('one_ride')
+        ->and($home['upNext']['homeCard']['stack'])->toBeNull()
+        ->and($home['needsYouCount'])->toBe(0);
+});
+
+it('shows the booked ride once the driver accepts (P4.1 → P5.0)', function () {
+    $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
+    $bookingId = approveSeat($this->driverToken, $requestId);
+
+    $card = homeOf($this->riderToken)['upNext']['homeCard'];
+
+    expect($card['kind'])->toBe('booking')
+        ->and($card['id'])->toBe($bookingId)
+        ->and($card['card']['tag'])->toBe('BOOKED')
+        ->and($card['card']['reason'])->toBeIn(['booked', 'today']);
+});
+
+it('puts a new pickup suggestion above everything that does not need her (P4.3b)', function () {
+    $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
+    SeatRequest::query()->whereKey($requestId)->update(['status' => 'counteroffered']);
+
+    $home = homeOf($this->riderToken);
+
+    expect($home['upNext']['homeCard']['card']['tag'])->toBe('NEEDS_YOU')
+        ->and($home['upNext']['homeCard']['card']['reason'])->toBe('pickup_suggested')
+        ->and($home['upNext']['homeCard']['card']['stepLabel'])->toBe('your_answer')
+        ->and($home['needsYouCount'])->toBe(1);
+});
+
+it('answers upNext null when nothing waits (P4.2d)', function () {
+    expect(homeOf($this->riderToken)['upNext'])->toBeNull();
+});
+
+it('puts a new request first on the driver Home (H7)', function () {
+    $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
+
+    $home = homeOf($this->driverToken, '/api/v1/driver/home');
+
+    expect($home['upNext']['label'])->toBe('needs_you')
+        ->and($home['upNext']['homeCard']['kind'])->toBe('seat_request')
+        ->and($home['upNext']['homeCard']['id'])->toBe($requestId)
+        ->and($home['upNext']['homeCard']['card']['reason'])->toBe('request_new')
+        ->and($home['upNext']['homeCard']['request']['id'])->toBe($requestId)
+        ->and($home['needsYouCount'])->toBeGreaterThanOrEqual(1);
+});
+
+it('shows the next drive once nothing needs the driver (H8)', function () {
+    $home = homeOf($this->driverToken, '/api/v1/driver/home');
+
+    expect($home['upNext']['homeCard']['kind'])->toBe('drive')
+        ->and($home['upNext']['homeCard']['card']['reason'])->toBeIn(['drive_next', 'drive_today'])
+        ->and($home['upNext']['label'])->toBeIn(['up_next', 'today']);
+});
+
+it('shows a paused trip on the driver Home (H15)', function () {
+    CommuteOffer::query()->whereKey($this->commuteId)->update(['operation' => 'paused', 'paused_at' => now(), 'paused_from' => now()->toDateString()]);
+
+    $home = homeOf($this->driverToken, '/api/v1/driver/home');
+
+    expect($home['upNext']['homeCard']['card']['reason'])->toBe('trip_paused')
+        ->and($home['upNext']['label'])->toBe('paused');
+});

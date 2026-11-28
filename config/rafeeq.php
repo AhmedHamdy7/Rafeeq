@@ -343,6 +343,20 @@ return [
 
     'home' => [
         'ended_journey_fresh_hours' => (int) env('RAFEEQ_HOME_ENDED_FRESH_HOURS', 24),
+        'etag_timezone' => 'Africa/Cairo',
+        'etag_max_age_seconds' => (int) env('RAFEEQ_HOME_ETAG_MAX_AGE_SECONDS', 300),
+    ],
+
+    'ui' => [
+        'undo_seconds' => 10,
+    ],
+
+    'undo' => [
+        'keep_hours' => 1,
+    ],
+
+    'idempotency' => [
+        'keep_hours' => 24,
     ],
 
     'api' => [
@@ -1072,6 +1086,10 @@ return [
          * why the two are cached separately (see CachingGeoEngine).
          */
         'route_cache_days' => 30,
+
+        'walk_meters_per_minute' => 80,
+        'walk_detour_factor_percent' => 130,
+        'walk_cache_days' => 30,
 
         'road_keep_days' => 30,
         'road_refresh_days' => 7,

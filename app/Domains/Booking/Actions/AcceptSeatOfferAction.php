@@ -22,6 +22,8 @@ use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\SeatAcceptance;
 use App\Domains\Booking\Support\WaitlistEligibility;
 use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\ScheduleLock;
@@ -379,6 +381,11 @@ final readonly class AcceptSeatOfferAction
             if ($replaced !== null) {
                 $this->tellDriverReplaced($trip, $request, NotificationType::SeatReplacementAccepted);
             }
+
+            CardChanges::of((string) $request->passenger_user_id, CardKind::SeatOffer, (string) $offer->getKey())
+                ->add((string) $request->passenger_user_id, CardKind::Booking, (string) $booking->getKey())
+                ->add((string) $booking->driver_profile_id, CardKind::Booking, (string) $booking->getKey())
+                ->flush();
 
             return new SeatAcceptance($booking, $released);
         });

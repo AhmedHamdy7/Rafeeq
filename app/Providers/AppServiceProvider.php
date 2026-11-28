@@ -7,6 +7,7 @@ use App\Domains\Admin\Support\LiveTripBoard;
 use App\Domains\Admin\Support\MemberDirectory;
 use App\Domains\Admin\Support\SafetyCaseQueue;
 use App\Domains\Admin\Support\TeamAlerts;
+use App\Domains\Card\Support\NextBoundary;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
@@ -99,6 +100,8 @@ class AppServiceProvider extends ServiceProvider
          * network. `google` falls back to it on any provider failure, so a Google outage degrades
          * estimates rather than taking publishing or booking down.
          */
+        $this->app->scoped(NextBoundary::class);
+
         $this->app->singleton(GeoQueryEngine::class, fn () => new CachingGeoEngine(
             match (config('rafeeq.geo.engine')) {
                 'straight_line' => new StraightLineGeoEngine,

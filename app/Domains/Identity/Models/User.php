@@ -4,6 +4,7 @@ namespace App\Domains\Identity\Models;
 
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Card\Support\UserState;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Enums\AccountStatus;
@@ -61,6 +62,11 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasUlids, Notifiable, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::created(fn (self $user) => UserState::ensure((string) $user->getKey()));
+    }
 
     protected function casts(): array
     {

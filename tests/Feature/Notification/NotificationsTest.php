@@ -112,6 +112,11 @@ it('tells the passenger when the driver says no, without repeating the driver no
         ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['note' => 'My sister is joining that week'])
         ->assertOk();
 
+    expect(inboxOf($this->pax))->toHaveCount(0);
+
+    test()->travel((int) config('rafeeq.ui.undo_seconds') + 1)->seconds();
+    test()->artisan('outbox:publish')->assertExitCode(0);
+
     $note = inboxOf($this->pax)->sole();
 
     expect($note->type)->toBe('seat_declined')

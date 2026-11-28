@@ -16,6 +16,8 @@ use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\BookingEventLog;
 use App\Domains\Booking\Support\FreeCancel;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Group\Enums\GroupMemberStatus;
@@ -577,6 +579,10 @@ final readonly class CancelBookingAction
             if ($notify) {
                 $this->tellTheOtherSide($booking, $trip, $actorType);
             }
+
+            CardChanges::of((string) $booking->passenger_user_id, CardKind::Booking, (string) $booking->getKey())
+                ->add((string) $booking->driver_profile_id, CardKind::Booking, (string) $booking->getKey())
+                ->flush();
 
             return $booking;
         });

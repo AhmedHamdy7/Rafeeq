@@ -5,6 +5,9 @@ namespace App\Domains\Booking\Actions;
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Models\SeatOffer;
+use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
@@ -65,6 +68,12 @@ final readonly class DeclineSeatOfferAction
             if ($offer->replaces_booking_id !== null) {
                 $this->tellDriver($offer);
             }
+
+            CardChanges::of(
+                (string) SeatRequest::query()->whereKey($offer->seat_request_id)->value('passenger_user_id'),
+                CardKind::SeatOffer,
+                (string) $offer->getKey(),
+            )->flush();
 
             return $offer;
         });

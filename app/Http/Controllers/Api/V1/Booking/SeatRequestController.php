@@ -262,13 +262,13 @@ final class SeatRequestController extends Controller
     #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::NotFound)]
     public function reject(Request $request, string $seatRequest, RespondToSeatRequestAction $action): JsonResponse
     {
-        $rejected = $action->reject(
+        [$rejected, $undo] = $action->reject(
             $this->forMyCommute($request, $seatRequest),
             $request->user(),
             $request->input('note'),
         );
 
-        return ApiResponse::success(new SeatRequestResource($rejected));
+        return ApiResponse::success(new SeatRequestResource($rejected), meta: ['undo' => $undo->toUndo()]);
     }
 
     /**

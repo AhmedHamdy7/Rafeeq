@@ -8,6 +8,8 @@ use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Booking\Support\SeatApproval;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteGuards;
@@ -171,6 +173,10 @@ final readonly class CounterofferAction
                 'commuteId' => $request->commute_offer_id,
             ]);
 
+            CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
+                ->add((string) $driver->id, CardKind::SeatRequest, (string) $request->id)
+                ->flush();
+
             return $request;
         });
     }
@@ -271,6 +277,10 @@ final readonly class CounterofferAction
             'status' => SeatRequestStatus::CounterofferDeclined->value,
             'counteroffer_answered_at' => now(),
         ])->save();
+
+        CardChanges::of((string) $passenger->id, CardKind::SeatRequest, (string) $request->id)
+            ->add($request->counteroffered_by === null ? null : (string) $request->counteroffered_by, CardKind::SeatRequest, (string) $request->id)
+            ->flush();
 
         if ($request->counterofferedBy !== null) {
             Notifier::send($request->counterofferedBy, NotificationType::SeatCounterofferDeclined, params: [

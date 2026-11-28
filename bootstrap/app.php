@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Middleware\AggregateEtag;
+use App\Http\Middleware\BumpUserStateOnWrite;
 use App\Http\Middleware\EnforceMinimumAppVersion;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureAdminMfaIsConfirmed;
 use App\Http\Middleware\EnsureAdminSessionIsFresh;
 use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Http\Middleware\EnsureTestingApiIsOn;
+use App\Http\Middleware\Idempotent;
 use App\Http\Middleware\InjectTestingFaults;
 use App\Http\Middleware\RequiresVerification;
 use App\Http\Middleware\SetLocaleFromHeader;
@@ -71,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // X-App-Platform and X-App-Version — see the class.
             EnforceMinimumAppVersion::class,
             InjectTestingFaults::class,
+            BumpUserStateOnWrite::class,
         ]);
 
         /*
@@ -117,6 +121,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // §Security). Applied per route group in routes/web.php.
             'admin.mfa' => EnsureAdminMfaIsConfirmed::class,
             'admin.fresh' => EnsureAdminSessionIsFresh::class,
+            'etag.aggregate' => AggregateEtag::class,
+            'idempotent' => Idempotent::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

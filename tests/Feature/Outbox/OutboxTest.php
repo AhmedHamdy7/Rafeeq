@@ -129,9 +129,11 @@ it('announces a freed seat on the day’s channel, carrying the id its offers ca
  * "a seat opened" with no queue to hear it is a message to an empty room.
  */
 it('announces nothing when nobody is waiting', function () {
+    $before = OutboxEvent::query()->count();
+
     app(OfferSeatToWaitlistAction::class)->forTrip($this->trip, 1);
 
-    expect(OutboxEvent::query()->where('type', '!=', OutboxEventType::Notification->value)->count())->toBe(0);
+    expect(OutboxEvent::query()->count())->toBe($before);
 });
 
 /**

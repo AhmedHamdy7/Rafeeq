@@ -59,12 +59,14 @@ use App\Http\Controllers\Api\V1\Testing\TestingStatesController;
 use App\Http\Controllers\Api\V1\Testing\TestingSuspensionController;
 use App\Http\Controllers\Api\V1\Testing\TestingToolsController;
 use App\Http\Controllers\Api\V1\Testing\TestingTripsController;
+use App\Http\Controllers\Api\V1\Testing\TestingUndoController;
 use App\Http\Controllers\Api\V1\Trip\AttendanceController;
 use App\Http\Controllers\Api\V1\Trip\DriverTripController;
 use App\Http\Controllers\Api\V1\Trip\NavigationRouteController;
 use App\Http\Controllers\Api\V1\Trip\TripController;
 use App\Http\Controllers\Api\V1\Trip\TripLocationController;
 use App\Http\Controllers\Api\V1\Trip\WaitTimerController;
+use App\Http\Controllers\Api\V1\Undo\UndoController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -136,6 +138,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('ratings/reports/{report}/decide', [TestingRecordsController::class, 'decideReport']);
         Route::delete('driver/vehicles/{vehicle}', [TestingRecordsController::class, 'deleteVehicle']);
         Route::post('seat-offers/{offer}/close', [TestingTripsController::class, 'closeOffer']);
+        Route::post('undo/{token}/expire', [TestingUndoController::class, 'expire']);
         Route::post('commute-demands/{demand}/expire', [TestingTripsController::class, 'expireDemand']);
         Route::post('notifications', [TestingTripsController::class, 'writeNotification']);
         Route::post('bookings/{booking}/dispute/decide', [TestingCasesController::class, 'decideDispute']);
@@ -470,8 +473,9 @@ Route::prefix('v1')->group(function (): void {
          * reachable by anyone, because the role switch lives on it and a passenger who
          * taps "drive" needs an answer rather than a 403.
          */
-        Route::get('home', [HomeController::class, 'passenger'])->middleware('account.active');
-        Route::get('driver/home', [HomeController::class, 'driver'])->middleware('account.active');
+        Route::get('home', [HomeController::class, 'passenger'])->middleware(['account.active', 'etag.aggregate:home']);
+        Route::get('driver/home', [HomeController::class, 'driver'])->middleware(['account.active', 'etag.aggregate:driver_home']);
+        Route::post('undo/{token}', UndoController::class);
 
         /*
          * The Safety Centre (Chapter 10).
@@ -704,9 +708,9 @@ Route::prefix('v1')->group(function (): void {
          */
         Route::get('seat-offers', [SeatOfferController::class, 'index']);
         Route::get('seat-offers/{offer}', [SeatOfferController::class, 'show']);
-        Route::post('seat-offers/groups/{group}/accept', [SeatOfferController::class, 'acceptGroup']);
-        Route::post('seat-offers/groups/{group}/decline', [SeatOfferController::class, 'declineGroup']);
-        Route::post('seat-offers/{offer}/accept', [SeatOfferController::class, 'accept']);
+        Route::post('seat-offers/groups/{group}/accept', [SeatOfferController::class, 'acceptGroup'])->middleware('idempotent');
+        Route::post('seat-offers/groups/{group}/decline', [SeatOfferController::class, 'declineGroup'])->middleware('idempotent');
+        Route::post('seat-offers/{offer}/accept', [SeatOfferController::class, 'accept'])->middleware('idempotent');
 
         /*
          * Her two answers to a waiting list, both of which cost her nothing (Feature 03 v5 §8).
@@ -716,7 +720,7 @@ Route::prefix('v1')->group(function (): void {
          * detail: a single inconvenient Tuesday must not cost a woman a place she waited weeks for
          * and have her ask the driver to approve her all over again.
          */
-        Route::post('seat-offers/{offer}/decline', [SeatOfferController::class, 'decline']);
+        Route::post('seat-offers/{offer}/decline', [SeatOfferController::class, 'decline'])->middleware('idempotent');
         Route::patch('seat-requests/{seatRequest}/availability', [SeatRequestController::class, 'availability']);
 
         Route::delete('seat-requests/{seatRequest}', [SeatRequestController::class, 'withdraw']);
@@ -786,7 +790,7 @@ Route::prefix('v1')->group(function (): void {
         // The driver's side of the same conversation.
         Route::get('driver/seat-requests', [SeatRequestController::class, 'inbox']);
         Route::get('driver/seat-requests/{seatRequest}', [SeatRequestController::class, 'driverShow']);
-        Route::post('driver/seat-requests/{seatRequest}/approve', [SeatRequestController::class, 'approve']);
+        Route::post('driver/seat-requests/{seatRequest}/approve', [SeatRequestController::class, 'approve'])->middleware('idempotent');
         Route::post('driver/seat-requests/{seatRequest}/reject', [SeatRequestController::class, 'reject']);
         Route::post('driver/seat-requests/{seatRequest}/waitlist', [SeatRequestController::class, 'waitlist']);
 
@@ -800,7 +804,7 @@ Route::prefix('v1')->group(function (): void {
          */
         Route::get('driver/seat-requests/{seatRequest}/counteroffer-options', [SeatRequestController::class, 'counterofferOptions']);
         Route::post('driver/seat-requests/{seatRequest}/counteroffer', [SeatRequestController::class, 'counteroffer']);
-        Route::post('seat-requests/{seatRequest}/counteroffer/accept', [SeatRequestController::class, 'acceptCounteroffer']);
+        Route::post('seat-requests/{seatRequest}/counteroffer/accept', [SeatRequestController::class, 'acceptCounteroffer'])->middleware('idempotent');
         Route::post('seat-requests/{seatRequest}/counteroffer/decline', [SeatRequestController::class, 'declineCounteroffer']);
 
         Route::get('driver/trips', [DriverTripController::class, 'index']);
@@ -852,7 +856,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('change-proposals', [ChangeProposalController::class, 'mine']);
         Route::get('change-proposals/{proposal}', [ChangeProposalController::class, 'show']);
-        Route::post('change-proposals/{proposal}/respond', [ChangeProposalController::class, 'respond']);
+        Route::post('change-proposals/{proposal}/respond', [ChangeProposalController::class, 'respond'])->middleware('idempotent');
 
         /*
          * The money (PAY-08 → PAY-17, PAY-34 → PAY-37).
@@ -933,7 +937,7 @@ Route::prefix('v1')->group(function (): void {
          * else gets a 404, a cancelled booking included.
          */
         Route::get('trips/{trip}', [TripController::class, 'show']);
-        Route::post('trips/{trip}/start', [TripController::class, 'start']);
+        Route::post('trips/{trip}/start', [TripController::class, 'start'])->middleware('idempotent');
         Route::post('trips/{trip}/status', [TripController::class, 'advance']);
         Route::post('trips/{trip}/complete', [TripController::class, 'complete']);
 

@@ -248,6 +248,8 @@ it('generates a document describing every /v1 route', function () {
         'DELETE /v1/testing/account',
         'POST /v1/testing/trips/{trip}/departure',
         'POST /v1/testing/trips/{trip}/position',
+        'POST /v1/testing/undo/{token}/expire',
+        'POST /v1/undo/{token}',
         'POST /v1/testing/driver/vehicles/{vehicle}/approve',
         'POST /v1/testing/driver/vehicles/{vehicle}/reject',
         'POST /v1/testing/debt/payments/{payment}/confirm',

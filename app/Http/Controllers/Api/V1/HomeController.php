@@ -12,6 +12,11 @@ use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\CancellationBatch;
 use App\Domains\Booking\Support\WaitlistEligibility;
+use App\Domains\Card\Support\DriverHomeCards;
+use App\Domains\Card\Support\HomePriority;
+use App\Domains\Card\Support\NextBoundary;
+use App\Domains\Card\Support\PassengerHomeCards;
+use App\Domains\Card\ValueObjects\HomeCandidate;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
@@ -37,6 +42,7 @@ use App\Domains\Notification\Models\Notification;
 use App\Domains\Rating\Actions\SubmitRatingAction;
 use App\Domains\Rating\Support\RatingPrompts;
 use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Trip\Actions\StartTripAction;
 use App\Domains\Verification\Support\VerificationCentre;
 use App\Http\Controllers\Controller;
@@ -134,8 +140,21 @@ final class HomeController extends Controller
         SubmitRatingAction $ratings,
         SuggestAlternativesAction $alternatives,
         RatingPrompts $prompts,
+        NextBoundary $boundary,
+    ): JsonResponse {
+        return ReadConnection::run(fn (): JsonResponse => $this->passengerHome($request, $ratings, $alternatives, $prompts, $boundary));
+    }
+
+    private function passengerHome(
+        Request $request,
+        SubmitRatingAction $ratings,
+        SuggestAlternativesAction $alternatives,
+        RatingPrompts $prompts,
+        NextBoundary $boundary,
     ): JsonResponse {
         $user = $request->user();
+        $journey = $this->nextJourney($request, $ratings, $alternatives);
+        $candidates = PassengerHomeCards::candidates((string) $user->id, $journey, $boundary);
 
         return ApiResponse::success([
             /*
@@ -162,7 +181,9 @@ final class HomeController extends Controller
 
             'suspension' => $this->suspension($user),
             'ratingPrompt' => $prompts->for($user),
-            'nextJourney' => $this->nextJourney($request, $ratings, $alternatives),
+            'upNext' => HomePriority::forPassenger($candidates)?->toArray(),
+            'needsYouCount' => count(array_filter($candidates, fn (HomeCandidate $candidate): bool => $candidate->card->needsYou())),
+            'nextJourney' => $journey,
             'canceledTrip' => $this->canceledTrip($user->id, $alternatives),
             'demandAlert' => $this->demandAlert($user->id),
             'topMatches' => $this->topMatches($request),
@@ -176,7 +197,12 @@ final class HomeController extends Controller
      * The largest card in the product: today's run, who is on it, what is owed, and
      * what is still waiting to be answered.
      */
-    public function driver(Request $request, ComputedDeparture $departures, StartTripAction $start): JsonResponse
+    public function driver(Request $request, ComputedDeparture $departures, StartTripAction $start, NextBoundary $boundary): JsonResponse
+    {
+        return ReadConnection::run(fn (): JsonResponse => $this->driverHome($request, $departures, $start, $boundary));
+    }
+
+    private function driverHome(Request $request, ComputedDeparture $departures, StartTripAction $start, NextBoundary $boundary): JsonResponse
     {
         $profile = DriverProfile::query()
             ->whereKey($request->user()->id)
@@ -201,22 +227,30 @@ final class HomeController extends Controller
                 'waitlist' => ['count' => 0],
                 'pausedCommutes' => 0,
                 'pausedCommuteReasons' => [],
+                'upNext' => null,
+                'needsYouCount' => 0,
                 'stats' => ['onTimeRate' => null, 'completedTrips' => 0, 'avgDetourMinutes' => null],
                 'unreadNotifications' => $this->unreadNotifications($request->user()->id),
             ]);
         }
 
         $waiting = $this->waitingOn($profile);
+        $verification = DriverChecklist::summary($request->user());
+        $nextRun = $this->nextRun($request, $profile, $departures, $start, $waiting);
+        $pending = $this->pendingRequests($request, $profile->user_id);
+        $candidates = DriverHomeCards::candidates((string) $profile->user_id, $nextRun, $pending, $verification, $boundary);
 
         return ApiResponse::success([
             'greetingName' => $request->user()->public_first_name,
             'suspension' => $this->suspension($request->user()),
-            'verification' => DriverChecklist::summary($request->user()),
+            'verification' => $verification,
+            'upNext' => HomePriority::forDriver($candidates)?->toArray(),
+            'needsYouCount' => count(array_filter($candidates, fn (HomeCandidate $candidate): bool => $candidate->card->needsYou())),
             'expiredRun' => $this->expiredRun($profile),
-            'nextRun' => $nextRun = $this->nextRun($request, $profile, $departures, $start, $waiting),
+            'nextRun' => $nextRun,
             'laterThisWeek' => $this->laterThisWeek($profile, $nextRun['tripId'] ?? null, $waiting),
             'notices' => $this->driverNotices($request, $profile),
-            'pendingRequests' => $this->pendingRequests($request, $profile->user_id),
+            'pendingRequests' => $pending,
             'waitlist' => ['count' => $waiting->unique('passenger_user_id')->count()],
             'pausedCommutes' => CommuteOffer::query()
                 ->where('driver_profile_id', $profile->user_id)
@@ -465,7 +499,7 @@ final class HomeController extends Controller
 
         $stale = $candidates->first()['endedAt']->lt(now()->subHours(max(1, (int) config('rafeeq.home.ended_journey_fresh_hours'))));
 
-        Booking::query()
+        Booking::on(ReadConnection::primary())
             ->whereIn('id', $stale ? array_unique([...$older, ...$batchIds]) : $older)
             ->whereNull('outcome_seen_at')
             ->update(['outcome_seen_at' => now()]);

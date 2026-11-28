@@ -8,6 +8,8 @@ use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Support\SeatOfferClosure;
 use App\Domains\Booking\Support\WaitlistEligibility;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
@@ -134,6 +136,7 @@ final readonly class OfferSeatToWaitlistAction
          */
         $releaseEventId = (string) Str::ulid();
         $offered = 0;
+        $changes = new CardChanges;
 
         /*
          * 🔴 v5 specifies this one by name: *"Seat release ... emits
@@ -219,6 +222,7 @@ final readonly class OfferSeatToWaitlistAction
                 ->sole();
 
             $offered++;
+            $changes->add((string) $request->passenger_user_id, CardKind::SeatOffer, (string) $offer->id);
 
             if ($request->passenger !== null) {
                 Notifier::send($request->passenger, NotificationType::SeatOffered, params: [
@@ -231,6 +235,8 @@ final readonly class OfferSeatToWaitlistAction
                 ]);
             }
         }
+
+        $changes->flush();
 
         return $offered;
     }

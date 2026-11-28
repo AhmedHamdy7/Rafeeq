@@ -13,6 +13,8 @@ use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Booking\Support\RequestEligibility;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SeatAvailabilityChecker;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
@@ -209,6 +211,10 @@ final readonly class RequestSeatAction
                 ['name' => $passenger->public_first_name],
                 ['seatRequestId' => $request->id, 'kind' => $kind->value],
             );
+
+            CardChanges::of((string) $passenger->id, CardKind::SeatRequest, (string) $request->id)
+                ->add((string) $offer->driver_profile_id, CardKind::SeatRequest, (string) $request->id)
+                ->flush();
 
             return $request;
         });

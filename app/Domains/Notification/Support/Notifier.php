@@ -3,6 +3,7 @@
 namespace App\Domains\Notification\Support;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Card\Support\UserState;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -138,6 +139,7 @@ final class Notifier
         if (NotificationPreferences::allows($user, $category, NotificationChannel::InApp)) {
             $inbox = self::row($user, $type, NotificationChannel::InApp, $title, $body, $data);
             $inbox->forceFill(['sent_at' => now()])->save();
+            UserState::bump([(string) $user->id]);
         }
 
         if (! $quiet && NotificationPreferences::allows($user, $category, NotificationChannel::Push)) {

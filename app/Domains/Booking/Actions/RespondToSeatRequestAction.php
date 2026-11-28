@@ -9,6 +9,9 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\SeatOfferClosure;
 use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
 use App\Domains\Identity\Models\User;
@@ -16,6 +19,10 @@ use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use App\Domains\Undo\Enums\UndoableAction;
+use App\Domains\Undo\Models\UndoToken;
+use App\Domains\Undo\Support\Undo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,31 +44,49 @@ final readonly class RespondToSeatRequestAction
      * A driver declining. The note is optional here, unlike a verification
      * rejection: a driver choosing who rides in their own car does not owe a
      * justification, and demanding one would produce boxes filled with "no".
+     *
+     * @return array{0: SeatRequest, 1: UndoToken}
      */
-    public function reject(SeatRequest $request, User $driver, ?string $note = null): SeatRequest
+    public function reject(SeatRequest $request, User $driver, ?string $note = null): array
     {
         $this->assertOpen($request);
 
-        $wasWaiting = $request->status === SeatRequestStatus::Waitlisted;
+        return DB::transaction(fn (): array => Undo::run($driver, UndoableAction::SeatRequestReject, function () use ($request, $driver, $note): array {
+            $previous = [
+                'seatRequestId' => (string) $request->id,
+                'previousStatus' => $request->status->value,
+                'previousWaitlistPosition' => $request->waitlist_position,
+                'previousRespondedBy' => $request->responded_by,
+                'previousRespondedAt' => $request->responded_at?->toIso8601String(),
+                'previousResponseNote' => $request->response_note,
+            ];
 
-        $request->forceFill([
-            'status' => SeatRequestStatus::Rejected->value,
-            'waitlist_position' => null,
-            'responded_by' => $driver->id,
-            'responded_at' => now(),
-            'response_note' => $note,
-        ])->save();
+            $wasWaiting = $request->status === SeatRequestStatus::Waitlisted;
 
-        $this->closeTheirPlaceInTheQueue($request, $wasWaiting);
+            $request->forceFill([
+                'status' => SeatRequestStatus::Rejected->value,
+                'waitlist_position' => null,
+                'responded_by' => $driver->id,
+                'responded_at' => now(),
+                'response_note' => $note,
+            ])->save();
 
-        // The driver's note is not repeated here: it may be personal, and a push body is shown
-        // on a lock screen. The passenger reads it on the request itself.
-        Notifier::send($request->passenger, NotificationType::SeatDeclined,
-            ['name' => $driver->public_first_name],
-            ['seatRequestId' => $request->id],
-        );
+            $this->closeTheirPlaceInTheQueue($request, $wasWaiting);
 
-        return $request;
+            // The driver's note is not repeated here: it may be personal, and a push body is shown
+            // on a lock screen. The passenger reads it on the request itself.
+            Notifier::send($request->passenger, NotificationType::SeatDeclined,
+                ['name' => $driver->public_first_name],
+                ['seatRequestId' => $request->id],
+                dedupeKey: "seat_declined:{$request->id}:{$request->responded_at?->getTimestamp()}",
+            );
+
+            CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
+                ->add((string) $driver->id, CardKind::SeatRequest, (string) $request->id)
+                ->flush();
+
+            return [$request, $previous];
+        }));
     }
 
     /**
@@ -109,6 +134,10 @@ final readonly class RespondToSeatRequestAction
                 'expires_at' => null,
             ])->save();
 
+            CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
+                ->add((string) $driver->id, CardKind::SeatRequest, (string) $request->id)
+                ->flush();
+
             return $request;
         });
     }
@@ -155,6 +184,10 @@ final readonly class RespondToSeatRequestAction
 
         SeatOfferClosure::closeForRequest((string) $request->getKey(), SeatOfferClosedReason::RequestWithdrawn);
 
+        CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
+            ->add((string) CommuteOffer::query()->whereKey($request->commute_offer_id)->value('driver_profile_id'), CardKind::SeatRequest, (string) $request->id)
+            ->flush();
+
         return $request;
     }
 
@@ -170,6 +203,34 @@ final readonly class RespondToSeatRequestAction
      */
     public static function expireOverdue(): int
     {
+        return DB::transaction(function (): int {
+            $due = self::overdue()->lockForUpdate()->get(['seat_requests.id', 'seat_requests.passenger_user_id', 'seat_requests.commute_offer_id']);
+
+            if ($due->isEmpty()) {
+                return 0;
+            }
+
+            $expired = SeatRequest::query()->whereKey($due->modelKeys())->update(['status' => SeatRequestStatus::Expired->value]);
+
+            $drivers = CommuteOffer::query()->whereKey($due->pluck('commute_offer_id')->unique()->values()->all())->pluck('driver_profile_id', 'id');
+            $changes = new CardChanges;
+
+            foreach ($due as $request) {
+                $changes->add((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
+                    ->add((string) ($drivers[$request->commute_offer_id] ?? ''), CardKind::SeatRequest, (string) $request->id);
+            }
+
+            $changes->flush();
+
+            return $expired;
+        });
+    }
+
+    /**
+     * @return Builder<SeatRequest>
+     */
+    private static function overdue(): Builder
+    {
         return SeatRequest::query()
             ->whereIn('status', [
                 SeatRequestStatus::Pending->value,
@@ -183,8 +244,7 @@ final readonly class RespondToSeatRequestAction
                 SeatRequestStatus::Counteroffered->value,
             ])
             ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now())
-            ->update(['status' => SeatRequestStatus::Expired->value]);
+            ->where('expires_at', '<=', now());
     }
 
     /**
