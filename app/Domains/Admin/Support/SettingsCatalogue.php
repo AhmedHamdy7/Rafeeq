@@ -182,12 +182,17 @@ final class SettingsCatalogue
         'fees.payment_lie_driver_percent' => ['group' => 'fees', 'min' => 0, 'max' => 300, 'unit' => 'percent'],
         'fees.women_only_misuse_percent' => ['group' => 'fees', 'min' => 0, 'max' => 300, 'unit' => 'percent'],
 
+        'geo.walk_meters_per_minute' => ['group' => 'geo', 'min' => 40, 'max' => 120, 'unit' => 'meters'],
+        'geo.walk_detour_factor_percent' => ['group' => 'geo', 'min' => 100, 'max' => 200, 'unit' => 'percent'],
+        'geo.walk_cache_days' => ['group' => 'geo', 'min' => 1, 'max' => 90, 'unit' => 'days'],
+        'ui.undo_seconds' => ['group' => 'ui', 'min' => 5, 'max' => 30, 'unit' => 'seconds'],
+
         // ---- Operations (Chapter 12) -------------------------------------
         'admin.suspension_review_hours' => ['group' => 'admin', 'min' => 1, 'max' => 168, 'unit' => 'hours'],
         'admin.suspension_appeal_hours' => ['group' => 'admin', 'min' => 1, 'max' => 336, 'unit' => 'hours'],
     ];
 
-    public const array GROUPS = ['auth', 'profile', 'commute', 'booking', 'debt', 'fees', 'trip', 'rating', 'reliability', 'safety', 'chat', 'support', 'admin'];
+    public const array GROUPS = ['auth', 'profile', 'verification', 'driver', 'commute', 'booking', 'attendance', 'debt', 'fees', 'trip', 'geo', 'search', 'ui', 'rating', 'reliability', 'safety', 'chat', 'support', 'admin'];
 
     /**
      * @return array{group: string, min: int, max: int, unit: string, locked?: string}|null

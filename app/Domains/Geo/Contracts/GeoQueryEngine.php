@@ -59,6 +59,8 @@ interface GeoQueryEngine
      */
     public function routeLeavingAt(Coordinate $from, Coordinate $to, array $via, CarbonImmutable $departAt): Route;
 
+    public function walkingRoute(Coordinate $from, Coordinate $to, string $stopKey): Route;
+
     /**
      * How much longer the journey becomes if it stops for this pickup. Feeds search ranking and
      * the whole-trip detour cap (COM-31), which the platform — not the driver — sets.

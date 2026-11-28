@@ -34,6 +34,11 @@ final readonly class Route
         public ?CarbonImmutable $fetchedAt = null,
     ) {}
 
+    public function asFallback(): self
+    {
+        return new self($this->polyline, $this->distance, $this->durationSeconds, $this->points, true, $this->fetchedAt);
+    }
+
     /**
      * @return array<int, Coordinate>
      */

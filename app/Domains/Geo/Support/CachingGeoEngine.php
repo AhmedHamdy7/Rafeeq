@@ -131,6 +131,35 @@ final readonly class CachingGeoEngine implements GeoQueryEngine
         return $route;
     }
 
+    public function walkingRoute(Coordinate $from, Coordinate $to, string $stopKey): Route
+    {
+        $key = self::walkCacheKey($from, $stopKey);
+
+        $cached = RouteCache::query()->whereKey($key)->first();
+
+        if ($cached !== null && $cached->expires_at->isFuture()) {
+            $cached->increment('hit_count');
+
+            return new Route(
+                polyline: $cached->polyline,
+                distance: Distance::fromMetres($cached->distance_meters),
+                durationSeconds: $cached->duration_seconds,
+                fetchedAt: $cached->fetched_at === null ? null : CarbonImmutable::instance($cached->fetched_at),
+            );
+        }
+
+        $route = $this->engine->walkingRoute($from, $to, $stopKey);
+
+        $this->remember($key, $from, $to, $route, now()->addDays(WalkEstimate::cacheDays()));
+
+        return $route;
+    }
+
+    public static function walkCacheKey(Coordinate $from, string $stopKey): string
+    {
+        return hash('sha256', 'walk|'.Geohash::encode($from, 8).'|'.$stopKey);
+    }
+
     public function detourMinutes(Route $original, Coordinate $pickup): float
     {
         return $this->engine->detourMinutes($original, $pickup);

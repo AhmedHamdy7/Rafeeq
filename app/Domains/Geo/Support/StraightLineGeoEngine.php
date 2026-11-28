@@ -2,6 +2,7 @@
 
 namespace App\Domains\Geo\Support;
 
+use App\Domains\Admin\Models\PlatformSetting;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\ValueObjects\Route;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -63,6 +64,19 @@ final class StraightLineGeoEngine implements GeoQueryEngine
     public function routeLeavingAt(Coordinate $from, Coordinate $to, array $via, CarbonImmutable $departAt): Route
     {
         return $this->routeBetween($from, $to, $via);
+    }
+
+    public function walkingRoute(Coordinate $from, Coordinate $to, string $stopKey): Route
+    {
+        $straight = Haversine::between($from, $to)->metres;
+        $factor = max(100, (int) PlatformSetting::value('geo.walk_detour_factor_percent', config('rafeeq.geo.walk_detour_factor_percent')));
+
+        return new Route(
+            polyline: Polyline::encode([$from, $to]),
+            distance: Distance::fromMetres((int) round($straight * $factor / 100)),
+            durationSeconds: WalkEstimate::between($from, $to)->minutes * 60,
+            points: [$from, $to],
+        );
     }
 
     public function detourMinutes(Route $original, Coordinate $pickup): float

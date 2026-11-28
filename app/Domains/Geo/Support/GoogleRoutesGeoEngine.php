@@ -140,6 +140,12 @@ final class GoogleRoutesGeoEngine implements GeoQueryEngine
      * The whole-trip detour cap (COM-31) does not rely on this: it asks the real road for the route
      * through every rider's points, once per change.
      */
+    public function walkingRoute(Coordinate $from, Coordinate $to, string $stopKey): Route
+    {
+        return $this->compute($from, $to, [], null, 'WALK')
+            ?? $this->geometry->walkingRoute($from, $to, $stopKey)->asFallback();
+    }
+
     public function detourMinutes(Route $original, Coordinate $pickup): float
     {
         $points = $original->points();
@@ -187,7 +193,7 @@ final class GoogleRoutesGeoEngine implements GeoQueryEngine
      *
      * @param  array<int, Coordinate>  $via
      */
-    private function compute(Coordinate $from, Coordinate $to, array $via, ?CarbonImmutable $departAt): ?Route
+    private function compute(Coordinate $from, Coordinate $to, array $via, ?CarbonImmutable $departAt, string $travelMode = 'DRIVE'): ?Route
     {
         if ($this->apiKey === null || $this->apiKey === '') {
             Log::warning('geo.google.no_key', ['message' => 'RAFEEQ_GEO_ENGINE=google but GOOGLE_MAPS_API_KEY is empty']);
@@ -199,7 +205,7 @@ final class GoogleRoutesGeoEngine implements GeoQueryEngine
             'origin' => self::waypoint($from),
             'destination' => self::waypoint($to),
             'intermediates' => array_map(self::waypoint(...), array_values($via)),
-            'travelMode' => 'DRIVE',
+            'travelMode' => $travelMode,
             /*
              * Traffic only when a time was asked for. A plain route is used for distance, search
              * and detour checks, where the time of day is not the question — and TRAFFIC_UNAWARE is
@@ -215,6 +221,10 @@ final class GoogleRoutesGeoEngine implements GeoQueryEngine
 
         if ($departAt !== null) {
             $body['departureTime'] = $departAt->utc()->format('Y-m-d\TH:i:s\Z');
+        }
+
+        if ($travelMode === 'WALK') {
+            unset($body['routingPreference']);
         }
 
         if ($body['intermediates'] === []) {
