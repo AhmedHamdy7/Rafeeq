@@ -458,7 +458,6 @@ it('clears the waiting list after an all-future change is applied', function () 
     answerProposal($rider['token'], $proposalId, 'accepted')->assertOk();
 
     expect(SeatRequest::findOrFail($waiterRequest)->status)->toBe(SeatRequestStatus::TermsChanged)
-        ->and(SeatRequest::findOrFail($waiterRequest)->waitlist_position)->toBeNull()
         // Told, with wording that does not read as a refusal.
         ->and(Notification::query()->where('type', 'waitlist_cleared_by_change')->count())->toBe(1);
 });

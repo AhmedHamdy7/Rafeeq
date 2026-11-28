@@ -20,8 +20,8 @@ use App\Domains\Booking\Support\ReplacementRule;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\SeatAcceptance;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Booking\Support\WaitlistEligibility;
-use App\Domains\Booking\Support\WaitlistPositions;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
@@ -246,9 +246,10 @@ final readonly class AcceptSeatOfferAction
 
             $request->forceFill([
                 'status' => $standing === null ? SeatRequestStatus::Approved->value : SeatRequestStatus::Ended->value,
-                'waitlist_position' => null,
                 'responded_at' => now(),
             ])->save();
+
+            WaitingList::leave($request);
 
             $offer->loadMissing('scheduledTrip.commuteOffer');
             $group = $this->addMember->groupFor($trip->commuteOffer);
@@ -603,7 +604,7 @@ final readonly class AcceptSeatOfferAction
         }
 
         $rejoined = $previous->replicate([
-            'status', 'waitlist_position', 'responded_by', 'responded_at', 'response_note',
+            'status', 'responded_by', 'responded_at', 'response_note',
             'active_request_key', 'expires_at',
         ]);
 
@@ -618,7 +619,7 @@ final readonly class AcceptSeatOfferAction
         $rejoined->expires_at = null;
         $rejoined->save();
 
-        WaitlistPositions::renumber($old->scheduledTrip->commute_offer_id);
+        WaitingList::joinAll($rejoined);
     }
 
     private function releaseReplacedSeat(SeatOffer $offer, ScheduledTrip $trip): ?Booking

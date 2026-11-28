@@ -60,7 +60,6 @@ final class WaitlistMemberResource
             'tripId' => $member->scheduled_trip_id,
             'seats' => $member->seats,
 
-            'waitlistPosition' => $member->waitlist_position,
             'joinedWaitlistAt' => $member->joinedWaitlistAt()?->toIso8601String(),
             'tripDate' => $member->scheduledTrip?->trip_date->toDateString(),
             'originLabel' => JourneyCard::route($member->commuteOffer)['originLabel'],

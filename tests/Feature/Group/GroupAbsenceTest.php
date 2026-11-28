@@ -96,6 +96,9 @@ it('offers nothing to a paused passenger, and offers again once the pause is ove
     $after = ScheduledTrip::query()->where('commute_offer_id', $this->commuteId)
         ->where('trip_date', '>', $request->paused_until->toDateString())->orderBy('trip_date')->firstOrFail();
 
+    Booking::query()->where('scheduled_trip_id', $after->id)->where('passenger_user_id', $request->passenger_user_id)
+        ->update(['status' => BookingStatus::CancelledByPassenger->value]);
+
     expect(WaitlistEligibility::requestsForTrip($inside, 1)->pluck('id')->all())->not->toContain($request->id)
         ->and(WaitlistEligibility::requestsForTrip($after, 1)->pluck('id')->all())->toContain($request->id);
 });

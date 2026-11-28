@@ -10,7 +10,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Booking\Support\SeatOfferClosure;
-use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Notification\Enums\NotificationType;
@@ -57,7 +57,6 @@ final readonly class UpdateSeatRequestPointsAction
                 ...($wasWaiting ? [
                     'status' => SeatRequestStatus::Pending->value,
                     'kind' => SeatRequestKind::WaitlistApplication->value,
-                    'waitlist_position' => null,
                     'responded_by' => null,
                     'responded_at' => null,
                     'response_note' => null,
@@ -66,7 +65,7 @@ final readonly class UpdateSeatRequestPointsAction
             ])->save();
 
             if ($wasWaiting) {
-                WaitlistPositions::renumber($locked->commute_offer_id);
+                WaitingList::leave($locked);
                 SeatOfferClosure::closeForRequest((string) $locked->getKey(), SeatOfferClosedReason::RequestChanged);
             }
 

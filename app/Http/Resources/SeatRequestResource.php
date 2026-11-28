@@ -10,6 +10,7 @@ use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\RequestFit;
 use App\Domains\Booking\Support\RideAlternatives;
 use App\Domains\Booking\Support\StandbyAvailability;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Card\Support\SeatRequestCardState;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
@@ -87,6 +88,7 @@ final class SeatRequestResource extends JsonResource
         return [
             'groupLegs.commuteOffer',
             'groupLegs.scheduledTrip',
+            'waitlistEntries',
             'passenger.stats',
             'passenger.verifications',
             'scheduledTrip.commuteOffer.locations',
@@ -104,6 +106,7 @@ final class SeatRequestResource extends JsonResource
         return [
             'groupLegs.commuteOffer',
             'groupLegs.scheduledTrip',
+            'waitlistEntries',
             'scheduledTrip',
             'commuteOffer.locations',
             'commuteOffer.vehicle',
@@ -252,7 +255,7 @@ final class SeatRequestResource extends JsonResource
             'paymentType' => $this->payment_type->value,
             // A moment, not a flag: in a dispute what matters is when they agreed.
             'agreedToRulesAt' => $this->agreed_to_rules_at->toIso8601String(),
-            'waitlistPosition' => null,
+            'waitingWeekdays' => $this->waitingWeekdays(),
 
             /*
              * Whether she can ride today, on a waiting-list membership (Feature 03 v5 §8).
@@ -571,5 +574,23 @@ final class SeatRequestResource extends JsonResource
             'nearLabel' => NearPlace::label($this->{"counteroffer_{$kind}_lat"}, $this->{"counteroffer_{$kind}_lng"}),
             'nearDistanceMetres' => NearPlace::metres($this->{"counteroffer_{$kind}_lat"}, $this->{"counteroffer_{$kind}_lng"}),
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function waitingWeekdays(): array
+    {
+        if (! in_array($this->status, WaitingList::LIVE_STATUSES, true)) {
+            return [];
+        }
+
+        $days = [];
+
+        foreach (WaitingList::weekdays($this->resource) as $day) {
+            $days[] = $day->value;
+        }
+
+        return $days;
     }
 }

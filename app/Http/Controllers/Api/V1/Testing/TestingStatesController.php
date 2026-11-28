@@ -13,7 +13,7 @@ use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\PickupRequestContext;
 use App\Domains\Booking\Support\PickupRequestExpiry;
-use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Actions\CancelTripDayAction;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Actions\GenerateScheduledTripsAction;
@@ -178,16 +178,9 @@ final class TestingStatesController extends Controller
         }
 
         if ($status !== SeatRequestStatus::ClosedDatePassed) {
-            $wasWaiting = $target->status === SeatRequestStatus::Waitlisted;
+            $target->forceFill(['status' => $status->value])->save();
 
-            $target->forceFill([
-                'status' => $status->value,
-                'waitlist_position' => null,
-            ])->save();
-
-            if ($wasWaiting) {
-                WaitlistPositions::renumber((string) $target->commute_offer_id);
-            }
+            WaitingList::leave($target);
 
             return ApiResponse::success([
                 'id' => $target->id,

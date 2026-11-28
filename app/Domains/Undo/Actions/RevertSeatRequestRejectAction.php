@@ -4,7 +4,6 @@ namespace App\Domains\Undo\Actions;
 
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Booking\Support\WaitlistPositions;
 use App\Domains\Card\Support\UserState;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
@@ -33,7 +32,6 @@ final readonly class RevertSeatRequestRejectAction implements RevertsAction
 
             $request->forceFill([
                 'status' => $previous->value,
-                'waitlist_position' => $leg['previousWaitlistPosition'] ?? null,
                 'responded_by' => $leg['previousRespondedBy'] ?? null,
                 'responded_at' => $leg['previousRespondedAt'] ?? null,
                 'response_note' => $leg['previousResponseNote'] ?? null,
@@ -41,10 +39,6 @@ final readonly class RevertSeatRequestRejectAction implements RevertsAction
                 'decline_note' => null,
                 'ended_at' => null,
             ])->save();
-
-            if ($previous === SeatRequestStatus::Waitlisted) {
-                WaitlistPositions::renumber($request->commute_offer_id);
-            }
 
             $users[] = (string) $request->passenger_user_id;
         }

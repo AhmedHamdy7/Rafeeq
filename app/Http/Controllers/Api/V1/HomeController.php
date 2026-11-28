@@ -1099,6 +1099,7 @@ final class HomeController extends Controller
                 ->where('driver_profile_id', $profile->user_id)
                 ->select('id'))
             ->where('status', SeatRequestStatus::Waitlisted)
+            ->with('waitlistEntries')
             ->get()
             ->toBase();
     }

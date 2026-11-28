@@ -12,6 +12,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Models\CommuteLocation;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -123,10 +124,6 @@ final class DriverRequestsStatesSeeder extends DriverHomeStatesSeeder
 
             $answered = ['status' => $status->value, 'responded_at' => now()->subHours($index + 1)];
 
-            if ($status === SeatRequestStatus::Waitlisted) {
-                $answered['waitlist_position'] = 1;
-            }
-
             if ($status === SeatRequestStatus::Counteroffered) {
                 $pickup = $this->stop($offer, CommuteLocationType::Pickup);
                 $answered += [
@@ -139,6 +136,10 @@ final class DriverRequestsStatesSeeder extends DriverHomeStatesSeeder
             }
 
             $request->forceFill($answered)->save();
+
+            if ($status === SeatRequestStatus::Waitlisted) {
+                WaitingList::joinAll($request);
+            }
         }
     }
 
@@ -207,7 +208,8 @@ final class DriverRequestsStatesSeeder extends DriverHomeStatesSeeder
 
         $this->offerRound($day, [$laila->id => SeatOfferStatus::Accepted, $mona->id => SeatOfferStatus::TakenByOther]);
 
-        $laila->forceFill(['status' => SeatRequestStatus::Approved->value, 'waitlist_position' => null])->save();
+        $laila->forceFill(['status' => SeatRequestStatus::Approved->value])->save();
+        WaitingList::leave($laila);
         $this->seatOnce($rider, $day);
     }
 
@@ -255,7 +257,6 @@ final class DriverRequestsStatesSeeder extends DriverHomeStatesSeeder
     {
         return $this->ask($offer, $rider, [
             'status' => SeatRequestStatus::Waitlisted,
-            'waitlist_position' => $position,
             'responded_at' => now()->subDays($position),
             ...$overrides,
         ]);

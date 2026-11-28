@@ -278,7 +278,6 @@ final readonly class ChangeCommuteStatusAction
             ])
             ->update([
                 'status' => SeatRequestStatus::CommuteArchived->value,
-                'waitlist_position' => null,
             ]);
 
         if ($tripIds !== []) {

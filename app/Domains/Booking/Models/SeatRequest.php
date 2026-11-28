@@ -88,7 +88,6 @@ class SeatRequest extends Model
             'agreed_to_rules_at' => 'datetime',
             'payment_type' => PaymentType::class,
             'status' => SeatRequestStatus::class,
-            'waitlist_position' => 'integer',
 
             /*
              * The one day she said she could not ride (Feature 03 v5 §8's `Not Available Today`).
@@ -213,6 +212,11 @@ class SeatRequest extends Model
     public function pickupPointRequests(): HasMany
     {
         return $this->hasMany(PickupPointRequest::class);
+    }
+
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
     }
 
     public function isWaitlistApplication(): bool

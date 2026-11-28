@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **301 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**301 endpoints live** and tested, across the 47 designed screens:
+**296 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -885,6 +885,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `PATCH /seat-requests/{seatRequest}` | 4.7 Seat requests and bookings |
 | `PATCH /seat-requests/{seatRequest}/availability` | 4.7 Seat requests and bookings |
 | `DELETE /seat-requests/{seatRequest}` | 4.7 Seat requests and bookings |
+| `DELETE /seat-requests/{seatRequest}/waitlist/{weekday}` | 4.7 Seat requests and bookings |
 | `POST /seat-requests/{seatRequest}/pickup-request` | 4.7 Seat requests and bookings |
 | `GET /driver/pickup-requests` | 4.8 Pickup points |
 | `POST /driver/pickup-requests/{pickupRequest}/approve` | 4.8 Pickup points |
@@ -2853,6 +2854,17 @@ On anything that still needs her (`COUNTEROFFERED`, an open offer) or is still o
 answers `seenAt: null`. GETs never write. The request stays in Activity. Unseen answers from the last 14 days
 show on Home right after "needs you".
 
+#### `DELETE /seat-requests/{seatRequest}/waitlist/{weekday}` — active, profile complete
+
+Leaves **one weekday's** waiting list (P-19, P4.4d–P4.4e). `weekday` is `sat` · `sun` · `mon` · `tue` · `wed` ·
+`thu` · `fri`. The waiting list is kept **per weekday**: a rider can wait on Tuesdays only, and a weekly rider can be
+booked on Sundays while she waits for Tuesdays. Her booked days are untouched ("Your Sun and Tue seats are not
+affected"), and her open seat offers on that weekday close (`closedReason: request_withdrawn`).
+
+Answers the seat-request shape with the weekdays she still waits on in `waitingWeekdays`. Leaving the last weekday of
+a request that was only waiting (`WAITLISTED`) ends it as `WITHDRAWN`; a booked rider's request stays `APPROVED`.
+`404 NOT_FOUND` for a weekday she is not waiting on, an unknown weekday, or somebody else's request.
+
 #### `GET /driver/seat-requests` — active, profile complete, paginated
 
 The driver's inbox, **newest first**. Each carries a `passenger` (5.1) and these fields only this
@@ -2982,9 +2994,10 @@ the waiting list (`otherLegs[0].waitlisted: true`). One `seat_approved` for both
 
 #### `POST /driver/seat-requests/{seatRequest}/waitlist` — active, profile complete
 
-Moves the request to the waitlist and sets `waitlistPosition`. **This is the approve call for a
+Puts her on the waiting list of **every weekday she asked for** (a one-ride request: the weekday of her day;
+weekly: the weekdays of `requestedDaysMask`), in the order riders joined. **This is the approve call for a
 `waitlist_application`** (BOOK-18): the driver accepting her onto his list. The place never expires
-(`expiresAt: null`).
+(`expiresAt: null`). `waitingWeekdays` on the answer lists the weekdays.
 
 **`409 BOOKING_WAITLIST_FULL`** once **10** people are already waiting on that commute. The 10 is an
 **admin setting** (`booking.max_waitlist_size`, Settings → Booking and waiting list), so never
@@ -2996,9 +3009,9 @@ eligible at once** and the **first acceptance wins** — because everybody on th
 driver-approved: she approved them when she waitlisted them. So there is no second decision to wait
 for, and "waitlist fills empty seats automatically" is now accurate.
 
-⚠️ **`waitlistPosition` is always `null` to the passenger** (owner decision 2026-11-16): show no position and no
-estimate. The driver's own list still has the order. There is no waiting-list cap unless staff set
-`booking.max_waitlist_size` (0 = no cap); keep handling `BOOKING_WAITLIST_FULL`.
+⚠️ **There is no position** (P-19): the passenger never sees one, and the driver's list shows riders in the
+order they joined. There is no waiting-list cap unless staff set `booking.max_waitlist_size` (0 = no cap); keep
+handling `BOOKING_WAITLIST_FULL`.
 
 #### The 12-hour schedule lock
 
@@ -3422,7 +3435,7 @@ else's commute.
 | `seatRequestId` · `commuteId` · `tripId` | `tripId` is set only for a trial, which wants one specific day. |
 | `commitment` | `one_ride` or `every_week` — **show it.** A recurring member is being invited back into the group; a trial to one morning. |
 | `requestedDaysMask` · `seats` | |
-| `waitlistPosition` · `joinedWaitlistAt` | Position is an estimate, as everywhere else. `joinedWaitlistAt` is when she was added to the list, as on the seat-request shape: when the driver approved her, or when the platform or her own pause put her back. |
+| `joinedWaitlistAt` | There is no position (P-19); `joinedWaitlistAt` is when she was added to the list, as on the seat-request shape: when the driver approved her, or when the platform or her own pause put her back. |
 | `tripDate` | The day, for a trial. `null` on a recurring row. |
 | `originLabel` · `destinationLabel` | The commute this row is on. |
 | `pickup.label` · `dropoff.label` | Her two points. |
@@ -3780,7 +3793,7 @@ What a decision moves:
 | `introMessage` | As they typed it. Filtered for abuse and phone numbers on the way in. |
 | `paymentType` | `cash` · `online`. |
 | `agreedToRulesAt` | **A moment, not a flag** — in a dispute what matters is when they agreed. |
-| `waitlistPosition` | Only while waiting for a seat. |
+| `waitingWeekdays` | The weekdays she is on the waiting list for (`sat` … `fri`), `[]` when she waits on none. A booked weekly rider can wait on other weekdays (`APPROVED` with a non-empty list). There is no position. |
 | `responseNote` / `respondedAt` | The driver's answer. |
 | `answerBy` · `answerByLocal` | The answer deadline (P-14): UTC and Cairo local. `null` on a waiting-list place and on a closed request. Three minutes out on a request to a car already moving. |
 | `endedAt` | When it closed (expired, declined, withdrawn, …); `null` while open or booked. |
@@ -6554,6 +6567,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. |
 | 2026-11-28 | 🧱 **Backend brief, step 1 (foundations). Breaking.** 🔴 **BC-9:** `commitment` is `one_ride` · `every_week` everywhere (was `trial` · `recurring`); the group member `role` is `driver` · `every_week` · `one_ride` (was `member` · `trial`); `nextJourney.isTrial` is now `isOneRide`. 🔴 **BC-11:** a trip's `status` is `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (no `PUBLISHED`, no `PAUSED`), with new `intake` (`OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`), `operation` (`RUNNING` · `PAUSED` · `STOPPED`), `operationReason` and `pausedFrom`; `pausedReason` is gone (`commission_unpaid` is now `debt_unpaid`); driver request and waiting-list rows carry `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason` (no `commutePausedReason`); new `409 COMMUTE_NOT_TAKING_REQUESTS`. **New:** the `card` object (1.15) and `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home`; `ETag`/`304` on both (1.14); `Idempotency-Key` on push actions with `422 IDEMPOTENCY_KEY_REUSED` (1.12); Undo with `meta.undo` on a driver's decline, **`POST /undo/{token}`** and `410 UNDO_EXPIRED` (1.13); realtime `card.updated` on `private-user.{userId}` (6.2); staging `POST /testing/undo/{token}/expire`. Inbox rows and pushes now go out through the outbox: written within a second or two after the change commits, never for a change that rolled back. |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |

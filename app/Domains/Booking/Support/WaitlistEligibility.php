@@ -5,12 +5,14 @@ namespace App\Domains\Booking\Support;
 use App\Domains\Booking\Actions\AcceptSeatOfferAction;
 use App\Domains\Booking\Actions\OfferSeatsToWaitlistMembersAction;
 use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
+use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
-use App\Domains\Shared\ValueObjects\DaysMask;
+use App\Domains\Shared\Enums\Weekday;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 
 /**
  * Who on a waiting list can be offered which day — asked from both directions.
@@ -34,51 +36,42 @@ use Illuminate\Database\Eloquent\Builder;
 final class WaitlistEligibility
 {
     /**
-     * The people waiting who could take this day, in the order they should be TOLD.
-     *
-     * @param  int  $seatsFree  how many seats are actually available on the day
      * @return Builder<SeatRequest>
      */
     public static function requestsForTrip(ScheduledTrip $trip, int $seatsFree): Builder
     {
+        $date = $trip->trip_date->toDateString();
+
         return SeatRequest::query()
-            ->where('commute_offer_id', $trip->commute_offer_id)
-            ->where('status', SeatRequestStatus::Waitlisted->value)
-            /*
-             * A trial waiting for Tuesday is not helped by a seat freeing on Wednesday. A recurring
-             * request (no single day) wants every day it committed to, so it counts.
-             */
+            ->select('seat_requests.*')
+            ->join('waitlist_entries', fn (JoinClause $join) => $join
+                ->on('waitlist_entries.seat_request_id', '=', 'seat_requests.id')
+                ->where('waitlist_entries.commute_offer_id', $trip->commute_offer_id)
+                ->where('waitlist_entries.weekday', Weekday::of($trip->trip_date)->value))
+            ->where('seat_requests.commute_offer_id', $trip->commute_offer_id)
+            ->whereIn('seat_requests.status', self::liveStatuses())
             ->where(fn (Builder $q) => $q
-                ->whereNull('scheduled_trip_id')
-                ->orWhere('scheduled_trip_id', $trip->getKey()))
-            // Somebody who needs two seats is not served by one freeing.
-            ->where('seats', '<=', $seatsFree)
-            /*
-             * 🔴 And she has not said she cannot ride today (v5 §8: turning unavailable "excludes
-             * the member from today's automatic offers, preserves future recurring membership").
-             *
-             * Compared against the day's own `trip_date`, which is why the column stores a date
-             * rather than a flag: a recurring member who is out on Tuesday is still offered
-             * Wednesday, from the same row, with nothing to reset. See
-             * {@see StandbyAvailability}.
-             */
+                ->whereNull('seat_requests.scheduled_trip_id')
+                ->orWhere('seat_requests.scheduled_trip_id', $trip->getKey()))
+            ->where('seat_requests.seats', '<=', $seatsFree)
             ->where(fn (Builder $q) => $q
-                ->whereNull('unavailable_on')
-                ->orWhere('unavailable_on', '!=', $trip->trip_date->toDateString()))
-            // R-7 (BOOK-32): not while she has paused — an open-ended pause, or a day inside it.
+                ->whereNull('seat_requests.unavailable_on')
+                ->orWhere('seat_requests.unavailable_on', '!=', $date))
             ->where(fn (Builder $q) => $q
-                ->whereNull('paused_at')
+                ->whereNull('seat_requests.paused_at')
                 ->orWhere(fn (Builder $q) => $q
-                    ->whereNotNull('paused_until')
-                    ->where('paused_until', '<', $trip->trip_date->toDateString())))
-            ->where(fn (Builder $q) => self::stillWaiting($q))
-            /*
-             * Ordered by position even though the seat is a race. The order decides who is TOLD
-             * first, which is the only advantage a position can honestly confer once acceptance is
-             * first-come — and it keeps the list's displayed order meaning something.
-             */
-            ->orderBy('waitlist_position')
-            ->orderBy('id');
+                    ->whereNotNull('seat_requests.paused_until')
+                    ->where('seat_requests.paused_until', '<', $date)))
+            ->where(fn (Builder $q) => $q
+                ->whereNull('seat_requests.expires_at')
+                ->orWhere('seat_requests.expires_at', '>', now()))
+            ->whereNotExists(fn ($booked) => $booked->selectRaw('1')
+                ->from('bookings')
+                ->whereColumn('bookings.passenger_user_id', 'seat_requests.passenger_user_id')
+                ->where('bookings.scheduled_trip_id', $trip->getKey())
+                ->where('bookings.status', BookingStatus::Confirmed->value))
+            ->orderBy('waitlist_entries.joined_at')
+            ->orderBy('seat_requests.id');
     }
 
     public static function isWaitingFor(SeatRequest $request, ScheduledTrip $trip): bool
@@ -103,20 +96,16 @@ final class WaitlistEligibility
 
     public static function isForDay(SeatRequest $request, ScheduledTrip $trip): bool
     {
-        if ($request->commute_offer_id !== $trip->commute_offer_id) {
+        if ($request->commute_offer_id !== $trip->commute_offer_id
+            || ! in_array($request->status, WaitingList::LIVE_STATUSES, true)) {
             return false;
         }
 
-        if ($request->scheduled_trip_id !== null) {
-            if ($request->scheduled_trip_id !== $trip->getKey()) {
-                return false;
-            }
-        } elseif ($request->requested_days_mask !== null
-            && ! DaysMask::fromBits($request->requested_days_mask)->includesDate($trip->trip_date)) {
+        if ($request->scheduled_trip_id !== null && $request->scheduled_trip_id !== $trip->getKey()) {
             return false;
         }
 
-        return true;
+        return in_array(Weekday::of($trip->trip_date), WaitingList::weekdays($request), true);
     }
 
     /**
@@ -170,12 +159,10 @@ final class WaitlistEligibility
     }
 
     /**
-     * Still waiting for a real answer; an expired request is not a person still hoping.
-     *
-     * @param  Builder<SeatRequest>  $query
+     * @return list<string>
      */
-    private static function stillWaiting(Builder $query): void
+    private static function liveStatuses(): array
     {
-        $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+        return array_map(fn (SeatRequestStatus $status): string => $status->value, WaitingList::LIVE_STATUSES);
     }
 }

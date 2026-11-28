@@ -60,8 +60,7 @@ it('tells each passenger once, and does not put her on a waiting list', function
     deleteCommute($this->driverToken, $this->commuteId);
 
     expect(Notification::query()->where('type', 'commute_deleted_seat_cancelled')->count())->toBe(1)
-        ->and(SeatRequest::findOrFail($this->requestId)->status)->toBe(SeatRequestStatus::CommuteArchived)
-        ->and(SeatRequest::findOrFail($this->requestId)->waitlist_position)->toBeNull();
+        ->and(SeatRequest::findOrFail($this->requestId)->status)->toBe(SeatRequestStatus::CommuteArchived);
 });
 
 /**

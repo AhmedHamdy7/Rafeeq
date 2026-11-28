@@ -5,12 +5,12 @@ namespace App\Http\Resources;
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
-use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -44,7 +44,7 @@ final class SeatOfferResource extends JsonResource
             'scheduledTrip.commuteOffer.vehicle',
             'scheduledTrip.commuteOffer.driverProfile.user.stats',
             'scheduledTrip.commuteOffer.driverProfile.user.verifications',
-            'seatRequest',
+            'seatRequest.waitlistEntries',
         ];
     }
 
@@ -114,7 +114,7 @@ final class SeatOfferResource extends JsonResource
             'passedPointLabel' => $this->closedReason() === SeatOfferClosedReason::CarPassed
                 ? $seatRequest?->requested_pickup_label
                 : null,
-            'stillWaiting' => $seatRequest !== null && $seatRequest->status === SeatRequestStatus::Waitlisted,
+            'stillWaiting' => $seatRequest !== null && WaitingList::isWaiting($seatRequest),
 
             /*
              * Her own booking that overlaps this seat in time (R-3) — the one "Switch Commute" would

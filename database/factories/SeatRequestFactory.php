@@ -9,6 +9,7 @@ use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestKind;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Identity\Models\User;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -69,11 +70,19 @@ class SeatRequestFactory extends Factory
         ]);
     }
 
-    public function waitlisted(int $position = 1): static
+    public function waitlisted(): static
     {
         return $this->state(fn (array $attributes) => [
             'status' => SeatRequestStatus::Waitlisted,
-            'waitlist_position' => $position,
         ]);
+    }
+
+    public function configure(): static
+    {
+        return $this->afterCreating(function (SeatRequest $request): void {
+            if ($request->status === SeatRequestStatus::Waitlisted && ! $request->waitlistEntries()->exists()) {
+                WaitingList::joinAll($request, $request->responded_at ?? $request->created_at);
+            }
+        });
     }
 }

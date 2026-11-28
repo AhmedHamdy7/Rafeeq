@@ -313,7 +313,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
 
         // What he already answered: a counteroffer waiting on her, a place on the list, a no.
         $this->counteroffered($weekday, $riders[7], $tester);
-        $this->ask($weekday, $riders[8], ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 1, 'responded_at' => now()->subDays(2), 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
+        $this->ask($weekday, $riders[8], ['status' => SeatRequestStatus::Waitlisted, 'responded_at' => now()->subDays(2), 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
         $this->ask($weekday, $riders[9], ['status' => SeatRequestStatus::Rejected, 'responded_at' => now()->subDays(3), 'responded_by' => $tester->id, 'response_note' => 'العربية مش هتعدي على نقطتك.']);
 
         // The weekend commute: one regular, and one request to answer.
@@ -425,12 +425,12 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
         }
 
         if ($salma !== null) {
-            $this->ask($salma, $tester, ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 2, 'responded_at' => now()->subDays(4), 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
+            $this->ask($salma, $tester, ['status' => SeatRequestStatus::Waitlisted, 'responded_at' => now()->subDays(4), 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
         }
 
         if ($yasmin !== null) {
             $day = $this->upcoming($yasmin)->first();
-            $place = $this->ask($yasmin, $tester, ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 1, 'responded_at' => now()->subDays(2), 'scheduled_trip_id' => $day?->id]);
+            $place = $this->ask($yasmin, $tester, ['status' => SeatRequestStatus::Waitlisted, 'responded_at' => now()->subDays(2), 'scheduled_trip_id' => $day?->id]);
 
             // A freed seat offered to her: the one she can act on, clashing with her regular seat.
             $hasOpen = SeatOffer::query()->where('seat_request_id', $place->id)->where('status', SeatOfferStatus::Open->value)->exists();

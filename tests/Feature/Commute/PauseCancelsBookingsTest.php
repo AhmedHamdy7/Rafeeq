@@ -7,6 +7,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
@@ -81,7 +82,7 @@ it('puts the displaced passenger back on the waiting list, marked as displaced',
     expect($waiting->status)->toBe(SeatRequestStatus::Waitlisted)
         ->and($waiting->displaced_reason)->toBe(DisplacementReason::CommutePaused->value)
         ->and($waiting->displaced_at)->not->toBeNull()
-        ->and($waiting->waitlist_position)->toBe(1)
+        ->and(WaitingList::weekdays($waiting))->not->toBe([])
         // Cleared: a waiting list has no deadline, and an `expires_at` inherited from the approval
         // window would quietly drop her off the list she was just promised.
         ->and($waiting->expires_at)->toBeNull();

@@ -11,7 +11,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -184,11 +184,6 @@ final readonly class DisplaceConfirmedBookingsAction
             return;
         }
 
-        $back = (int) SeatRequest::query()
-            ->where('commute_offer_id', $offer->getKey())
-            ->where('status', SeatRequestStatus::Waitlisted->value)
-            ->max('waitlist_position');
-
         $requests = SeatRequest::query()
             ->whereIn('id', $seatRequestIds->all())
             ->where('status', SeatRequestStatus::Approved->value)
@@ -198,7 +193,6 @@ final readonly class DisplaceConfirmedBookingsAction
         foreach ($requests as $request) {
             $request->forceFill([
                 'status' => SeatRequestStatus::Waitlisted->value,
-                'waitlist_position' => ++$back,
                 'displaced_at' => now(),
                 'displaced_reason' => $reason->value,
                 /*
@@ -208,11 +202,10 @@ final readonly class DisplaceConfirmedBookingsAction
                  */
                 'expires_at' => null,
             ])->save();
+
+            WaitingList::joinAll($request);
         }
 
-        // The numbers a waiting passenger reads stay 1, 2, 3 rather than gaining a hole where the
-        // approved members used to be.
-        WaitlistPositions::renumber($offer->getKey());
     }
 
     /**

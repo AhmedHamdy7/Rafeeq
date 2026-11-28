@@ -13,6 +13,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Group\Enums\GroupMemberRole;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Storage;
@@ -156,7 +157,7 @@ it('takes a request on a full day as a waiting-list application for the driver t
 
     expect($request['status'])->toBe('PENDING')
         ->and($request['kind'])->toBe('waitlist_application')
-        ->and($request['waitlistPosition'])->toBeNull();
+        ->and($request['waitingWeekdays'])->toBe([]);
 
     // The driver sees it in his inbox, marked, and his yes puts her on the list.
     test()->withToken($this->driverToken)->getJson('/api/v1/driver/seat-requests')
@@ -168,7 +169,7 @@ it('takes a request on a full day as a waiting-list application for the driver t
         ->postJson("/api/v1/driver/seat-requests/{$request['id']}/waitlist")
         ->assertOk()
         ->assertJsonPath('data.status', 'WAITLISTED')
-        ->assertJsonPath('data.waitlistPosition', null)
+        ->assertJsonPath('data.waitingWeekdays', [Weekday::of(ScheduledTrip::query()->findOrFail($this->tripId)->trip_date)->value])
         ->assertJsonPath('data.answerBy', null);
 });
 

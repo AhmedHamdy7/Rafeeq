@@ -11,6 +11,7 @@ use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\SeatApproval;
 use App\Domains\Booking\Support\SeatAvailabilityChecker;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
@@ -186,10 +187,11 @@ final readonly class ApproveSeatRequestAction
             // log a confirmation by nobody.
             $request->forceFill([
                 'status' => SeatRequestStatus::Approved->value,
-                'waitlist_position' => null,
                 'responded_by' => $approver->id,
                 'responded_at' => now(),
             ])->save();
+
+            WaitingList::leave($request);
 
             /** @var array<int, Booking> $bookings */
             $bookings = [];
@@ -385,23 +387,19 @@ final readonly class ApproveSeatRequestAction
             return;
         }
 
-        $position = (int) SeatRequest::query()
-            ->where('commute_offer_id', $request->commute_offer_id)
-            ->where('status', SeatRequestStatus::Waitlisted->value)
-            ->max('waitlist_position');
-
         foreach ($days as $day) {
-            $waiting = $request->replicate(['status', 'waitlist_position', 'responded_by', 'responded_at', 'response_note', 'active_request_key', 'expires_at']);
+            $waiting = $request->replicate(['status', 'responded_by', 'responded_at', 'response_note', 'active_request_key', 'expires_at']);
 
             $waiting->forceFill([
                 'status' => SeatRequestStatus::Waitlisted->value,
-                'waitlist_position' => ++$position,
                 'scheduled_trip_id' => $day->getKey(),
                 'commitment' => SeatRequestCommitment::OneRide->value,
                 'requested_days_mask' => null,
                 'responded_at' => now(),
                 'expires_at' => null,
             ])->save();
+
+            WaitingList::joinAll($waiting);
         }
     }
 

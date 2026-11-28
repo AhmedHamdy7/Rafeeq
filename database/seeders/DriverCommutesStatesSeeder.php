@@ -14,6 +14,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
 use App\Domains\Commute\Actions\GenerateScheduledTripsAction;
@@ -596,7 +597,8 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
         $this->offerRound($days[1], [$withdrawn->id => SeatOfferStatus::Withdrawn]);
         $this->offerRound($days[2], [$accepted->id => SeatOfferStatus::Accepted, $taken->id => SeatOfferStatus::TakenByOther]);
 
-        $accepted->forceFill(['status' => SeatRequestStatus::Approved->value, 'waitlist_position' => null])->save();
+        $accepted->forceFill(['status' => SeatRequestStatus::Approved->value])->save();
+        WaitingList::leave($accepted);
         $this->seat($offer, $days[2], $this->rider('Hana'), 0.3, 0.8);
     }
 
@@ -732,7 +734,6 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
     {
         return $this->ask($offer, $rider, [
             'status' => SeatRequestStatus::Waitlisted,
-            'waitlist_position' => $position,
             'responded_at' => now()->subDays($position),
             'scheduled_trip_id' => $day?->id,
             'commitment' => $day === null ? SeatRequestCommitment::EveryWeek : SeatRequestCommitment::OneRide,

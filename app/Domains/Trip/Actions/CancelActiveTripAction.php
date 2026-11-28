@@ -195,7 +195,7 @@ final readonly class CancelActiveTripAction
             SeatRequest::query()
                 ->where('scheduled_trip_id', $trip->getKey())
                 ->whereIn('status', [SeatRequestStatus::Pending->value, SeatRequestStatus::Waitlisted->value])
-                ->update(['status' => SeatRequestStatus::Expired->value, 'waitlist_position' => null]);
+                ->update(['status' => SeatRequestStatus::Expired->value]);
 
             /*
              * Last, and only now: the status says "this run is over" and it must not say that while

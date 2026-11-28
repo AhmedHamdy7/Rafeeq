@@ -5,6 +5,7 @@ use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Admin\Models\ContentPage;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
@@ -167,7 +168,7 @@ it('D6: any edit of a waiting-list place goes back to the driver as a new applic
     $requestId = requestSeat($waiterToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201)->json('data.id');
     od16As($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$requestId}/waitlist")->assertOk();
 
-    od16As($waiterToken)->getJson("/api/v1/seat-requests/{$requestId}")->assertOk()->assertJsonPath('data.waitlistPosition', null);
+    od16As($waiterToken)->getJson("/api/v1/seat-requests/{$requestId}")->assertOk()->assertJsonMissingPath('data.waitlistPosition');
 
     od16As($waiterToken)->patchJson("/api/v1/seat-requests/{$requestId}", [
         'pickup' => ['lat' => 30.0630, 'lng' => 31.3500, 'label' => 'Rehab gate 2'],
@@ -178,7 +179,7 @@ it('D6: any edit of a waiting-list place goes back to the driver as a new applic
 
     $request = SeatRequest::query()->findOrFail($requestId);
 
-    expect($request->waitlist_position)->toBeNull()
+    expect(WaitingList::weekdays($request))->toBe([])
         ->and(round((float) $request->requested_pickup_lat, 4))->toBe(30.063);
 
     od16As($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$requestId}/waitlist")->assertOk()->assertJsonPath('data.status', 'WAITLISTED');

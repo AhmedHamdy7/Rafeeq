@@ -9,9 +9,11 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Models\WaitlistEntry;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use Illuminate\Support\Facades\Storage;
 
@@ -47,7 +49,7 @@ beforeEach(function () {
 });
 
 /**
- * Joins the queue and returns the position it was given.
+ * Joins the waiting list of the trip's weekday.
  *
  * Two steps since Feature 03 R-1 (BOOK-18): on a full day her request is an application to join
  * the waiting list, and the driver's yes is what puts her on it.
@@ -65,15 +67,18 @@ function joinWaitlist(string $phone, string $device, string $commuteId, string $
         ->postJson("/api/v1/driver/seat-requests/{$data['id']}/waitlist")
         ->assertOk()->json('data');
 
-    return ['token' => $token, 'id' => $data['id'], 'position' => SeatRequest::query()->findOrFail($data['id'])->waitlist_position];
+    return ['token' => $token, 'id' => $data['id']];
 }
 
-it('gives each waiting passenger their own place in the queue', function () {
+it('puts each waiting passenger on the list of her weekday, in the order she joined', function () {
     $first = joinWaitlist('01222220001', 'pax-2', $this->commuteId, $this->trip->id);
+    test()->travel(1)->minutes();
     $second = joinWaitlist('01222220002', 'pax-3', $this->commuteId, $this->trip->id);
 
-    expect($first['position'])->toBe(1)
-        ->and($second['position'])->toBe(2);
+    $entries = WaitlistEntry::query()->orderBy('joined_at')->get();
+
+    expect($entries->pluck('seat_request_id')->all())->toBe([$first['id'], $second['id']])
+        ->and($entries->pluck('weekday')->unique()->values()->all())->toBe([Weekday::of($this->trip->trip_date)]);
 });
 
 /**
@@ -184,26 +189,18 @@ it('refuses a second acceptance of the same seat, as a state refusal and not a f
         ->and($loser->status)->toBe(SeatRequestStatus::Waitlisted);
 });
 
-/**
- * Position survives as a FORECAST, which was the product decision: the design shows
- * "Position 1 of 2 · Est. seat within ~1 week", and that is kept as an estimate rather than a
- * promise of order. Nothing in the allocation path reads it.
- */
-it('still keeps the queue numbered, even though the seat is a race', function () {
+it('lets anybody on the list win the race, whenever she joined', function () {
     joinWaitlist('01222220001', 'pax-2', $this->commuteId, $this->trip->id);
     $second = joinWaitlist('01222220002', 'pax-3', $this->commuteId, $this->trip->id);
 
     test()->withToken($this->riderToken)
         ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
 
-    // The person at position 2 wins, which a strict queue would have forbidden.
     app(AcceptSeatOfferAction::class)->execute(
         SeatOffer::query()->where('seat_request_id', $second['id'])->sole()
     );
 
-    // She leaves the list, so the one behind her moves up to 1.
-    expect(SeatRequest::query()->where('status', SeatRequestStatus::Waitlisted->value)
-        ->pluck('waitlist_position')->all())->toBe([1]);
+    expect(WaitlistEntry::query()->pluck('seat_request_id')->all())->not->toContain($second['id']);
 });
 
 /**
@@ -313,46 +310,13 @@ it('refuses to lengthen a queue that is already a false hope', function () {
         ->assertJsonPath('error.code', 'BOOKING_WAITLIST_FULL');
 });
 
-/**
- * Somebody leaving the middle of the queue must not leave everybody behind them
- * reading a position that is further back than where they stand.
- */
-it('closes the gap when a waiting passenger withdraws', function () {
+it('takes her off the list when she withdraws', function () {
     $first = joinWaitlist('01222220001', 'pax-2', $this->commuteId, $this->trip->id);
     $second = joinWaitlist('01222220002', 'pax-3', $this->commuteId, $this->trip->id);
-    $third = joinWaitlist('01222220003', 'pax-4', $this->commuteId, $this->trip->id);
 
     test()->withToken($second['token'])->deleteJson("/api/v1/seat-requests/{$second['id']}")->assertOk();
 
-    expect(SeatRequest::query()->whereKey($first['id'])->sole()->waitlist_position)->toBe(1)
-        ->and(SeatRequest::query()->whereKey($third['id'])->sole()->waitlist_position)->toBe(2);
-});
-
-/**
- * The position is assigned from the highest one in use, not from how many people are
- * waiting: with three at 1, 2, 3, a count-based number would hand the next arrival
- * position 3 — the place somebody else is already standing in.
- */
-it('never hands out a position somebody else already holds', function () {
-    joinWaitlist('01222220001', 'pax-2', $this->commuteId, $this->trip->id);
-    $second = joinWaitlist('01222220002', 'pax-3', $this->commuteId, $this->trip->id);
-    joinWaitlist('01222220003', 'pax-4', $this->commuteId, $this->trip->id);
-
-    // Removed straight in the database, so no renumbering runs — the raw shape the
-    // count-based version got wrong.
-    SeatRequest::query()->whereKey($second['id'])->update([
-        'status' => SeatRequestStatus::Withdrawn->value,
-        'waitlist_position' => null,
-    ]);
-
-    $fourth = joinWaitlist('01222220004', 'pax-5', $this->commuteId, $this->trip->id);
-
-    $positions = SeatRequest::query()
-        ->where('status', SeatRequestStatus::Waitlisted->value)
-        ->pluck('waitlist_position');
-
-    expect($fourth['position'])->toBe(4)
-        ->and($positions->count())->toBe($positions->unique()->count());
+    expect(WaitlistEntry::query()->pluck('seat_request_id')->all())->toBe([$first['id']]);
 });
 
 it('does not offer the seat to an expired request', function () {
@@ -434,7 +398,7 @@ it('lets the driver park a request instead of refusing it', function () {
         ->postJson("/api/v1/driver/seat-requests/{$requestId}/waitlist", ['note' => 'Full this week — first next week.'])
         ->assertOk()
         ->assertJsonPath('data.status', 'WAITLISTED')
-        ->assertJsonPath('data.waitlistPosition', null)
+        ->assertJsonMissingPath('data.waitlistPosition')
         ->assertJsonPath('data.responseNote', 'Full this week — first next week.');
 
     // Parked, not booked.

@@ -4,7 +4,6 @@ namespace App\Domains\Booking\Support;
 
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
 use App\Domains\Booking\Enums\SeatOfferStatus;
-use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Outbox\Enums\OutboxEventType;
 use App\Domains\Outbox\Support\Outbox;
@@ -75,7 +74,7 @@ final class SeatOfferClosure
                 'occurrenceId' => (string) $offer->scheduled_trip_id,
                 'reason' => $offer->status->value,
                 'closedReason' => $offer->closed_reason?->value,
-                'stillWaiting' => $request->fresh()?->status === SeatRequestStatus::Waitlisted,
+                'stillWaiting' => ($fresh = $request->fresh()) !== null && WaitingList::isWaiting($fresh),
             ],
             dedupeKey: 'offer.closed:'.$offer->getKey(),
         );

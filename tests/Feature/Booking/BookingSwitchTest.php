@@ -7,8 +7,10 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\BookingEvent;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Shared\Enums\Weekday;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -197,7 +199,7 @@ it('rejoins the old waiting list on request, without asking that driver again', 
         // Scoped to the day she left, because that is the day she wanted.
         ->and($rejoined->first()->scheduled_trip_id)->toBe($this->oldTrip->id)
         // Nothing is reserved for her — no seat, just a place on the list.
-        ->and($rejoined->first()->waitlist_position)->toBe(1);
+        ->and(WaitingList::weekdays($rejoined->first()))->toBe([Weekday::of($this->oldTrip->trip_date)]);
 });
 
 it('does not rejoin the old list unless she asked', function () {

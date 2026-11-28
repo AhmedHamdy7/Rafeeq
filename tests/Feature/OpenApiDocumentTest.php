@@ -367,6 +367,7 @@ it('generates a document describing every /v1 route', function () {
         'PATCH /v1/seat-requests/{seatRequest}',
         'PATCH /v1/seat-requests/{seatRequest}/availability',
         'DELETE /v1/seat-requests/{seatRequest}',
+        'DELETE /v1/seat-requests/{seatRequest}/waitlist/{weekday}',
         'GET /v1/my-bookings',
         'GET /v1/bookings/{booking}/messages',
         'GET /v1/seat-requests/{seatRequest}/messages',

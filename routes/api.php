@@ -729,6 +729,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::delete('seat-requests/{seatRequest}', [SeatRequestController::class, 'withdraw']);
         Route::post('seat-requests/{seatRequest}/seen', [SeatRequestController::class, 'seen']);
+        Route::delete('seat-requests/{seatRequest}/waitlist/{weekday}', [WaitlistController::class, 'leaveDay']);
 
         Route::get('my-bookings', [BookingController::class, 'mine']);
         Route::get('bookings/{booking}', [BookingController::class, 'show']);

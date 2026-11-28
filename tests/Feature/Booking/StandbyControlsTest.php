@@ -5,6 +5,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\StandbyAvailability;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Reliability\Models\ReliabilityEvent;
@@ -98,7 +99,7 @@ it('closes the offer she declined and leaves her on the waiting list', function 
 
     expect($membership->status)->toBe(SeatRequestStatus::Waitlisted)
         // Her place is where it was. She wants a seat in this car; she could not take this one.
-        ->and($membership->waitlist_position)->toBe(1);
+        ->and(WaitingList::weekdays($membership))->not->toBe([]);
 });
 
 /**
@@ -204,7 +205,7 @@ it('records that she cannot ride today, and says so on her membership', function
         ->assertJsonPath('data.availableToday', false)
         ->assertJsonPath('data.status', 'WAITLISTED');
 
-    expect(SeatRequest::query()->findOrFail($this->waiterRequestId)->waitlist_position)->toBe(1);
+    expect(WaitingList::weekdays(SeatRequest::query()->findOrFail($this->waiterRequestId)))->not->toBe([]);
 });
 
 it('is reversible as often as she likes', function () {
@@ -247,6 +248,7 @@ it('still offers her every other day', function () {
         'scheduled_trip_id' => null,
         'unavailable_on' => $this->trip->trip_date->toDateString(),
     ])->save();
+    WaitingList::joinAll($her);
 
     $another = ScheduledTrip::query()
         ->where('commute_offer_id', $this->commuteId)

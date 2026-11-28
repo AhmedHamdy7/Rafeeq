@@ -163,7 +163,7 @@ final readonly class CancelTripDayAction
             SeatRequest::query()
                 ->where('scheduled_trip_id', $trip->id)
                 ->whereIn('status', [SeatRequestStatus::Pending->value, SeatRequestStatus::Waitlisted->value])
-                ->update(['status' => SeatRequestStatus::Expired->value, 'waitlist_position' => null]);
+                ->update(['status' => SeatRequestStatus::Expired->value]);
 
             return $trip;
         });

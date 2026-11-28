@@ -7,7 +7,6 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\FreeCancel;
-use App\Domains\Booking\Support\WaitlistPositions;
 use App\Domains\Commute\Enums\ChangeProposalStatus;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Models\ChangeProposal;
@@ -300,7 +299,6 @@ final readonly class ApplyChangeProposalAction
                  * What happened is that the commute she queued for is not the commute it is now.
                  */
                 'status' => SeatRequestStatus::TermsChanged->value,
-                'waitlist_position' => null,
             ])->save();
 
             if ($request->passenger !== null) {
@@ -313,8 +311,6 @@ final readonly class ApplyChangeProposalAction
                 ]);
             }
         }
-
-        WaitlistPositions::renumber($proposal->commute_offer_id);
     }
 
     private function tellEverybody(ChangeProposal $proposal): void

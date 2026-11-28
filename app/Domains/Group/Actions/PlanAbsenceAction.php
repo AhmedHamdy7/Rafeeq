@@ -8,7 +8,7 @@ use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Group\Models\GroupAbsence;
 use App\Domains\Group\Models\GroupMember;
@@ -121,20 +121,14 @@ final readonly class PlanAbsenceAction
             return;
         }
 
-        $back = (int) SeatRequest::query()
-            ->where('commute_offer_id', $offerId)
-            ->where('status', SeatRequestStatus::Waitlisted->value)
-            ->max('waitlist_position');
-
         $request->forceFill([
             'status' => SeatRequestStatus::Waitlisted->value,
-            'waitlist_position' => $back + 1,
             'expires_at' => null,
             'paused_at' => now(),
             'paused_until' => $to?->toDateString(),
         ])->save();
 
-        WaitlistPositions::renumber($offerId);
+        WaitingList::joinAll($request);
     }
 
     /**

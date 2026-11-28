@@ -11,7 +11,7 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\RequestGroup;
 use App\Domains\Booking\Support\RideAlternatives;
 use App\Domains\Booking\Support\SeatOfferClosure;
-use App\Domains\Booking\Support\WaitlistPositions;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -60,25 +60,19 @@ final readonly class RespondToSeatRequestAction
                 $previous[] = [
                     'seatRequestId' => (string) $leg->id,
                     'previousStatus' => $leg->status->value,
-                    'previousWaitlistPosition' => $leg->waitlist_position,
                     'previousRespondedBy' => $leg->responded_by,
                     'previousRespondedAt' => $leg->responded_at?->toIso8601String(),
                     'previousResponseNote' => $leg->response_note,
                 ];
 
-                $wasWaiting = $leg->status === SeatRequestStatus::Waitlisted;
-
                 $leg->forceFill([
                     'status' => SeatRequestStatus::Rejected->value,
-                    'waitlist_position' => null,
                     'responded_by' => $driver->id,
                     'responded_at' => now(),
                     'response_note' => null,
                     'decline_reason_code' => $reason->value,
                     'decline_note' => $note,
                 ])->save();
-
-                $this->closeTheirPlaceInTheQueue($leg, $wasWaiting);
 
                 $changes->add((string) $leg->passenger_user_id, CardKind::SeatRequest, (string) $leg->id)
                     ->add((string) $driver->id, CardKind::SeatRequest, (string) $leg->id);
@@ -130,16 +124,10 @@ final readonly class RespondToSeatRequestAction
         CommuteGuards::assertCommuteNotPaused($request->commute_offer_id);
 
         return DB::transaction(function () use ($request, $driver, $note): SeatRequest {
-            /*
-             * The position is taken here rather than left null: the queue's order is what
-             * the passenger is shown ("you are second in line"), and a member of it with
-             * no place in it would sort unpredictably against the ones that have.
-             */
-            $position = $this->waitlistPositionFor($request);
+            $this->assertRoomOnTheList($request);
 
             $request->forceFill([
                 'status' => SeatRequestStatus::Waitlisted->value,
-                'waitlist_position' => $position,
                 'responded_by' => $driver->id,
                 'responded_at' => now(),
                 'response_note' => $note,
@@ -150,6 +138,8 @@ final readonly class RespondToSeatRequestAction
                 'expires_at' => null,
             ])->save();
 
+            WaitingList::joinAll($request);
+
             CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
                 ->add((string) $driver->id, CardKind::SeatRequest, (string) $request->id)
                 ->flush();
@@ -158,25 +148,16 @@ final readonly class RespondToSeatRequestAction
         });
     }
 
-    /**
-     * The back of the queue, taken from the highest place in use rather than from how many
-     * are waiting — see {@see RequestSeatAction::nextWaitlistPosition()} for why a count
-     * hands out a position somebody is already standing in.
-     */
-    private function waitlistPositionFor(SeatRequest $request): int
+    private function assertRoomOnTheList(SeatRequest $request): void
     {
-        $waiting = SeatRequest::query()
-            ->where('commute_offer_id', $request->commute_offer_id)
-            ->where('status', SeatRequestStatus::Waitlisted->value);
-
-        // An admin setting (Feature 03 R-1 follow-up): 10 unless operations decide otherwise.
         $cap = (int) PlatformSetting::value('booking.max_waitlist_size', config('rafeeq.booking.max_waitlist_size'));
 
-        if ($cap > 0 && $waiting->clone()->count() >= $cap) {
+        if ($cap > 0 && SeatRequest::query()
+            ->where('commute_offer_id', $request->commute_offer_id)
+            ->where('status', SeatRequestStatus::Waitlisted->value)
+            ->count() >= $cap) {
             throw DomainException::of(ErrorCode::WaitlistFull);
         }
-
-        return (int) $waiting->max('waitlist_position') + 1;
     }
 
     /**
@@ -199,15 +180,12 @@ final readonly class RespondToSeatRequestAction
                     continue;
                 }
 
-                $wasWaiting = $leg->status === SeatRequestStatus::Waitlisted;
-
                 $leg->forceFill([
                     'status' => SeatRequestStatus::Withdrawn->value,
-                    'waitlist_position' => null,
                     'responded_at' => now(),
                 ])->save();
 
-                $this->closeTheirPlaceInTheQueue($leg, $wasWaiting);
+                WaitingList::leave($leg);
 
                 SeatOfferClosure::closeForRequest((string) $leg->getKey(), SeatOfferClosedReason::RequestWithdrawn);
 
@@ -268,40 +246,13 @@ final readonly class RespondToSeatRequestAction
             return 0;
         }
 
-        $offers = SeatRequest::query()
-            ->whereIn('id', $ids)
-            ->where('status', SeatRequestStatus::Waitlisted->value)
-            ->distinct()
-            ->pluck('commute_offer_id');
-
         $closed = SeatRequest::query()
             ->whereIn('id', $ids)
-            ->update([
-                'status' => SeatRequestStatus::ClosedDatePassed->value,
-                'waitlist_position' => null,
-            ]);
+            ->update(['status' => SeatRequestStatus::ClosedDatePassed->value]);
 
-        // The places behind them move up, so nobody reads "third in line" when she is second.
-        foreach ($offers as $offerId) {
-            WaitlistPositions::renumber((string) $offerId);
-        }
+        WaitingList::leaveAll($ids);
 
         return $closed;
-    }
-
-    /**
-     * Somebody leaving the middle of the queue would otherwise leave a hole in it,
-     * and everybody behind them would be told they are further back than they are —
-     * "you are third in line" when they are second.
-     *
-     * Only when they were actually waiting: renumbering on every refusal would be a
-     * query per answered request for nothing.
-     */
-    private function closeTheirPlaceInTheQueue(SeatRequest $request, bool $wasWaiting): void
-    {
-        if ($wasWaiting) {
-            WaitlistPositions::renumber($request->commute_offer_id);
-        }
     }
 
     private function assertOpen(SeatRequest $request): void

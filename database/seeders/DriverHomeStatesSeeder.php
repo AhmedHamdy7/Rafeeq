@@ -300,7 +300,7 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
         SeatRequest::query()
             ->where('commute_offer_id', $offer->id)
             ->whereIn('status', [SeatRequestStatus::Waitlisted->value, SeatRequestStatus::Pending->value])
-            ->update(['status' => SeatRequestStatus::Expired->value, 'waitlist_position' => null]);
+            ->update(['status' => SeatRequestStatus::Expired->value]);
 
         Booking::query()
             ->whereIn('scheduled_trip_id', ScheduledTrip::query()->where('commute_offer_id', $offer->id)->select('id'))

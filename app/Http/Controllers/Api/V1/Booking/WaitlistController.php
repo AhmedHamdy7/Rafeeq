@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Booking;
 
+use App\Domains\Booking\Actions\LeaveWaitingListAction;
 use App\Domains\Booking\Actions\OfferSeatsToWaitlistMembersAction;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
@@ -13,6 +14,7 @@ use App\Domains\Booking\Support\WaitlistEligibility;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
@@ -21,6 +23,7 @@ use App\Http\Requests\Booking\ListDriverSeatOffersRequest;
 use App\Http\Requests\Booking\ListDriverWaitlistRequest;
 use App\Http\Requests\Booking\OfferSeatsToWaitlistRequest;
 use App\Http\Resources\SeatOfferResource;
+use App\Http\Resources\SeatRequestResource;
 use App\Http\Resources\WaitlistMemberResource;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -61,7 +64,7 @@ final class WaitlistController extends Controller
             // PersonSummary needs both: a driver deciding who rides reads the passenger's rating
             // and badges, not just her name.
             ->with('passenger.stats', 'passenger.verifications', 'scheduledTrip', 'commuteOffer.locations')
-            ->orderBy('waitlist_position')
+            ->orderBy('responded_at')
             // Standard #42: a tiebreak, so a page boundary cannot show or hide the same person.
             ->orderBy('id')
             ->paginate(ApiResponse::perPage($request));
@@ -95,7 +98,7 @@ final class WaitlistController extends Controller
             ->whereIn('id', $this->memberIds($request, $commutes, $waiting))
             ->with('passenger.stats', 'passenger.verifications', 'scheduledTrip', 'commuteOffer.locations')
             ->orderBy('commute_offer_id')
-            ->orderBy('waitlist_position')
+            ->orderBy('responded_at')
             ->orderBy('id')
             ->paginate(ApiResponse::perPage($request));
 
@@ -135,7 +138,7 @@ final class WaitlistController extends Controller
                 fn ($query) => $query->whereIn('id', (array) $request->validated('seatRequestIds')),
             )
             ->with('passenger')
-            ->orderBy('waitlist_position')
+            ->orderBy('responded_at')
             ->orderBy('id')
             ->get();
 
@@ -288,6 +291,22 @@ final class WaitlistController extends Controller
     /**
      * One of the caller's own commutes. 404 for anybody else's.
      */
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function leaveDay(Request $request, string $seatRequest, string $weekday, LeaveWaitingListAction $action): JsonResponse
+    {
+        $day = Weekday::tryFrom($weekday) ?? throw DomainException::of(ErrorCode::NotFound);
+
+        $mine = SeatRequest::query()
+            ->where('passenger_user_id', $request->user()->id)
+            ->whereKey($seatRequest)
+            ->first()
+            ?? throw DomainException::of(ErrorCode::NotFound);
+
+        $left = $action->execute($mine, $day);
+
+        return ApiResponse::success(new SeatRequestResource($left->load(SeatRequestResource::passengerRelations())));
+    }
+
     private function myCommute(Request $request, string $commuteId): CommuteOffer
     {
         return CommuteOffer::query()
