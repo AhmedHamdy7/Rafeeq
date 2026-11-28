@@ -27,8 +27,9 @@ final class AggregateEtag
         $key = "etag:{$surface}:{$user->getAuthIdentifier()}:{$version}:{$date}";
 
         $known = Cache::get($key);
+        $known = is_numeric($known) ? (int) $known : null;
 
-        if (is_int($known) && $known > CarbonImmutable::now()->getTimestamp()) {
+        if ($known !== null && $known > CarbonImmutable::now()->getTimestamp()) {
             $etag = self::etag($version, $date, $known);
 
             if (self::matches($request, $etag)) {

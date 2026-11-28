@@ -4,7 +4,6 @@ namespace Tests;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Testing\TestResponse;
 
@@ -25,27 +24,19 @@ abstract class TestCase extends BaseTestCase
 
     protected function setUp(): void
     {
+        $slot = max(0, (int) ($_SERVER['TEST_TOKEN'] ?? getenv('TEST_TOKEN'))) % 7;
+
+        foreach (['REDIS_CACHE_DB' => 2 + $slot, 'REDIS_DB' => 9 + $slot] as $name => $database) {
+            putenv("{$name}={$database}");
+            $_ENV[$name] = $_SERVER[$name] = (string) $database;
+        }
+
         parent::setUp();
 
         if (config('cache.default') === 'redis' || config('cache.limiter') === 'redis_durable') {
-            $this->isolateRedis();
+            Redis::connection('cache')->flushdb();
+            Redis::connection('default')->flushdb();
         }
-    }
-
-    private function isolateRedis(): void
-    {
-        $slot = max(0, (int) ParallelTesting::token()) % 8;
-
-        config([
-            'database.redis.cache.database' => $slot,
-            'database.redis.default.database' => $slot + 8,
-        ]);
-
-        $this->app['redis']->purge('cache');
-        $this->app['redis']->purge('default');
-
-        Redis::connection('cache')->flushdb();
-        Redis::connection('default')->flushdb();
     }
 
     public function actingAs(Authenticatable $user, $guard = null)

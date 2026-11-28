@@ -63,7 +63,7 @@ it('sends at most one signal per interval, and accepts the extra calls quietly',
     typeOnRequest($this->paxToken, $this->requestId)->assertStatus(202);
 
     Event::assertDispatchedTimes(ChatTyping::class, 2);
-});
+})->skip(fn (): bool => config('cache.limiter') === 'redis_durable', 'Redis expires the interval on the wall clock, which travel() does not move');
 
 it('counts each person separately', function () {
     typeOnRequest($this->paxToken, $this->requestId)->assertStatus(202);
