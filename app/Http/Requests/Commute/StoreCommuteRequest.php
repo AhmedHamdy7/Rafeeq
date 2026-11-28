@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\Commute;
 
-use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteDirection;
-use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\CommuteType;
+use App\Domains\Commute\Support\RideRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -63,7 +62,6 @@ final class StoreCommuteRequest extends FormRequest
 
             // `women_only` restricts this commute to women. Everybody can see it,
             // marked women-only; only a woman can request a seat on it. Defaults to `any_verified`.
-            'audience' => ['sometimes', 'string', Rule::enum(CommuteAudience::class)],
 
             // Minimum number of verification levels a passenger must have
             // completed before they may request a seat.
@@ -78,20 +76,8 @@ final class StoreCommuteRequest extends FormRequest
              * `{"nonsmoking": true, "ac": true}`. `ac` is whether you run the A/C on this commute:
              * refused when your car has no A/C, and the car's own A/C when left out.
              */
-            'rules' => ['sometimes', 'array'],
-            'rules.*' => ['boolean'],
+            ...RideRules::validation(),
         ];
-    }
-
-    public function withValidator($validator): void
-    {
-        $validator->after(function ($validator): void {
-            foreach (array_keys((array) $this->input('rules', [])) as $key) {
-                if (CommuteRuleKey::tryFrom((string) $key) === null) {
-                    $validator->errors()->add("rules.{$key}", __('validation.in', ['attribute' => 'rule']));
-                }
-            }
-        });
     }
 
     /**

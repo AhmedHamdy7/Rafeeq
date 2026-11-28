@@ -34,14 +34,14 @@ beforeEach(function () {
     // A full journey: route with an advertised stop, a per-weekday schedule, preferences.
     $this->commuteId = createCommute($this->driverToken, $this->vehicleId, [
         'seatsTotal' => 3,
-        'audience' => 'women_only',
+        'rules' => ['whoCanRide' => 'women_only'],
         'allowsCustomPickup' => true,
     ])->assertStatus(201)->json('data.id');
 
     // House rules arrive through the revise endpoint, as a keyed map.
     test()->withToken($this->driverToken)
         ->patchJson("/api/v1/commutes/{$this->commuteId}", [
-            'rules' => ['nonsmoking' => true, 'quiet' => true],
+            'rules' => ['noSmoking' => true, 'quiet' => true],
         ])->assertOk();
 
     saveRoute($this->driverToken, $this->commuteId, [
@@ -290,7 +290,7 @@ it('carries the terms and preferences home with her', function () {
     $draft = CommuteOffer::query()->whereKey($copyId)->with('rules')->sole();
 
     expect($draft->rules->pluck('rule_key')->map->value->sort()->values()->all())
-        ->toBe(['nonsmoking', 'quiet']);
+        ->toBe(['ac', 'luggage', 'nonsmoking', 'quiet']);
 });
 
 it('copies nobody either', function () {

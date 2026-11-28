@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Commute;
 
-use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteDirection;
-use App\Domains\Commute\Enums\CommuteRuleKey;
+use App\Domains\Commute\Support\RideRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -48,7 +47,6 @@ final class ReviseCommuteRequest extends FormRequest
 
             // Narrowing the audience does not remove passengers who already
             // joined; it applies to who can find and request a seat from now on.
-            'audience' => ['sometimes', 'string', Rule::enum(CommuteAudience::class)],
             'minTrustLevel' => ['sometimes', 'integer', 'min:0', 'max:4'],
             'allowsCustomPickup' => ['sometimes', 'boolean'],
 
@@ -64,8 +62,7 @@ final class ReviseCommuteRequest extends FormRequest
              * replaces the whole set. They are preferences a passenger agrees to,
              * not legal requirements.
              */
-            'rules' => ['sometimes', 'array'],
-            'rules.*' => ['boolean'],
+            ...RideRules::validation(),
         ];
     }
 
@@ -77,16 +74,5 @@ final class ReviseCommuteRequest extends FormRequest
         return [
             'pricePerSeatPiastres.prohibited' => __('commute.price.set_by_rafeeq'),
         ];
-    }
-
-    public function withValidator($validator): void
-    {
-        $validator->after(function ($validator): void {
-            foreach (array_keys((array) $this->input('rules', [])) as $key) {
-                if (CommuteRuleKey::tryFrom((string) $key) === null) {
-                    $validator->errors()->add("rules.{$key}", __('validation.in', ['attribute' => 'rule']));
-                }
-            }
-        });
     }
 }

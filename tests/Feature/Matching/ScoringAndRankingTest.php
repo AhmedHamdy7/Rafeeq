@@ -102,7 +102,7 @@ it('ignores a budget, because the price is not hers to bargain over', function (
 
 it('scores comfort by how many of the requested rules the commute actually has', function () {
     test()->withToken($this->driverToken)->patchJson("/api/v1/commutes/{$this->commuteId}", [
-        'rules' => ['nonsmoking' => true, 'quiet' => true],
+        'rules' => ['noSmoking' => true, 'quiet' => true],
     ])->assertOk();
 
     $bothMet = search($this->paxToken, ['rules' => ['nonsmoking', 'quiet']])

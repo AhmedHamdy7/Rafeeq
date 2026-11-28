@@ -540,15 +540,7 @@ final readonly class SearchCommutesAction
      */
     private function rulesOf(CommuteOffer $offer): array
     {
-        $keys = [];
-
-        foreach ($offer->rulesMap() as $key => $value) {
-            if ($value) {
-                $keys[] = $key;
-            }
-        }
-
-        return $keys;
+        return $offer->ruleKeys();
     }
 
     /**

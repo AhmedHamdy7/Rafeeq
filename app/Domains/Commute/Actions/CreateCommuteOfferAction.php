@@ -2,18 +2,18 @@
 
 namespace App\Domains\Commute\Actions;
 
-use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\CommuteType;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteGuards;
+use App\Domains\Commute\Support\RideRules;
 use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Identity\Models\AccountRideRules;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Distance;
@@ -38,11 +38,20 @@ final readonly class CreateCommuteOfferAction
     public function execute(DriverProfile $profile, array $attributes): CommuteOffer
     {
         self::assertDriverMayDraft($profile);
-        CommuteGuards::assertDriverMayUseAudience($profile->user_id, $attributes['audience'] ?? null);
-
         $vehicle = self::draftVehicle($profile, $attributes['vehicleId'] ?? null);
 
-        CommuteGuards::assertCarAllowsAc($vehicle, (bool) ($attributes['rules'][CommuteRuleKey::Ac->value] ?? false));
+        $usual = AccountRideRules::query()->find($profile->user_id) === null
+            ? new RideRules(acOn: ! CommuteGuards::carHasNoAc($vehicle))
+            : AccountRideRules::rulesFor((string) $profile->user_id);
+
+        $rules = $usual->with($attributes['rules'] ?? []);
+
+        if (! isset($attributes['rules']['acOn']) && CommuteGuards::carHasNoAc($vehicle)) {
+            $rules = $rules->with(['acOn' => false]);
+        }
+
+        CommuteGuards::assertDriverMayUseAudience((string) $profile->user_id, $rules->audience());
+        CommuteGuards::assertCarAllowsAc($vehicle, $rules->acOn);
 
         $offer = new CommuteOffer;
 
@@ -59,7 +68,7 @@ final readonly class CreateCommuteOfferAction
              */
             'max_detour_minutes' => RouteSettings::maxTripDetourMinutes(),
             'max_walk_minutes' => Distance::fromMetres(RouteSettings::matchRadiusMeters())->asWalkTime()->minutes,
-            'audience' => $attributes['audience'] ?? CommuteAudience::AnyVerified->value,
+            'audience' => $rules->audience()->value,
             'min_trust_level' => $attributes['minTrustLevel'] ?? 0,
             'allows_custom_pickup' => $attributes['allowsCustomPickup'] ?? true,
         ]);
@@ -70,14 +79,7 @@ final readonly class CreateCommuteOfferAction
 
         $offer->save();
 
-        if (isset($attributes['rules'])) {
-            foreach ($attributes['rules'] as $key => $value) {
-                $offer->rules()->create([
-                    'rule_key' => CommuteRuleKey::from((string) $key)->value,
-                    'rule_value' => (bool) $value,
-                ]);
-            }
-        }
+        $rules->applyTo($offer);
 
         return $offer;
     }

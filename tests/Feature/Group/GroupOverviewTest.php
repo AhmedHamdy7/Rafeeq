@@ -53,11 +53,7 @@ it('includes the driver own group in their list', function () {
 });
 
 it('describes the arrangement, not a single trip', function () {
-    CommuteRule::factory()->create([
-        'commute_offer_id' => $this->commuteId,
-        'rule_key' => 'quiet',
-        'rule_value' => true,
-    ]);
+    CommuteRule::query()->where('commute_offer_id', $this->commuteId)->where('rule_key', 'quiet')->update(['rule_value' => true]);
 
     $group = test()->withToken($this->paxToken)->getJson("/api/v1/groups/{$this->groupId}")
         ->assertOk()->json('data');
@@ -67,7 +63,7 @@ it('describes the arrangement, not a single trip', function () {
         ->and($group['minCommitmentDaysPerWeek'])->toBe(3)
         ->and($group['memberCount'])->toBe(2)
         // The rules somebody agreed to when they joined, looked up months later.
-        ->and($group['commute']['rules'])->toBe(['quiet' => true, 'ac' => true])
+        ->and($group['commute']['rules'])->toBe(['whoCanRide' => 'women_only', 'noSmoking' => false, 'acOn' => true, 'quiet' => true, 'smallBags' => false])
         // Two of three seats left on the next day, computed rather than read from a
         // denormalised counter nobody owns.
         ->and($group['seatsOpenNextTrip'])->toBe(2);

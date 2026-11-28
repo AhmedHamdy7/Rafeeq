@@ -366,9 +366,9 @@ it('locks the route and schedule once published, but still allows the terms to c
 
     // Preferences are fair game: they apply to future days only. (The price is not the driver's.)
     $this->withToken($this->token)->patchJson("/api/v1/commutes/{$id}", [
-        'rules' => ['nonsmoking' => true, 'quiet' => true],
+        'rules' => ['noSmoking' => true, 'quiet' => true],
     ])->assertOk()
-        ->assertJsonPath('data.rules.nonsmoking', true);
+        ->assertJsonPath('data.rules.noSmoking', true);
 });
 
 it('answers 404 for another driver commute', function () {

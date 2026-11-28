@@ -98,7 +98,7 @@ enum ErrorCode: string
 
     case CommuteAcNotAvailable = 'COMMUTE_AC_NOT_AVAILABLE';
 
-    case CommuteWomenOnlyNotAllowed = 'COMMUTE_WOMEN_ONLY_NOT_ALLOWED';
+    case WomenOnlyNotAllowed = 'WOMEN_ONLY_NOT_ALLOWED';
     case CommuteSeatsConflict = 'COMMUTE_SEATS_CONFLICT';
     case CommuteVehicleUnavailable = 'COMMUTE_VEHICLE_UNAVAILABLE';
 
@@ -529,7 +529,7 @@ enum ErrorCode: string
              * absence can be — each is fixed by changing the input.
              */
             self::CommuteAcNotAvailable,
-            self::CommuteWomenOnlyNotAllowed,
+            self::WomenOnlyNotAllowed,
             self::PickupDetourTooLong,
             self::PickupNotOnCommute,
             self::SeatRequestPointsSame,

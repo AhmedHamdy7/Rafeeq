@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Account\OnboardingController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
 use App\Http\Controllers\Api\V1\Account\PublicProfileController;
 use App\Http\Controllers\Api\V1\Account\ReliabilityController;
+use App\Http\Controllers\Api\V1\Account\RideRulesController;
 use App\Http\Controllers\Api\V1\Account\StatsController;
 use App\Http\Controllers\Api\V1\Account\SuspensionAppealController;
 use App\Http\Controllers\Api\V1\Account\VerificationController;
@@ -323,6 +324,8 @@ Route::prefix('v1')->group(function (): void {
          * 🔒 Stored and returned, and nothing else — nothing in search or matching reads these.
          * v3: "Avoid claiming these are strict filters until matching rules are defined."
          */
+        Route::get('ride-rules', [RideRulesController::class, 'show']);
+        Route::put('ride-rules', [RideRulesController::class, 'update']);
         Route::get('comfort-preferences', [ComfortPreferenceController::class, 'index']);
         Route::patch('comfort-preferences', [ComfortPreferenceController::class, 'update']);
 

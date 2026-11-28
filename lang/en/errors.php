@@ -75,7 +75,7 @@ return [
     'COMMUTE_TRIP_IN_PROGRESS' => 'A trip on this commute is in progress. End it with Cancel Active Trip first.',
     'COMMUTE_ROUTE_UNAVAILABLE' => "We couldn't calculate the road between your start and end. Try again.",
     'COMMUTE_AC_NOT_AVAILABLE' => 'Your car is registered without AC.',
-    'COMMUTE_WOMEN_ONLY_NOT_ALLOWED' => 'Only a woman driver can make a commute Women-only.',
+    'WOMEN_ONLY_NOT_ALLOWED' => 'Only a woman driver can make a commute Women-only.',
     'COMMUTE_ROUTE_INVALID' => 'Please check the route: the origin and destination must differ, and pickup points must be along the way.',
     'COMMUTE_ARRIVAL_REQUIRED' => 'Choose when you need to arrive on every day. We work out when you leave.',
     'COMMUTE_SEATS_CONFLICT' => 'You already have more passengers booked than that number of seats.',

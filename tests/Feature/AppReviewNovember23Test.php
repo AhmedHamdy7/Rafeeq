@@ -61,8 +61,8 @@ it('refuses women-only from a male driver', function () {
 
     createCommute($this->driverToken, $this->vehicleId)
         ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_WOMEN_ONLY_NOT_ALLOWED')
-        ->assertJsonStructure(['error' => ['fields' => ['audience']]]);
+        ->assertJsonPath('error.code', 'WOMEN_ONLY_NOT_ALLOWED')
+        ->assertJsonStructure(['error' => ['fields' => ['rules.whoCanRide']]]);
 });
 
 it('resets women-only commutes of drivers who are not verified women', function () {
@@ -80,16 +80,16 @@ it('resets women-only commutes of drivers who are not verified women', function 
 */
 
 it('takes the A/C per commute, refuses it on a car without A/C, and searches by it', function () {
-    $id = reviewPublishedCommute($this->driverToken, $this->vehicleId, overrides: ['rules' => ['ac' => false, 'quiet' => true]]);
+    $id = reviewPublishedCommute($this->driverToken, $this->vehicleId, overrides: ['rules' => ['acOn' => false, 'quiet' => true]]);
 
     $results = search(passenger('01112223344'))->assertOk()->json('data');
 
-    expect($results[0]['rules'])->toHaveCount(2)->toMatchArray(['quiet' => true, 'ac' => false])
+    expect($results[0]['rules'])->toMatchArray(['quiet' => true, 'acOn' => false])
         ->and(search(passenger('01112223344'), ['rules' => ['ac']])->json('data'))->toBe([]);
 
     Vehicle::query()->whereKey($this->vehicleId)->update(['has_ac' => false]);
 
-    createCommute($this->driverToken, $this->vehicleId, ['rules' => ['ac' => true]])
+    createCommute($this->driverToken, $this->vehicleId, ['rules' => ['acOn' => true]])
         ->assertJsonPath('error.code', 'COMMUTE_AC_NOT_AVAILABLE');
 
     expect(CommuteOffer::query()->findOrFail($id)->runsAc())->toBeFalse();
@@ -98,7 +98,7 @@ it('takes the A/C per commute, refuses it on a car without A/C, and searches by 
 it('uses the car\'s A/C for a commute that never chose', function () {
     reviewPublishedCommute($this->driverToken, $this->vehicleId);
 
-    expect(search(passenger('01112223344'), ['rules' => ['ac']])->assertOk()->json('data.0.rules.ac'))->toBeTrue();
+    expect(search(passenger('01112223344'), ['rules' => ['ac']])->assertOk()->json('data.0.rules.acOn'))->toBeTrue();
 });
 
 /*

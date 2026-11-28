@@ -37,7 +37,7 @@ it('sends rules as an object with the commute\'s own A/C even when the commute h
     $offer->rules()->delete();
     Vehicle::query()->whereKey($offer->vehicle_id)->update(['has_ac' => false]);
 
-    expect(commuteDetail($this->paxToken, $this->commuteId)->getContent())->toContain('"rules":{"ac":false}');
+    expect(commuteDetail($this->paxToken, $this->commuteId)->getContent())->toContain('"rules":{"whoCanRide":"women_only","noSmoking":false,"acOn":false,"quiet":false,"smallBags":false}');
 });
 
 it('tells a woman she may request the commute', function () {
@@ -94,9 +94,9 @@ it('accepts music as a commute rule and returns it', function () {
     $draftId = createCommute($this->driverToken, Vehicle::sole()->id)->assertStatus(201)->json('data.id');
 
     test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/commutes/{$draftId}", ['rules' => ['music' => true, 'quiet' => true]])
+        ->patchJson("/api/v1/commutes/{$draftId}", ['rules' => ['smallBags' => true, 'quiet' => true]])
         ->assertOk()
-        ->assertJsonPath('data.rules.music', true);
+        ->assertJsonPath('data.rules.smallBags', true);
 });
 
 it('works out the meeting preference when the app leaves it out', function () {

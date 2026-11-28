@@ -49,8 +49,8 @@ final class CommuteGuards
         }
 
         if (! self::mayMarkWomenOnly(User::query()->whereKey($driverUserId)->first())) {
-            throw DomainException::of(ErrorCode::CommuteWomenOnlyNotAllowed, fields: [
-                'audience' => [__('errors.COMMUTE_WOMEN_ONLY_NOT_ALLOWED')],
+            throw DomainException::of(ErrorCode::WomenOnlyNotAllowed, fields: [
+                'rules.whoCanRide' => [__('errors.WOMEN_ONLY_NOT_ALLOWED')],
             ]);
         }
     }
@@ -101,7 +101,7 @@ final class CommuteGuards
             ->delete();
     }
 
-    private static function carHasNoAc(?Vehicle $vehicle): bool
+    public static function carHasNoAc(?Vehicle $vehicle): bool
     {
         return $vehicle !== null && $vehicle->approved_seats !== null && ! $vehicle->has_ac;
     }

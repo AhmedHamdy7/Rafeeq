@@ -40,6 +40,24 @@ enum NotificationType: string
     case WaitlistApplicationReceived = 'waitlist_application_received';
     case SeatApproved = 'seat_approved';
     case SeatDeclined = 'seat_declined';
+
+    case SeatRequestExpired = 'seat_request_expired';
+
+    case RideRulesChanged = 'ride_rules_changed';
+
+    case RiderAutoBooked = 'rider_auto_booked';
+
+    case BookingMade = 'booking_made';
+
+    case RemovedFromWaitlist = 'removed_from_waitlist';
+
+    case SwapOfferTaken = 'swap_offer_taken';
+
+    case SeatSwappedOut = 'seat_swapped_out';
+
+    case RatingReceived = 'rating_received';
+
+    case SeatCounterofferAnswered = 'seat_counteroffer_answered';
     case BookingCancelled = 'booking_cancelled';
     case RemovedFromCommute = 'removed_from_commute';
     case TripDayCancelled = 'trip_day_cancelled';
@@ -264,7 +282,7 @@ enum NotificationType: string
      * She has neither been given a seat nor refused one — she has been asked a question, and the
      * seat is still open while she answers it.
      */
-    case SeatCounteroffered = 'seat_counteroffered';
+    case PickupSuggested = 'pickup_suggested';
 
     /** The passenger refused the place the driver proposed, so the conversation is closed. */
     case SeatCounterofferDeclined = 'seat_counteroffer_declined';
@@ -525,7 +543,15 @@ enum NotificationType: string
             self::SeatsOfferedByDriver,
             self::SeatReplacementAccepted,
             self::SeatReplacementDeclined,
-            self::SeatCounteroffered,
+            self::PickupSuggested,
+            self::SeatRequestExpired,
+            self::RideRulesChanged,
+            self::RiderAutoBooked,
+            self::BookingMade,
+            self::RemovedFromWaitlist,
+            self::SwapOfferTaken,
+            self::SeatSwappedOut,
+            self::SeatCounterofferAnswered,
             self::SeatCounterofferDeclined,
             self::SeatCounterofferAccepted,
             self::ChangeProposalReceived,
@@ -579,6 +605,7 @@ enum NotificationType: string
             self::AppealDeclined,
             self::ChatMessage,
             self::RatingDue,
+            self::RatingReceived,
             self::RatingDueRiders,
             self::RatingReminder,
             self::TripStartsInHour,

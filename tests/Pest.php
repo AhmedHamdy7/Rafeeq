@@ -345,12 +345,13 @@ function reviewCarOnPage(mixed $page, int $seats = 3, string $tier = 'standard',
 
 function createCommute(string $token, string $vehicleId, array $overrides = [])
 {
+    $overrides['rules'] = ['whoCanRide' => 'women_only', ...($overrides['rules'] ?? [])];
+
     return test()->withToken($token)->postJson('/api/v1/commutes', array_merge([
         'commuteType' => 'recurring',
         'vehicleId' => $vehicleId,
         'direction' => 'going',
         'seatsTotal' => 3,
-        'audience' => 'women_only',
     ], $overrides));
 }
 

@@ -133,7 +133,7 @@ final class CommuteController extends Controller
      * a whole thing that has to be validated together.
      */
     #[ApiErrors(
-        ErrorCode::CommuteWomenOnlyNotAllowed,
+        ErrorCode::WomenOnlyNotAllowed,
         ErrorCode::DriverNotEligible,
         ErrorCode::CommuteSeatsExceedApproved,
         ErrorCode::NotFound,
@@ -290,7 +290,7 @@ final class CommuteController extends Controller
         ErrorCode::CommuteIncomplete,
         ErrorCode::CommuteScheduleOverlap,
         ErrorCode::CommuteAcNotAvailable,
-        ErrorCode::CommuteWomenOnlyNotAllowed,
+        ErrorCode::WomenOnlyNotAllowed,
         ErrorCode::CommuteInvalidTransition,
         ErrorCode::CommuteVehicleUnavailable,
         ErrorCode::CommuteSeatsExceedApproved,
@@ -340,7 +340,7 @@ final class CommuteController extends Controller
      * paused. Refused if the vehicle or licence is no longer usable.
      */
     #[ApiErrors(
-        ErrorCode::CommuteWomenOnlyNotAllowed,
+        ErrorCode::WomenOnlyNotAllowed,
         ErrorCode::CommuteInvalidTransition,
         ErrorCode::CommuteVehicleUnavailable,
         ErrorCode::CommuteSeatsExceedApproved,

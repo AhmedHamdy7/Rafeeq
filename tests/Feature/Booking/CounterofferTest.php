@@ -64,7 +64,7 @@ it('records the driver’s proposed pickup and leaves the agreed points alone', 
         ->and($request->counteroffer_dropoff_lat)->toBeNull();
 
     // She is told it is a question, not an approval and not a refusal.
-    expect(Notification::query()->where('type', 'seat_counteroffered')->count())->toBe(1)
+    expect(Notification::query()->where('type', 'pickup_suggested')->count())->toBe(1)
         ->and(Notification::query()->where('type', 'seat_approved')->count())->toBe(0)
         ->and(Notification::query()->where('type', 'seat_declined')->count())->toBe(0);
 });

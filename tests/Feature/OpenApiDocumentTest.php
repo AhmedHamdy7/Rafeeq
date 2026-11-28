@@ -139,6 +139,8 @@ it('generates a document describing every /v1 route', function () {
          * member may look up.
          */
         'GET /v1/account/reliability',
+        'GET /v1/account/ride-rules',
+        'PUT /v1/account/ride-rules',
         'POST /v1/account/reliability/events/{event}/appeal',
         'POST /v1/account/reliability/events/{event}/evidence',
         'POST /v1/account/reliability/groups/{groupId}/appeal',

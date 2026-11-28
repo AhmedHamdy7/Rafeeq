@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **294 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-28 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**294 endpoints live** and tested, across the 47 designed screens:
+**296 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -773,6 +773,8 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /account/warnings/{warning}/dispute` | 4.2 Account, devices, consents |
 | `GET /users/{user}/public-profile` | 4.2 Account, devices, consents |
 | `GET /users/{user}/avatar` | 4.2 Account, devices, consents |
+| `GET /account/ride-rules` | 4.2 Account, devices, consents |
+| `PUT /account/ride-rules` | 4.2 Account, devices, consents |
 | `GET /account/comfort-preferences` | 4.2 Account, devices, consents |
 | `PATCH /account/comfort-preferences` | 4.2 Account, devices, consents |
 | `GET /account/verifications` | 4.3 Verification |
@@ -1290,6 +1292,12 @@ passengers keep expecting him, until he pauses them** (F2-10).
 The two `...Seen` flags are **one-way**. Sending `true` records the first time only, and sending
 `false` does not clear them: the stored date is what tells support whether somebody had seen the
 safety explanation before a given trip. Re-showing a walkthrough is a support action.
+
+#### `GET /account/ride-rules` · `PUT /account/ride-rules` — signed-in
+
+The driver's usual ride rules (D-31): `{whoCanRide: everyone|women_only, noSmoking, acOn, quiet, smallBags}`. They
+fill every **new** trip; a trip's own rules are on the trip. `PUT` takes any of the five and answers the saved set.
+`women_only` only for a driver whose ID says woman: `422 WOMEN_ONLY_NOT_ALLOWED` otherwise.
 
 #### `GET /account/comfort-preferences` · `PATCH /account/comfort-preferences` — signed-in
 
@@ -2143,7 +2151,7 @@ vehicle. An unverified driver stops here, not earlier (PROF-19).
 | `COMMUTE_NOT_GOING` | 422 | `direction` | `POST .../return` on a Return. |
 | `COMMUTE_RETURN_EXISTS` | 409 | `returnCommuteId` | `POST .../return` on a Going commute that already has a live Return. Open that one. |
 | `COMMUTE_AC_NOT_AVAILABLE` | 422 | `rules.ac` | The reviewed car has no AC. Also on `PATCH`. Lock the chip with "Your car is registered without AC". |
-| `COMMUTE_WOMEN_ONLY_NOT_ALLOWED` | 422 | `audience` | The driver's profile gender isn't female. Also on `POST`, `PATCH` and resume. |
+| `WOMEN_ONLY_NOT_ALLOWED` | 422 | `rules.whoCanRide` | The driver's ID gender isn't female. On `POST`, `PATCH`, resume and `PUT /account/ride-rules`. |
 | `COMMUTE_INVALID_TRANSITION` | 409 | `status[]` | It isn't a draft or can't be published from this status. |
 | `COMMUTE_VEHICLE_UNAVAILABLE` | 422 | none | The car isn't approved and active. |
 | `VEHICLE_SEATS_NOT_APPROVED` | 409 | `vehicleId[]` | The car has no approved seats yet. |
@@ -2341,7 +2349,7 @@ confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) — **show it first** 
 | `locations[]` | `{id, type, lat, lng, address, placeId, nearPlaceId, nearLabel, nearDistanceMetres, sequence}`; type is `origin` · `pickup` · `dropoff` · `destination`. |
 | `schedule` | `{daysMask, departureTime, timezone, startDate, endDate, generatedUntil}`. `generatedUntil` is **how far ahead bookable days currently exist**, rolled forward daily — not the end of the commute. |
 | `weekdays[]` | One row per weekday, to refill the form from a draft: `{weekdayBit, promisedArrivalTime, departureTime, departureIsComputed, seatsTotal}`. A commute made before arrivals existed has `promisedArrivalTime: null` and `departureIsComputed: false`, so ask for the arrival when refilling. `seatsTotal` is `null` when the day follows the commute. |
-| `rules` | A map of `{key: bool}`; `{}` when empty. |
+| `rules` | The trip's ride rules (D-31): `{whoCanRide: everyone|women_only, noSmoking, acOn, quiet, smallBags}`. Send any of them on `POST /commutes` and `PATCH /commutes/{commute}` (`audience` is no longer accepted); a new trip starts from `GET /account/ride-rules`. Changing them on a live trip sends `ride_rules_changed` to its booked riders. |
 | `upcomingTrips[]` | The next generated days (4.7). |
 
 ## 4.6 Search, demands, saved searches
@@ -2603,7 +2611,7 @@ them again.
 | `overlapsBooking` | 🔴 **The seat she already holds at the same time on another commute** (DISCOVER-6, BOOK-17): `{bookingId, driverFirstName, departureLocal, arrivalLocal}`, or `null`. When set, the only action is **Request to Join Waiting List**. |
 | `score` | The breakdown, below. |
 | `detourMinutes` | What this passenger would add to the driver's run. |
-| `rules` | A map, e.g. `{"nonsmoking": true, "quiet": true}`; `{}` when empty. On every result (DISCOVER-5). |
+| `rules` | The trip's ride rules, `{whoCanRide, noSmoking, acOn, quiet, smallBags}` (D-31). On every result (DISCOVER-5). |
 | `otherDays[]` | The other days of the same commute that also fit — `{id, tripDate, departureAt, departureLocal, promisedArrivalAt, promisedArrivalLocal, seatsAvailable, myStatus, overlapsBooking}` (`departureLocal` for the date chip, DISCOVER-3; the standing fields are per date). **One commute is one card**, not twenty near-identical ones. |
 
 🔒 **No route polyline.** A passenger deciding between commutes needs the meeting point, the time
@@ -6461,7 +6469,7 @@ exist, and every live endpoint must be named here.
 | 2026-11-05 | 📝 **Create Commute round 2.** New `createdAt`, `updatedAt` and `formStep` on a commute. New `weekStart[]` on `DRIVER_COMMISSION_OVERDUE`. `PUT /commutes/{commute}/route` recalculates the estimated departure. Drop-offs too far from the road are now refused, and every far stop is listed. 🔴 A suspended driver can no longer edit a draft. New demo states `CC-WINDOW-PASSED`, `CC-PENDING-REVIEW` and `CC-DRIVER-REJECTED`. |
 | 2026-11-05 | 🗓️ **Weekday rows.** Every commute with a schedule now has `weekdays[]`, filled by a migration where it was empty. `DRIVER_NOT_ELIGIBLE` has its own message for a suspended driver. |
 | 2026-11-05 | 🔧 **Create Commute follow-ups.** New `rejectionReason` on `GET /driver/vehicles`. `DRIVER_LICENCE_EXPIRED` on publish no longer shows a raw `:days`. New demo states `CC-CAR-NO-AC` and `CC-MAN-DRIVER`. |
-| 2026-11-05 | 🧭 **Create Commute answers (D-0034).** 🔴 **Behaviour changes:** detours now have two tiers with no km cap, and `tier` and `extraMinutes` are new on the inbox `impact`, `counteroffer-options`, `pickup-preview` and search. A request beyond them answers `PICKUP_DETOUR_TOO_LONG`, whose fields changed; `maxDetourMinutes` is now 30, and `maxDetourKm` and `runTotalKm` are gone. New `detourTiers` on `GET /commutes/options`. New errors `COMMUTE_AC_NOT_AVAILABLE` and `COMMUTE_WOMEN_ONLY_NOT_ALLOWED`. `rules.ac` on results follows the car, and the `ac` search rule filters on the car. New cancel reason `pickup_moved_earlier`. New notifications `pickup_moved_earlier`, `commute_archived` and `waitlisted_commute_ended`. New `missing[]` values `vehicle_under_review` and `vehicle_rejected` on a draft. Commutes renew by themselves. |
+| 2026-11-05 | 🧭 **Create Commute answers (D-0034).** 🔴 **Behaviour changes:** detours now have two tiers with no km cap, and `tier` and `extraMinutes` are new on the inbox `impact`, `counteroffer-options`, `pickup-preview` and search. A request beyond them answers `PICKUP_DETOUR_TOO_LONG`, whose fields changed; `maxDetourMinutes` is now 30, and `maxDetourKm` and `runTotalKm` are gone. New `detourTiers` on `GET /commutes/options`. New errors `COMMUTE_AC_NOT_AVAILABLE` and `WOMEN_ONLY_NOT_ALLOWED`. `rules.ac` on results follows the car, and the `ac` search rule filters on the car. New cancel reason `pickup_moved_earlier`. New notifications `pickup_moved_earlier`, `commute_archived` and `waitlisted_commute_ended`. New `missing[]` values `vehicle_under_review` and `vehicle_rejected` on a draft. Commutes renew by themselves. |
 | 2026-11-04 | 📥 **Driver Requests gaps.** **3 new endpoints:** `GET /driver/waitlist`, `GET /driver/seat-offers` and `GET /driver/seat-requests/{seatRequest}/counteroffer-options`. `GET /driver/seat-requests` takes `?status=` and each row gains `tripDate`, `departureLocal`, `originLabel`, `destinationLabel` and `impact`. `route-preview` gains `impact` and now previews the next **requested** weekday. Waiting-list rows gain `tripDate`, `originLabel`, `destinationLabel`, `pickup.label`, `dropoff.label`, `availableToday` and `offer`. 🛑 `joinedWaitlistAt` on a waiting-list row is now when she was added to the list, not when she asked, and matches the seat-request shape. |
 | 2026-11-04 | 🚗 **Driver Home round 2.** New `pausedCommutes` and `pausedCommuteReasons` on `GET /driver/home`. 🛑 Car items of a suspended driver read `suspended`, not `action_needed`. 🛑 A licence waiting on an application that was rejected or withdrawn reads `in_progress`, not `under_review`. |
 | 2026-11-04 | 🪪 **The licence follows the application.** `POST /driver/application/submit` now sends the licence to review, and approving the driver approves it with the typed date, so `licenceExpiresAt`, `expiring` and `renewal_required` work and an approved driver reads 5 of 5. A reviewer's rejected licence blocks approval until replaced. **Days of a paused commute are gone from `nextRun` and `laterThisWeek`**, and the lateness sweep skips them. `demo:driver-home-states` gains `--state` and `--phone`, and covers every state in `FLUTTER_DRIVER_HOME_RESPONSES.md`. |

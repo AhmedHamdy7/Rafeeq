@@ -193,10 +193,6 @@ return [
         'title' => 'A commute you were waiting for has changed',
         'body' => ':name updated this commute’s times, so the waiting list was reset. Take a look and apply again if it still works for you.',
     ],
-    'seat_counteroffered' => [
-        'title' => ':name suggested a different spot',
-        'body' => ':name can take you, from a different meeting point. Open the request to see where and decide.',
-    ],
     'seat_counteroffer_accepted' => [
         'title' => 'Your suggested spot was accepted',
         'body' => ':name agreed to meet at the point you suggested. Her seat is confirmed.',
@@ -505,5 +501,45 @@ return [
     'live_trip_auto_share_failed' => [
         'title' => 'Your trip wasn’t shared',
         'body' => 'We couldn’t send your live trip link. Share it from the trip if you need to.',
+    ],
+    'pickup_suggested' => [
+        'title' => ':name suggested a different pickup',
+        'body' => ':name can take you from another pickup. Open the request to see it and answer.',
+    ],
+    'seat_request_expired' => [
+        'title' => ':name didn’t answer in time',
+        'body' => ':name didn’t answer your request in time, so it ended. Nothing was booked or charged.',
+    ],
+    'ride_rules_changed' => [
+        'title' => ':name changed the ride rules',
+        'body' => 'The ride rules on your trip with :name changed. Open the trip to see them.',
+    ],
+    'rider_auto_booked' => [
+        'title' => ':name is booked',
+        'body' => ':name fitted your trip and was booked at once.',
+    ],
+    'booking_made' => [
+        'title' => ':name booked a seat',
+        'body' => ':name took a seat on your trip.',
+    ],
+    'removed_from_waitlist' => [
+        'title' => 'You left :name’s waiting list',
+        'body' => ':name took you off the waiting list. Other rides are waiting for you in search.',
+    ],
+    'swap_offer_taken' => [
+        'title' => ':name took the seat',
+        'body' => ':name took the seat you offered her.',
+    ],
+    'seat_swapped_out' => [
+        'title' => 'Your seat with :name ends',
+        'body' => ':name gave your seat to another rider from :date. Nothing was charged and nothing is on your record.',
+    ],
+    'rating_received' => [
+        'title' => 'You got a new rating',
+        'body' => 'A rider rated your trip. Open your ratings to see it.',
+    ],
+    'seat_counteroffer_answered' => [
+        'title' => ':name answered your suggestion',
+        'body' => 'Open the request to see the pickup :name chose.',
     ],
 ];

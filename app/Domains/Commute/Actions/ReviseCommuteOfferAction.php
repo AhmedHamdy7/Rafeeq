@@ -2,13 +2,17 @@
 
 namespace App\Domains\Commute\Actions;
 
+use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Enums\CommuteDirection;
-use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Models\CommuteOffer;
-use App\Domains\Commute\Models\CommuteRule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
+use App\Domains\Commute\Support\RideRules;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Identity\Models\User;
+use App\Domains\Notification\Enums\NotificationType;
+use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
@@ -73,10 +77,6 @@ final readonly class ReviseCommuteOfferAction
             $this->assertSeatsFit($offer, $vehicle, (int) $attributes['seatsTotal']);
         }
 
-        if (array_key_exists('audience', $attributes)) {
-            CommuteGuards::assertDriverMayUseAudience((string) $offer->driver_profile_id, $attributes['audience']);
-        }
-
         return DB::transaction(function () use ($offer, $attributes): CommuteOffer {
             $offer->fill($this->columns($attributes));
 
@@ -93,8 +93,13 @@ final readonly class ReviseCommuteOfferAction
             $vehicle = $offer->vehicle()->first();
 
             if (array_key_exists('rules', $attributes)) {
-                CommuteGuards::assertCarAllowsAc($vehicle, (bool) ($attributes['rules'][CommuteRuleKey::Ac->value] ?? false));
-                $this->syncRules($offer, $attributes['rules']);
+                $before = RideRules::forOffer($offer);
+                $after = $before->with((array) $attributes['rules']);
+                $after->applyTo($offer);
+
+                if (! $after->equals($before) && $offer->isActive()) {
+                    $this->tellBookedRiders($offer);
+                }
             }
 
             if (array_key_exists('vehicleId', $attributes)) {
@@ -158,25 +163,26 @@ final readonly class ReviseCommuteOfferAction
         }
     }
 
-    /**
-     * @param  array<string, bool>  $rules
-     */
-    private function syncRules(CommuteOffer $offer, array $rules): void
+    private function tellBookedRiders(CommuteOffer $offer): void
     {
-        // Replaced wholesale: the set of house rules is what the passenger agreed
-        // to as a whole, and a partial update would leave a rule nobody chose.
-        $offer->rules()->delete();
+        $riders = User::query()
+            ->whereIn('id', Booking::query()
+                ->where('status', BookingStatus::Confirmed->value)
+                ->whereIn('scheduled_trip_id', ScheduledTrip::query()
+                    ->where('commute_offer_id', $offer->id)
+                    ->where('departure_at', '>', now())
+                    ->select('id'))
+                ->select('passenger_user_id'))
+            ->get();
 
-        foreach ($rules as $key => $value) {
-            $rule = new CommuteRule;
+        $version = substr(hash('xxh128', json_encode(RideRules::forOffer($offer)->toArray())), 0, 12);
 
-            $rule->fill([
-                'commute_offer_id' => $offer->id,
-                'rule_key' => CommuteRuleKey::from($key)->value,
-                'rule_value' => (bool) $value,
-            ]);
-
-            $rule->save();
+        foreach ($riders as $rider) {
+            Notifier::send($rider, NotificationType::RideRulesChanged,
+                ['name' => (string) $offer->driverProfile?->user?->public_first_name],
+                ['commuteId' => (string) $offer->id],
+                dedupeKey: "ride_rules_changed:{$offer->id}:{$rider->id}:{$version}",
+            );
         }
     }
 
@@ -193,7 +199,6 @@ final readonly class ReviseCommuteOfferAction
         $map = [
             'vehicleId' => 'vehicle_id',
             'seatsTotal' => 'seats_total',
-            'audience' => 'audience',
             'minTrustLevel' => 'min_trust_level',
             'allowsCustomPickup' => 'allows_custom_pickup',
             'formStep' => 'form_step',

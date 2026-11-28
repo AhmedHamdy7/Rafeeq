@@ -11,6 +11,7 @@ use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\CommuteType;
+use App\Domains\Commute\Support\RideRules;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Geo\Models\Corridor;
@@ -219,18 +220,26 @@ class CommuteOffer extends Model
     }
 
     /**
-     * @return array<string, bool>
+     * @return array{whoCanRide: string, noSmoking: bool, acOn: bool, quiet: bool, smallBags: bool}
      */
     public function rulesMap(): array
     {
-        $map = [];
+        return RideRules::forOffer($this)->toArray();
+    }
 
-        foreach ($this->relationLoaded('rules') ? $this->rules : $this->rules()->get() as $rule) {
-            $map[$rule->rule_key->value] = (bool) $rule->rule_value;
-        }
+    /**
+     * @return list<string>
+     */
+    public function ruleKeys(): array
+    {
+        $rules = $this->relationLoaded('rules') ? $this->rules : $this->rules()->get();
 
-        $map[CommuteRuleKey::Ac->value] = $this->runsAc();
+        $keys = $rules
+            ->filter(fn (CommuteRule $rule): bool => $rule->rule_value && $rule->rule_key !== CommuteRuleKey::Ac)
+            ->map(fn (CommuteRule $rule): string => $rule->rule_key->value)
+            ->values()
+            ->all();
 
-        return $map;
+        return $this->runsAc() ? [...$keys, CommuteRuleKey::Ac->value] : $keys;
     }
 }

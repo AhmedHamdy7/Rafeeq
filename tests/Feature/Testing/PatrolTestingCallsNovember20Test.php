@@ -77,7 +77,7 @@ it('clears her gender so a women-only commute asks for it', function () {
 
 it('pauses a women-only commute for the gender check and resumes it', function () {
     $driver = approvedDriver();
-    [$commuteId] = p20Published($driver, ['audience' => 'women_only']);
+    [$commuteId] = p20Published($driver, ['rules' => ['whoCanRide' => 'women_only']]);
 
     test()->flushHeaders()->withToken($driver)->postJson("/api/v1/testing/commutes/{$commuteId}/pause", ['reason' => 'women_only_check'])
         ->assertOk()
@@ -98,7 +98,7 @@ it('pauses a women-only commute for the gender check and resumes it', function (
 
 it('refuses the gender pause on a commute open to everyone or someone else’s', function () {
     $driver = approvedDriver();
-    [$commuteId] = p20Published($driver, ['audience' => 'any_verified']);
+    [$commuteId] = p20Published($driver, ['rules' => ['whoCanRide' => 'everyone']]);
 
     test()->flushHeaders()->withToken($driver)->postJson("/api/v1/testing/commutes/{$commuteId}/pause", ['reason' => 'women_only_check'])
         ->assertStatus(422);

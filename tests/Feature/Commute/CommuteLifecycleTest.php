@@ -133,7 +133,7 @@ it('allows nothing once archived', function () {
     $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertStatus(409);
     $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/resume")->assertStatus(409);
     $this->withToken($this->token)->patchJson("/api/v1/commutes/{$this->commuteId}", [
-        'audience' => 'any_verified',
+        'rules' => ['whoCanRide' => 'everyone'],
     ])->assertStatus(409);
 });
 

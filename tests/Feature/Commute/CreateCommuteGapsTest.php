@@ -75,9 +75,9 @@ it('lets a driver who has not started verification save a whole draft and gates 
     saveRoute($token, $id)->assertOk();
     arrivalSchedule($token, $id)->assertOk();
 
-    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['nonsmoking' => true, 'music' => true]])
+    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['noSmoking' => true, 'quiet' => true]])
         ->assertOk()
-        ->assertJsonPath('data.rules.music', true);
+        ->assertJsonPath('data.rules.quiet', true);
 
     test()->withToken($token)->getJson("/api/v1/commutes/{$id}")
         ->assertOk()
@@ -384,33 +384,33 @@ it('refuses AC on a car without it, and clears the chip when the car loses it', 
     $vehicle->forceFill(['has_ac' => false, 'approved_seats' => 3])->save();
     $id = minimalCommute($token)->json('data.id');
 
-    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['ac' => true]])
+    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['acOn' => true]])
         ->assertStatus(422)
         ->assertJsonPath('error.code', 'COMMUTE_AC_NOT_AVAILABLE');
 
     $vehicle->forceFill(['has_ac' => true])->save();
 
-    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['ac' => true, 'music' => true]])->assertOk();
+    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['acOn' => true, 'quiet' => true]])->assertOk();
 
     $vehicle->forceFill(['has_ac' => false])->save();
     CommuteGuards::clearAcOnVehicleCommutes($vehicle);
 
-    expect(CommuteRule::query()->pluck('rule_key')->map->value->all())->toBe(['music']);
+    expect(CommuteRule::query()->pluck('rule_key')->map->value->sort()->values()->all())->toBe(['luggage', 'nonsmoking', 'quiet']);
 });
 
 it('refuses Women-only from a driver who is not a woman', function () {
     $token = approvedDriver();
     User::query()->whereHas('driverProfile')->update(['gender' => Gender::Man->value]);
 
-    test()->withToken($token)->postJson('/api/v1/commutes', ['audience' => 'women_only'])
+    test()->withToken($token)->postJson('/api/v1/commutes', ['rules' => ['whoCanRide' => 'women_only']])
         ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_WOMEN_ONLY_NOT_ALLOWED');
+        ->assertJsonPath('error.code', 'WOMEN_ONLY_NOT_ALLOWED');
 
     $id = minimalCommute($token)->json('data.id');
 
-    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['audience' => 'women_only'])
+    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['whoCanRide' => 'women_only']])
         ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_WOMEN_ONLY_NOT_ALLOWED');
+        ->assertJsonPath('error.code', 'WOMEN_ONLY_NOT_ALLOWED');
 });
 
 it('pauses a Women-only commute when the driver stops being a woman', function () {
@@ -554,7 +554,7 @@ it('dates every saved step on a draft and keeps the form step', function () {
     $this->travel(1)->minutes();
     $afterSchedule = arrivalSchedule($token, $id)->assertOk()->json('data.updatedAt');
     $this->travel(1)->minutes();
-    $response = test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['music' => true], 'formStep' => 3])->assertOk();
+    $response = test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['rules' => ['quiet' => true], 'formStep' => 3])->assertOk();
 
     expect($afterSchedule > $afterRoute)->toBeTrue()
         ->and($response->json('data.updatedAt') > $afterSchedule)->toBeTrue()

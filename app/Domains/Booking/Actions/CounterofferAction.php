@@ -166,7 +166,7 @@ final readonly class CounterofferAction
                 'expires_at' => null,
             ])->save();
 
-            Notifier::send($request->passenger, NotificationType::SeatCounteroffered, params: [
+            Notifier::send($request->passenger, NotificationType::PickupSuggested, params: [
                 'name' => $driver->public_first_name,
             ], data: [
                 'seatRequestId' => $request->id,
