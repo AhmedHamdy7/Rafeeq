@@ -153,7 +153,7 @@ final class LinkedRiders
             ? $offer->return_of_commute_id
             : CommuteOffer::query()
                 ->where('return_of_commute_id', $offerId)
-                ->whereIn('status', [CommuteOfferStatus::Published->value, CommuteOfferStatus::Paused->value])
+                ->whereIn('status', [CommuteOfferStatus::Active->value])
                 ->value('id');
 
         return $linked === null ? null : (string) $linked;

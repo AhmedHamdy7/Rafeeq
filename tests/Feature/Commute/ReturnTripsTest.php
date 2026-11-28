@@ -185,7 +185,7 @@ it('S10: deleting either side keeps the other and clears the link', function () 
     rtAs($this->token)->deleteJson("/api/v1/commutes/{$going}")->assertOk();
 
     expect(CommuteOffer::query()->whereKey($return)->value('return_of_commute_id'))->toBeNull()
-        ->and(CommuteOffer::query()->whereKey($return)->value('status')->value)->toBe('published');
+        ->and(CommuteOffer::query()->whereKey($return)->value('status')->value)->toBe('active');
 });
 
 it('D3: lets the Return leave 10 minutes after the Going arrives, not earlier', function () {
@@ -339,7 +339,7 @@ it('round 2, item 2: every driver day row names the linked commute and its day o
 
     expect($row['linkedCommute']['id'])->toBe($return)
         ->and($row['linkedCommute']['direction'])->toBe('return')
-        ->and($row['linkedCommute']['status'])->toBe('PUBLISHED')
+        ->and($row['linkedCommute']['status'])->toBe('ACTIVE')
         ->and($row['linkedCommute']['tripId'])->toBe($returnTrip->id)
         ->and(substr($row['linkedCommute']['departureLocal'], 11, 5))->toBe('17:00')
         ->and($row['linkedCommute']['promisedArrivalLocal'])->toBeNull()

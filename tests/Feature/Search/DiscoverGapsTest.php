@@ -265,7 +265,7 @@ it('counts the commutes matched to a demand that run this week', function () {
         ->assertJsonPath('data.0.matchCount', 1);
 
     // Paused by the driver: not something she can ride this week.
-    CommuteOffer::sole()->forceFill(['status' => 'paused'])->save();
+    CommuteOffer::sole()->forceFill(['operation' => 'paused'])->save();
 
     test()->withToken($this->paxToken)->getJson('/api/v1/commute-demands')
         ->assertOk()
@@ -381,7 +381,7 @@ it('draws the whole route once she holds a confirmed seat', function () {
 });
 
 it('hides a commute that is not published, the same as one that does not exist', function () {
-    CommuteOffer::sole()->forceFill(['status' => 'paused'])->save();
+    CommuteOffer::sole()->forceFill(['operation' => 'paused'])->save();
 
     test()->withToken($this->paxToken)
         ->getJson("/api/v1/commutes/{$this->commuteId}/public")

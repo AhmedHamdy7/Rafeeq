@@ -23,7 +23,7 @@ return [
         'rejected' => 'مرفوضة',
         'suspended' => 'موقوفة',
         'draft' => 'مسودة',
-        'published' => 'منشور',
+        'awaiting_verification' => 'مستني التوثيق',
         'paused' => 'متوقف مؤقتًا',
         'archived' => 'مؤرشف',
         'scheduled' => 'متجدول',

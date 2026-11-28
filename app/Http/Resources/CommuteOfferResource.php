@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteChecklist;
 use App\Domains\Commute\Support\RouteSettings;
@@ -65,7 +67,10 @@ final class CommuteOfferResource extends JsonResource
             'formStep' => $this->form_step,
             'publishedAt' => $this->published_at?->toIso8601String(),
             'pausedAt' => $this->paused_at?->toIso8601String(),
-            'pausedReason' => $this->paused_reason?->value,
+            'intake' => strtoupper(($this->intake ?? CommuteIntake::Open)->value),
+            'operation' => strtoupper(($this->operation ?? CommuteOperation::Running)->value),
+            'operationReason' => $this->operation_reason?->value,
+            'pausedFrom' => $this->paused_from?->toDateString(),
             // C04 · what staff told her, with `by_staff`; null for every other reason.
             'pausedMessage' => $this->paused_message,
             'archivedAt' => $this->archived_at?->toIso8601String(),

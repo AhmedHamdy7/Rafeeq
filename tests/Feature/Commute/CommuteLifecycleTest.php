@@ -1,8 +1,8 @@
 <?php
 
 use App\Domains\Admin\Models\AdminUser;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -40,8 +40,9 @@ it('pauses without touching the days already generated', function () {
 
     $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")
         ->assertOk()
-        ->assertJsonPath('data.status', 'PAUSED')
-        ->assertJsonPath('data.pausedReason', 'by_driver');
+        ->assertJsonPath('data.status', 'ACTIVE')
+        ->assertJsonPath('data.operation', 'PAUSED')
+        ->assertJsonPath('data.operationReason', null);
 
     expect(ScheduledTrip::count())->toBe($before)
         ->and(ScheduledTrip::where('status', ScheduledTripStatus::Cancelled->value)->count())->toBe(0);
@@ -72,8 +73,9 @@ it('catches up on the missed days when resumed', function () {
 
     $this->withToken($token)->postJson("/api/v1/commutes/{$this->commuteId}/resume")
         ->assertOk()
-        ->assertJsonPath('data.status', 'PUBLISHED')
-        ->assertJsonPath('data.pausedReason', null);
+        ->assertJsonPath('data.status', 'ACTIVE')
+        ->assertJsonPath('data.operation', 'RUNNING')
+        ->assertJsonPath('data.operationReason', null);
 
     expect(ScheduledTrip::count())->toBeGreaterThan($before);
 });
@@ -93,7 +95,7 @@ it('refuses to resume while the vehicle is still unusable', function () {
         ->assertStatus(422)
         ->assertJsonPath('error.code', 'COMMUTE_VEHICLE_UNAVAILABLE');
 
-    expect(CommuteOffer::sole()->status)->toBe(CommuteOfferStatus::Paused);
+    expect(CommuteOffer::sole()->operation)->toBe(CommuteOperation::Paused);
 });
 
 /**
@@ -146,8 +148,8 @@ it('pauses a driver published commutes when they are suspended', function () {
         'Safety report under investigation.',
     );
 
-    expect(CommuteOffer::sole()->status)->toBe(CommuteOfferStatus::Paused)
-        ->and(CommuteOffer::sole()->paused_reason)->toBe(CommutePausedReason::DriverSuspended);
+    expect(CommuteOffer::sole()->operation)->toBe(CommuteOperation::Stopped)
+        ->and(CommuteOffer::sole()->operation_reason)->toBe(CommuteOperationReason::DriverSuspended);
 });
 
 /**

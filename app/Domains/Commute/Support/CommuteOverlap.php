@@ -42,7 +42,7 @@ final class CommuteOverlap
         $others = CommuteOffer::query()
             ->where('driver_profile_id', $offer->driver_profile_id)
             ->whereKeyNot($offer->getKey())
-            ->whereIn('status', [CommuteOfferStatus::Published->value, CommuteOfferStatus::Paused->value])
+            ->whereIn('status', [CommuteOfferStatus::Active->value, CommuteOfferStatus::AwaitingVerification->value])
             ->whereHas('schedule', fn ($query) => $query
                 ->where('start_date', '<=', $endDate)
                 ->where('end_date', '>=', $startDate))

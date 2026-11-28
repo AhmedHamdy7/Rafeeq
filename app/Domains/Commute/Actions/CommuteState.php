@@ -34,8 +34,8 @@ final class CommuteState
     public static function isRevisable(CommuteOffer $offer): bool
     {
         return $offer->status === CommuteOfferStatus::Draft
-            || $offer->status === CommuteOfferStatus::Published
-            || $offer->status === CommuteOfferStatus::Paused;
+            || $offer->status === CommuteOfferStatus::AwaitingVerification
+            || $offer->status === CommuteOfferStatus::Active;
     }
 
     public static function assertEditable(CommuteOffer $offer): void

@@ -105,7 +105,7 @@ it('seeds a review account that is both a verified passenger and a driver with a
 
     expect($review->capabilities()->pluck('capability')->map(fn ($c) => $c instanceof Capability ? $c->value : $c)->all())
         ->toContain('passenger', 'driver')
-        ->and(CommuteOffer::query()->where('driver_profile_id', $review->id)->where('status', CommuteOfferStatus::Published)->exists())->toBeTrue()
+        ->and(CommuteOffer::query()->where('driver_profile_id', $review->id)->where('status', CommuteOfferStatus::Active)->exists())->toBeTrue()
         ->and(CommuteOffer::query()->whereHas('driverProfile', fn ($p) => $p->whereHas('user', fn ($u) => $u->where('phone_e164', ReviewAccountsSeeder::SECOND_DRIVER_PHONE)))->exists())->toBeTrue()
         ->and(Booking::query()->where('passenger_user_id', $review->id)->exists())->toBeTrue();
 

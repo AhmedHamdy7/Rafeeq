@@ -292,7 +292,7 @@ it('publishes: computes the route once, writes the search box, and generates day
     $data = $this->withToken($this->token)
         ->postJson("/api/v1/commutes/{$id}/publish")->assertOk()->json('data');
 
-    expect($data['status'])->toBe('PUBLISHED')
+    expect($data['status'])->toBe('ACTIVE')
         ->and($data['publishedAt'])->not->toBeNull()
         ->and($data['routePolyline'])->not->toBeNull()
         ->and($data['routePolyline'])->toBe(CommuteOffer::query()->findOrFail($id)->route_polyline)

@@ -90,6 +90,9 @@ enum ErrorCode: string
     case CommuteInvalidTransition = 'COMMUTE_INVALID_TRANSITION';
     case CommuteTripInProgress = 'COMMUTE_TRIP_IN_PROGRESS';
     case CommutePaused = 'COMMUTE_PAUSED';
+    case CommuteNotTakingRequests = 'COMMUTE_NOT_TAKING_REQUESTS';
+    case UndoExpired = 'UNDO_EXPIRED';
+    case IdempotencyKeyReused = 'IDEMPOTENCY_KEY_REUSED';
     case CommuteRouteInvalid = 'COMMUTE_ROUTE_INVALID';
     case CommuteRouteUnavailable = 'COMMUTE_ROUTE_UNAVAILABLE';
 
@@ -378,7 +381,9 @@ enum ErrorCode: string
             self::NotFound => 404,
             self::MethodNotAllowed => 405,
             self::Conflict => 409,
-            self::Gone => 410,
+            self::Gone,
+            self::UndoExpired => 410,
+            self::IdempotencyKeyReused => 422,
             self::AppUpdateRequired => 426,
             self::PageExpired => 419,
             self::PayloadTooLarge => 413,
@@ -453,6 +458,7 @@ enum ErrorCode: string
             self::CommuteInvalidTransition,
             self::CommuteTripInProgress,
             self::CommutePaused,
+            self::CommuteNotTakingRequests,
             // A conflict, not a validation error: the request is well formed and
             // the seat count is legal — it is the already-booked passengers that
             // make it impossible right now.

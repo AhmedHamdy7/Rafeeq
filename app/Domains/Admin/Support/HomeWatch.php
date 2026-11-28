@@ -2,7 +2,7 @@
 
 namespace App\Domains\Admin\Support;
 
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
@@ -82,7 +82,7 @@ final class HomeWatch
 
     public static function genderReviewCommutes(): int
     {
-        return CommuteOffer::query()->where('paused_reason', CommutePausedReason::GenderReview->value)->count();
+        return CommuteOffer::query()->where('operation_reason', CommuteOperationReason::GenderReview->value)->count();
     }
 
     /**

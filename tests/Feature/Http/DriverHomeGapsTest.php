@@ -6,8 +6,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Enums\SwitchReason;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -413,7 +412,7 @@ it('backfills capabilities from the registered role and the driver profile', fun
 it('leaves the days of a paused commute off Driver Home, and out of the sweep', function () {
     runLeavingIn($this->tripId, -2);
 
-    CommuteOffer::query()->whereKey($this->commuteId)->update(['status' => CommuteOfferStatus::Paused->value]);
+    CommuteOffer::query()->whereKey($this->commuteId)->update(['operation' => 'paused']);
 
     $home = driverHome();
 
@@ -438,7 +437,7 @@ it('counts paused commutes, and keeps requests, the list and notices with no nex
         'cancelled_at' => now(),
     ]);
 
-    CommuteOffer::query()->whereKey($this->commuteId)->update(['status' => CommuteOfferStatus::Paused->value, 'paused_at' => now()]);
+    CommuteOffer::query()->whereKey($this->commuteId)->update(['operation' => 'paused', 'paused_at' => now()]);
 
     $home = driverHome();
 
@@ -460,17 +459,21 @@ it('returns the suspension shape on the account, not on Driver Home', function (
         ->and($home['verification']['suspensionReason'])->toBeNull();
 });
 
-it('says why commutes are paused, so a debt suspension does not read as the driver pausing', function (CommutePausedReason $reason) {
+it('says why commutes are paused, so a debt suspension does not read as the driver pausing', function (?CommuteOperationReason $reason, string $expected) {
     expect(driverHome()['pausedCommuteReasons'])->toBe([]);
 
     CommuteOffer::query()->whereKey($this->commuteId)->update([
-        'status' => CommuteOfferStatus::Paused->value,
+        'operation' => $reason === null ? 'paused' : 'stopped',
         'paused_at' => now(),
-        'paused_reason' => $reason->value,
+        'operation_reason' => $reason?->value,
     ]);
 
-    expect(driverHome()['pausedCommuteReasons'])->toBe([$reason->value]);
-})->with([CommutePausedReason::ByDriver, CommutePausedReason::CommissionUnpaid, CommutePausedReason::DriverSuspended]);
+    expect(driverHome()['pausedCommuteReasons'])->toBe([$expected]);
+})->with([
+    'paused by the driver' => [null, 'paused'],
+    'unpaid fee' => [CommuteOperationReason::DebtUnpaid, 'debt_unpaid'],
+    'driver suspended' => [CommuteOperationReason::DriverSuspended, 'driver_suspended'],
+]);
 
 it('carries the unread notification count the inbox reports', function () {
     Notifier::send(DriverProfile::sole()->user, NotificationType::PassengerExitedDriverDelay, params: ['name' => 'X']);

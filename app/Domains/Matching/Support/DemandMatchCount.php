@@ -2,7 +2,6 @@
 
 namespace App\Domains\Matching\Support;
 
-use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -37,7 +36,7 @@ final class DemandMatchCount
         $rows = MatchNotification::query()
             ->whereIn('commute_demand_id', $demandIds)
             ->whereIn('commute_offer_id', CommuteOffer::query()
-                ->where('status', CommuteOfferStatus::Published->value)
+                ->takingRequests()
                 ->select('id'))
             ->whereIn('commute_offer_id', ScheduledTrip::query()
                 ->where('status', ScheduledTripStatus::Scheduled->value)

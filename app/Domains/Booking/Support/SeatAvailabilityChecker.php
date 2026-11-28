@@ -77,7 +77,7 @@ final class SeatAvailabilityChecker
             throw DomainException::of(ErrorCode::SeatUnavailable);
         }
 
-        if (! $trip->commuteOffer->isPublished()) {
+        if (! $trip->commuteOffer->takesRequests()) {
             throw DomainException::of(ErrorCode::SeatUnavailable);
         }
     }

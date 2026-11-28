@@ -136,8 +136,7 @@ final class SeatRequestResource extends JsonResource
             'originLabel' => $this->when($this->driverView, fn (): ?string => JourneyCard::route($this->commuteOffer)['originLabel']),
             'destinationLabel' => $this->when($this->driverView, fn (): ?string => JourneyCard::route($this->commuteOffer)['destinationLabel']),
             'impact' => $this->when($this->driverView, fn (): ?array => $this->routeImpact),
-            'commuteStatus' => $this->when($this->driverView, fn (): ?string => CommuteState::status($this->commuteOffer)),
-            'commutePausedReason' => $this->when($this->driverView, fn (): ?string => CommuteState::fields($this->commuteOffer)['commutePausedReason']),
+            $this->mergeWhen($this->driverView, fn (): array => CommuteState::fields($this->commuteOffer)),
 
             /*
              * Whether she already holds a confirmed future seat on ANOTHER commute (BOOK-34).

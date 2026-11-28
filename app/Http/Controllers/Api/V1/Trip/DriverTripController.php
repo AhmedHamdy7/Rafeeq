@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1\Trip;
 
 use App\Domains\Booking\Enums\BookingStatus;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -24,7 +23,7 @@ final class DriverTripController extends Controller
         $days = ScheduledTrip::query()
             ->whereIn('commute_offer_id', CommuteOffer::query()
                 ->where('driver_profile_id', $request->user()->id)
-                ->when($upcoming, fn ($query) => $query->where('status', CommuteOfferStatus::Published->value))
+                ->when($upcoming, fn ($query) => $query->driving())
                 ->select('id'))
             ->when($request->filled('commuteId'), fn ($query) => $query->where('commute_offer_id', $request->validated('commuteId')))
             ->whereIn('status', $upcoming

@@ -5,8 +5,10 @@ namespace App\Domains\Commute\Models;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteDirection;
+use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\CommuteType;
 use App\Domains\Driver\Models\DriverProfile;
@@ -16,6 +18,7 @@ use App\Domains\Geo\Support\DrawableRoad;
 use App\Domains\Group\Models\CommuteGroup;
 use Database\Factories\CommuteOfferFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -61,7 +64,10 @@ class CommuteOffer extends Model
             'bbox_max_lng' => 'decimal:7',
             'published_at' => 'datetime',
             'paused_at' => 'datetime',
-            'paused_reason' => CommutePausedReason::class,
+            'intake' => CommuteIntake::class,
+            'operation' => CommuteOperation::class,
+            'operation_reason' => CommuteOperationReason::class,
+            'paused_from' => 'date',
             'archived_at' => 'datetime',
         ];
     }
@@ -150,8 +156,8 @@ class CommuteOffer extends Model
         return $this->hasOne(self::class, 'return_of_commute_id')
             ->whereIn('status', [
                 CommuteOfferStatus::Draft->value,
-                CommuteOfferStatus::Published->value,
-                CommuteOfferStatus::Paused->value,
+                CommuteOfferStatus::AwaitingVerification->value,
+                CommuteOfferStatus::Active->value,
             ])
             ->latest('created_at');
     }
@@ -161,9 +167,36 @@ class CommuteOffer extends Model
         return $this->direction === CommuteDirection::Return;
     }
 
-    public function isPublished(): bool
+    public function isActive(): bool
     {
-        return $this->status === CommuteOfferStatus::Published;
+        return $this->status === CommuteOfferStatus::Active;
+    }
+
+    public function drives(): bool
+    {
+        return $this->isActive() && ($this->operation ?? CommuteOperation::Running) === CommuteOperation::Running;
+    }
+
+    public function takesRequests(): bool
+    {
+        return $this->drives() && ($this->intake ?? CommuteIntake::Open) === CommuteIntake::Open;
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    public function scopeDriving(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('status'), CommuteOfferStatus::Active->value)
+            ->where($query->qualifyColumn('operation'), CommuteOperation::Running->value);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    public function scopeTakingRequests(Builder $query): Builder
+    {
+        return $query->driving()->where($query->qualifyColumn('intake'), CommuteIntake::Open->value);
     }
 
     public function acceptsWomenOnly(): bool

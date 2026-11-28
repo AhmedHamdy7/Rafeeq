@@ -7,7 +7,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
@@ -43,11 +43,13 @@ function items59As(string $token)
     return test()->flushHeaders()->withToken($token);
 }
 
-function pauseCommuteForTest(string $commuteId, CommutePausedReason $reason = CommutePausedReason::ByDriver): void
+function pauseCommuteForTest(string $commuteId, ?CommuteOperationReason $reason = null): void
 {
     CommuteOffer::query()->whereKey($commuteId)->update([
-        'status' => CommuteOfferStatus::Paused->value,
-        'paused_reason' => $reason->value,
+        'status' => CommuteOfferStatus::Active->value,
+        'operation' => $reason === null ? 'paused' : 'stopped',
+        'operation_reason' => $reason?->value,
+        'intake' => $reason === CommuteOperationReason::DebtUnpaid ? 'paused_for_fee' : 'open',
         'paused_at' => now(),
     ]);
 }
@@ -81,20 +83,23 @@ it('44: puts the commute status on every driver request row and on the single re
 
     items59As($this->driverToken)->getJson('/api/v1/driver/seat-requests')
         ->assertOk()
-        ->assertJsonPath('data.0.commuteStatus', 'active')
-        ->assertJsonPath('data.0.commutePausedReason', null);
+        ->assertJsonPath('data.0.commuteStatus', 'ACTIVE')
+        ->assertJsonPath('data.0.commuteOperation', 'RUNNING')
+        ->assertJsonPath('data.0.commuteOperationReason', null);
 
     pauseCommuteForTest($this->commuteId);
 
     items59As($this->driverToken)->getJson('/api/v1/driver/seat-requests')
-        ->assertJsonPath('data.0.commuteStatus', 'paused')
-        ->assertJsonPath('data.0.commutePausedReason', 'by_driver');
+        ->assertJsonPath('data.0.commuteStatus', 'ACTIVE')
+        ->assertJsonPath('data.0.commuteOperation', 'PAUSED')
+        ->assertJsonPath('data.0.commuteOperationReason', null);
 
     items59As($this->driverToken)->getJson("/api/v1/driver/seat-requests/{$requestId}")
         ->assertOk()
         ->assertJsonPath('data.id', $requestId)
-        ->assertJsonPath('data.commuteStatus', 'paused')
-        ->assertJsonPath('data.commutePausedReason', 'by_driver');
+        ->assertJsonPath('data.commuteStatus', 'ACTIVE')
+        ->assertJsonPath('data.commuteOperation', 'PAUSED')
+        ->assertJsonPath('data.commuteIntake', 'OPEN');
 
     items59As($this->paxToken)->getJson("/api/v1/driver/seat-requests/{$requestId}")->assertNotFound();
 });
@@ -108,8 +113,9 @@ it('45: puts the commute status on the driver waiting list rows', function () {
     items59As($this->driverToken)->getJson('/api/v1/driver/waitlist')
         ->assertOk()
         ->assertJsonPath('data.0.commuteId', $this->commuteId)
-        ->assertJsonPath('data.0.commuteStatus', 'paused')
-        ->assertJsonPath('data.0.commutePausedReason', 'by_driver');
+        ->assertJsonPath('data.0.commuteStatus', 'ACTIVE')
+        ->assertJsonPath('data.0.commuteOperation', 'PAUSED')
+        ->assertJsonPath('data.0.commuteOperationReason', null);
 });
 
 it('48: deletes notifications by id or all, and marks them unread again', function () {
@@ -150,7 +156,7 @@ it('48: says the side on every debt notice', function () {
 });
 
 it('42: sends the commutes paused for unpaid commission with the payment confirmation', function () {
-    pauseCommuteForTest($this->commuteId, CommutePausedReason::CommissionUnpaid);
+    pauseCommuteForTest($this->commuteId, CommuteOperationReason::DebtUnpaid);
 
     $payment = DebtPayment::factory()->create(['user_id' => $this->driver->id, 'side' => DebtSide::Driver, 'amount_piastres' => 1_800]);
     app(ManageDebtAction::class)->confirmPayment($payment, AdminUser::factory()->create());

@@ -7,7 +7,8 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
@@ -57,8 +58,9 @@ it('pauses every commute and cancels the seats with no fee', function () {
     $offer = CommuteOffer::query()->findOrFail($this->commuteId);
     $booking = Booking::query()->findOrFail($this->bookingId);
 
-    expect($offer->status)->toBe(CommuteOfferStatus::Paused)
-        ->and($offer->paused_reason)->toBe(CommutePausedReason::DriverSuspended)
+    expect($offer->status)->toBe(CommuteOfferStatus::Active)
+        ->and($offer->operation)->toBe(CommuteOperation::Stopped)
+        ->and($offer->operation_reason)->toBe(CommuteOperationReason::DriverSuspended)
         ->and($booking->status)->toBe(BookingStatus::CancelledByDriver)
         ->and(SeatRequest::query()->findOrFail($booking->seat_request_id)->status)->toBe(SeatRequestStatus::Waitlisted)
         ->and(DebtEntry::query()->where('type', DebtEntryType::Fee->value)->exists())->toBeFalse();

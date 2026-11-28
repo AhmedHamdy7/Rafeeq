@@ -9,7 +9,7 @@ use App\Domains\Booking\Actions\CancelBookingAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\DriverProfile;
@@ -230,7 +230,7 @@ final readonly class SuspendMemberAction
 
         $commutes = $profile === null
             ? 0
-            : $this->commutes->pauseUnpublishableOffers($profile, CommutePausedReason::AccountSuspended);
+            : $this->commutes->stopDriverOffers($profile, CommuteOperationReason::AccountSuspended);
 
         return ['seats' => $seats->count(), 'commutes' => $commutes];
     }

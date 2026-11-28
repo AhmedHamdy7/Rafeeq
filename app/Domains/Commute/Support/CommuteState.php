@@ -2,28 +2,27 @@
 
 namespace App\Domains\Commute\Support;
 
-use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 
 final class CommuteState
 {
     public static function status(?CommuteOffer $offer): ?string
     {
-        return match ($offer?->status) {
-            null => null,
-            CommuteOfferStatus::Published => 'active',
-            default => $offer->status->value,
-        };
+        return $offer?->status === null ? null : strtoupper($offer->status->value);
     }
 
     /**
-     * @return array{commuteStatus: ?string, commutePausedReason: ?string}
+     * @return array{commuteStatus: ?string, commuteIntake: ?string, commuteOperation: ?string, commuteOperationReason: ?string}
      */
     public static function fields(?CommuteOffer $offer): array
     {
         return [
             'commuteStatus' => self::status($offer),
-            'commutePausedReason' => $offer?->status === CommuteOfferStatus::Paused ? $offer->paused_reason?->value : null,
+            'commuteIntake' => $offer === null ? null : strtoupper(($offer->intake ?? CommuteIntake::Open)->value),
+            'commuteOperation' => $offer === null ? null : strtoupper(($offer->operation ?? CommuteOperation::Running)->value),
+            'commuteOperationReason' => $offer?->operation_reason?->value,
         ];
     }
 }

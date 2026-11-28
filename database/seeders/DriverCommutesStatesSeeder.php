@@ -27,7 +27,7 @@ use App\Domains\Commute\Enums\ChangeProposalScope;
 use App\Domains\Commute\Enums\ChangeProposalStatus;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteLocationType;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Enums\TripCancelledBy;
 use App\Domains\Commute\Models\ChangeProposal;
@@ -154,7 +154,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
             'DC-PASSENGERS' => $this->passengers($offer, $days),
             'DC-MIXED-LIST' => $this->mixedList($driver, $offer, $offers),
             'DC-NOBODY-BOOKED' => null,
-            'DC-PAUSED-BY-DRIVER' => $this->paused($offer, $days, CommutePausedReason::ByDriver),
+            'DC-PAUSED-BY-DRIVER' => $this->paused($offer, $days, null),
             'DC-PAUSED-VEHICLE' => $this->pausedVehicle($offer, $days),
             'DC-PAUSED-LICENCE' => $this->pausedLicence($driver, $offer, $days),
             'DC-PAUSED-COMMISSION' => $this->pausedCommission($driver, $offer, $days),
@@ -314,7 +314,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
         $paused = $offers->get(1) ?? $this->extraCommute($driver, '12:00:00');
         $archived = $offers->get(2) ?? $this->extraCommute($driver, '18:00:00');
 
-        app(ChangeCommuteStatusAction::class)->pause($paused->refresh(), CommutePausedReason::ByDriver);
+        app(ChangeCommuteStatusAction::class)->pause($paused->refresh());
         app(ChangeCommuteStatusAction::class)->archive($archived->refresh());
 
         $this->seat($published, $this->comingDays($published)->first(), $this->rider('Salma'), 0.2, 0.8);
@@ -339,11 +339,13 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
         return app(PublishCommuteOfferAction::class)->execute($draft->refresh())->load('locations', 'schedule');
     }
 
-    private function paused(CommuteOffer $offer, mixed $days, CommutePausedReason $reason): void
+    private function paused(CommuteOffer $offer, mixed $days, ?CommuteOperationReason $reason): void
     {
         $this->seatToLose($offer, $days);
 
-        app(ChangeCommuteStatusAction::class)->pause($offer->refresh(), $reason);
+        $reason === null
+            ? app(ChangeCommuteStatusAction::class)->pause($offer->refresh())
+            : app(ChangeCommuteStatusAction::class)->stop($offer->refresh(), $reason);
     }
 
     private function seatToLose(CommuteOffer $offer, mixed $days): void
@@ -354,14 +356,14 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
 
     private function pausedVehicle(CommuteOffer $offer, mixed $days): void
     {
-        $this->paused($offer, $days, CommutePausedReason::VehicleSuspended);
+        $this->paused($offer, $days, CommuteOperationReason::VehicleSuspended);
 
         Vehicle::query()->whereKey($offer->vehicle_id)->update(['verification_status' => VehicleVerificationStatus::Suspended->value]);
     }
 
     private function pausedLicence(User $driver, CommuteOffer $offer, mixed $days): void
     {
-        $this->paused($offer, $days, CommutePausedReason::LicenceExpired);
+        $this->paused($offer, $days, CommuteOperationReason::LicenceExpired);
 
         DriverProfile::query()->whereKey($driver->id)->update([
             'status' => DriverProfileStatus::ExpiredDocuments->value,
@@ -371,7 +373,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
 
     private function pausedCommission(User $driver, CommuteOffer $offer, mixed $days): void
     {
-        $this->paused($offer, $days, CommutePausedReason::CommissionUnpaid);
+        $this->paused($offer, $days, CommuteOperationReason::DebtUnpaid);
 
         DebtLedger::record(
             $driver->id,
@@ -403,7 +405,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
     {
         $offer->forceFill(['audience' => CommuteAudience::WomenOnly->value])->save();
 
-        $this->paused($offer, $days, CommutePausedReason::GenderReview);
+        $this->paused($offer, $days, CommuteOperationReason::GenderReview);
 
         $driver->forceFill(['gender' => Gender::Man->value])->save();
     }
@@ -580,7 +582,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
 
         $this->seatOnAnotherCommute($this->rider('Reem'));
 
-        app(ChangeCommuteStatusAction::class)->pause($offer->refresh(), CommutePausedReason::ByDriver);
+        app(ChangeCommuteStatusAction::class)->pause($offer->refresh());
     }
 
     private function offers(CommuteOffer $offer, mixed $days): void

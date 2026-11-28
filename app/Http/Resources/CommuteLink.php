@@ -46,7 +46,7 @@ final class CommuteLink
             ? $offer->returnCommute
             : $offer->returnCommute()->with(['weekdaySchedules', 'schedule'])->first();
 
-        if ($return === null || ($passenger && $return->status !== CommuteOfferStatus::Published)) {
+        if ($return === null || ($passenger && $return->status !== CommuteOfferStatus::Active)) {
             return null;
         }
 
@@ -73,7 +73,7 @@ final class CommuteLink
 
         if ($going === null
             || $going->status === CommuteOfferStatus::Archived
-            || ($passenger && $going->status !== CommuteOfferStatus::Published)) {
+            || ($passenger && $going->status !== CommuteOfferStatus::Active)) {
             return null;
         }
 

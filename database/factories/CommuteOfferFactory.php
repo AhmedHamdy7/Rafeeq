@@ -44,7 +44,7 @@ class CommuteOfferFactory extends Factory
     public function published(): static
     {
         return $this->state(fn (array $attributes) => [
-            'status' => CommuteOfferStatus::Published,
+            'status' => CommuteOfferStatus::Active,
             'published_at' => now(),
             'route_polyline' => '}_p~iF~ps|U_ulL',
             'route_distance_meters' => 32000,

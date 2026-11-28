@@ -4,7 +4,7 @@ use App\Domains\Admin\Enums\AdminPermission;
 use App\Domains\Admin\Enums\AdminRole;
 use App\Domains\Admin\Models\AdminAction;
 use App\Domains\Admin\Models\PlatformSetting;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
@@ -277,7 +277,7 @@ it('takes a driver on hold out of search, and lifting the hold resumes nothing',
 
     // D-0018: the hold paused her commute; lifting it gives her the account back, not the
     // commute — she resumes it herself.
-    expect(CommuteOffer::query()->findOrFail($commuteId)->paused_reason)->toBe(CommutePausedReason::AccountSuspended);
+    expect(CommuteOffer::query()->findOrFail($commuteId)->operation_reason)->toBe(CommuteOperationReason::AccountSuspended);
 
     test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/resume")->assertOk();
 

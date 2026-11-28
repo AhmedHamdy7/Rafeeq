@@ -42,7 +42,7 @@ it('exports the filtered view as CSV for an Admin, and writes it to the audit lo
     actingAsAdmin(adminWithRole(AdminRole::SuperAdmin));
 
     Livewire::test(Commutes::class)
-        ->call('pick', 'published')
+        ->call('pick', 'active')
         ->call('export')
         ->assertFileDownloaded();
 
@@ -50,7 +50,7 @@ it('exports the filtered view as CSV for an Admin, and writes it to the audit lo
 
     expect($audit->new_value['table'])->toBe('commutes')
         ->and($audit->new_value['rows'])->toBe(1)
-        ->and($audit->new_value['filters'])->toBe(['status' => 'published']);
+        ->and($audit->new_value['filters'])->toBe(['status' => 'active']);
 });
 
 it('exports every directory page', function (string $component) {

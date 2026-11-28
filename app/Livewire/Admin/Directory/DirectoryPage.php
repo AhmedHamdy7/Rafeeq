@@ -205,8 +205,8 @@ abstract class DirectoryPage extends Component
     public static function tone(string $status): string
     {
         return match (true) {
-            in_array($status, ['published', 'confirmed', 'active', 'completed', 'matched'], true) => 'ok',
-            in_array($status, ['paused', 'pending', 'scheduled', 'preparing', 'en_route', 'in_progress', 'draft'], true) => 'warn',
+            in_array($status, ['confirmed', 'active', 'completed', 'matched'], true) => 'ok',
+            in_array($status, ['paused', 'pending', 'scheduled', 'preparing', 'en_route', 'in_progress', 'draft', 'awaiting_verification'], true) => 'warn',
             str_starts_with($status, 'cancelled') || in_array($status, ['no_show', 'expired', 'exited_due_to_driver_delay', 'ended_early'], true) => 'bad',
             default => 'plain',
         };

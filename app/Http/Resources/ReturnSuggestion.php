@@ -36,7 +36,7 @@ final class ReturnSuggestion
 
         $return = $offer->returnCommute()->with(['weekdaySchedules', 'schedule'])->first();
 
-        if ($return === null || $return->status !== CommuteOfferStatus::Published) {
+        if ($return === null || $return->status !== CommuteOfferStatus::Active) {
             return null;
         }
 

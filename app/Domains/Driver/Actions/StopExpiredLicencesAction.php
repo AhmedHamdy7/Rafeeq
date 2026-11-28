@@ -3,7 +3,7 @@
 namespace App\Domains\Driver\Actions;
 
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Identity\Enums\SecurityEventType;
@@ -50,7 +50,7 @@ final readonly class StopExpiredLicencesAction
             $profile->status = DriverProfileStatus::ExpiredDocuments->value;
             $profile->save();
 
-            $paused = $this->commutes->pauseUnpublishableOffers($profile, CommutePausedReason::LicenceExpired);
+            $paused = $this->commutes->stopDriverOffers($profile, CommuteOperationReason::LicenceExpired);
 
             SecurityLog::record(SecurityEventType::DriverLicenceExpired, $profile->user, metadata: [
                 'commutes_paused' => $paused,

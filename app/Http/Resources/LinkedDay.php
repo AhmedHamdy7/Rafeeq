@@ -64,7 +64,7 @@ final class LinkedDay
 
         return CommuteOffer::query()
             ->where('return_of_commute_id', $offerId)
-            ->whereIn('status', [CommuteOfferStatus::Draft->value, CommuteOfferStatus::Published->value, CommuteOfferStatus::Paused->value])
+            ->whereIn('status', [CommuteOfferStatus::Draft->value, CommuteOfferStatus::AwaitingVerification->value, CommuteOfferStatus::Active->value])
             ->latest()
             ->first(['id', 'direction', 'status']);
     }

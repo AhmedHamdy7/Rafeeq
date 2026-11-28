@@ -5,7 +5,7 @@ use App\Domains\Admin\Models\AdminAction;
 use App\Domains\Admin\Models\MemberNote;
 use App\Domains\Admin\Models\SupportTicket;
 use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Enums\OtpStatus;
@@ -58,7 +58,7 @@ it('pauses women-only commutes when a woman’s gender is corrected away', funct
         ->call('runAction')
         ->assertHasNoErrors();
 
-    expect($offer->refresh()->status)->toBe(CommuteOfferStatus::Paused);
+    expect($offer->refresh()->operation)->toBe(CommuteOperation::Stopped);
 });
 
 it('writes off everything owed on one side', function () {

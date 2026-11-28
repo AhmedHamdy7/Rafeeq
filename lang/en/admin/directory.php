@@ -23,7 +23,7 @@ return [
         'rejected' => 'Rejected',
         'suspended' => 'Suspended',
         'draft' => 'Draft',
-        'published' => 'Published',
+        'awaiting_verification' => 'Awaiting verification',
         'paused' => 'Paused',
         'archived' => 'Archived',
         'scheduled' => 'Scheduled',

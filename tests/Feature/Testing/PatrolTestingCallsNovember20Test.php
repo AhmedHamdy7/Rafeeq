@@ -2,7 +2,7 @@
 
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
@@ -81,17 +81,19 @@ it('pauses a women-only commute for the gender check and resumes it', function (
 
     test()->flushHeaders()->withToken($driver)->postJson("/api/v1/testing/commutes/{$commuteId}/pause", ['reason' => 'women_only_check'])
         ->assertOk()
-        ->assertJsonPath('data.status', 'PAUSED')
-        ->assertJsonPath('data.pausedReason', 'gender_review');
+        ->assertJsonPath('data.status', 'ACTIVE')
+        ->assertJsonPath('data.operation', 'STOPPED')
+        ->assertJsonPath('data.operationReason', 'gender_review');
 
-    expect(CommuteOffer::findOrFail($commuteId)->paused_reason)->toBe(CommutePausedReason::GenderReview);
+    expect(CommuteOffer::findOrFail($commuteId)->operation_reason)->toBe(CommuteOperationReason::GenderReview);
 
     test()->flushHeaders()->withToken($driver)->deleteJson("/api/v1/testing/commutes/{$commuteId}/pause")
         ->assertOk()
-        ->assertJsonPath('data.status', 'PUBLISHED')
-        ->assertJsonPath('data.pausedReason', null);
+        ->assertJsonPath('data.status', 'ACTIVE')
+        ->assertJsonPath('data.operation', 'RUNNING')
+        ->assertJsonPath('data.operationReason', null);
 
-    expect(CommuteOffer::findOrFail($commuteId)->status)->toBe(CommuteOfferStatus::Published);
+    expect(CommuteOffer::findOrFail($commuteId)->status)->toBe(CommuteOfferStatus::Active);
 });
 
 it('refuses the gender pause on a commute open to everyone or someone else’s', function () {

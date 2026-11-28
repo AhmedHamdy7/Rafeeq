@@ -118,13 +118,21 @@ it('hides a commute from a passenger who blocked the driver', function () {
     expect(search($token)->assertOk()->json('data'))->toBe([]);
 });
 
-it('excludes a commute that is not published', function (string $status) {
+it('excludes a commute that is not active, running and open to new riders', function (array $state) {
     $token = passenger('01112223344');
 
-    CommuteOffer::sole()->forceFill(['status' => $status])->save();
+    CommuteOffer::sole()->forceFill($state)->save();
 
     expect(search($token)->assertOk()->json('data'))->toBe([]);
-})->with(['draft', 'paused', 'archived']);
+})->with([
+    'draft' => [['status' => 'draft']],
+    'awaiting verification' => [['status' => 'awaiting_verification']],
+    'archived' => [['status' => 'archived']],
+    'paused by the driver' => [['operation' => 'paused']],
+    'stopped' => [['operation' => 'stopped', 'operation_reason' => 'licence_expired']],
+    'intake paused for the fee' => [['intake' => 'paused_for_fee']],
+    'intake paused for a pause' => [['intake' => 'paused_for_pause']],
+]);
 
 /**
  * A commute whose driver has since been suspended is not bookable however good

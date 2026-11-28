@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Domains\Commute\Actions\GenerateScheduledTripsAction;
 use App\Domains\Commute\Actions\RenewOrEndCommuteAction;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -39,7 +38,7 @@ final class GenerateScheduledTrips extends Command
         $archived = 0;
 
         CommuteOffer::query()
-            ->where('status', CommuteOfferStatus::Published->value)
+            ->driving()
             ->when($this->option('offer'), fn ($query, $id) => $query->whereKey($id))
             ->with('schedule')
             // Chunked rather than loaded: this walks every published commute on

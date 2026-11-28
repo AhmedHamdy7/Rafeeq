@@ -97,7 +97,7 @@ final class OnboardingController extends Controller
         return ApiResponse::success((new PreferenceResource($preference))->withPublishedCommutesCount(
             CommuteOffer::query()
                 ->where('driver_profile_id', $request->user()->getKey())
-                ->where('status', CommuteOfferStatus::Published->value)
+                ->where('status', CommuteOfferStatus::Active->value)
                 ->count(),
         ));
     }

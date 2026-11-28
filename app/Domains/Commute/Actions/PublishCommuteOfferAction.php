@@ -2,8 +2,10 @@
 
 namespace App\Domains\Commute\Actions;
 
+use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteChecklist;
 use App\Domains\Commute\Support\CommuteGuards;
@@ -47,7 +49,7 @@ final readonly class PublishCommuteOfferAction
 
     public function execute(CommuteOffer $offer): CommuteOffer
     {
-        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::Published);
+        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::Active);
 
         $offer->load(['locations', 'schedule', 'vehicle', 'driverProfile']);
 
@@ -78,10 +80,13 @@ final readonly class PublishCommuteOfferAction
 
             $offer->forceFill([
                 'seats_total' => $offer->seats_total ?? $offer->vehicle->approved_seats,
-                'status' => CommuteOfferStatus::Published->value,
+                'status' => CommuteOfferStatus::Active->value,
                 'published_at' => now(),
+                'intake' => CommuteIntake::Open->value,
+                'operation' => CommuteOperation::Running->value,
+                'operation_reason' => null,
+                'paused_from' => null,
                 'paused_at' => null,
-                'paused_reason' => null,
                 'paused_message' => null,
                 'route_polyline' => $route->polyline,
                 'route_distance_meters' => $route->distance->metres,

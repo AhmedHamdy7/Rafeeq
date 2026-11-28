@@ -1458,7 +1458,7 @@ endpoint is the measure that exists.
 her in the app: `nextStep` is `HOME`, `user.suspension.permanent` is `false`, her trips are
 **read-only** (every `GET` works, every write answers `403 ACCOUNT_SUSPENDED`) and **every upcoming
 seat was cancelled** when staff suspended her — inside the 12-hour lock too, no fee for anybody.
-As a driver, every published commute was paused (`pausedReason: account_suspended`); lifting the
+As a driver, every active commute was stopped (`operation: STOPPED`, `operationReason: account_suspended`); lifting the
 hold gives none of it back, she resumes herself. Only a **permanent ban** keeps the full Account
 restricted screen (`RESTRICTED_ACCOUNT`, `permanent: true`), with every endpoint behind
 `account.active` closed, reads included. What stays open for a ban is what never needed an active
@@ -1712,8 +1712,8 @@ application reads `DRAFT`. Then the driver submits again. Until the item is fixe
 | `action_required` | One item needs replacing, or the application was rejected. `actionItem` says which. |
 | `verified` | Approved. |
 | `expiring` | "Licence expires soon" — ⚠️ **still verified.** Show the warning, keep the verified badge, and use `licenceExpiresAt` for the date. |
-| `renewal_required` | A document expired: **`actionItem.key` says which**, `driving_licence` or `vehicle_registration`. Publishing and driving are paused. For a licence, every published commute is also paused (`pausedReason: licence_expired`) and upcoming seats are cancelled. `status` on the application is `EXPIRED_DOCUMENTS`, which reopens the licence for editing: resend it, submit, and Resume answers `422 DRIVER_LICENCE_EXPIRED` until a reviewer approves. |
-| `suspended` | Driver access suspended — **passenger mode still works** (see 4.1 on `nextStep`). Every published commute is paused (`pausedReason: driver_suspended`) and every upcoming seat is cancelled, inside the 12-hour lock too, with no fee. |
+| `renewal_required` | A document expired: **`actionItem.key` says which**, `driving_licence` or `vehicle_registration`. Publishing and driving are paused. For a licence, every active commute is also stopped (`operation: STOPPED`, `operationReason: licence_expired`) and upcoming seats are cancelled. `status` on the application is `EXPIRED_DOCUMENTS`, which reopens the licence for editing: resend it, submit, and Resume answers `422 DRIVER_LICENCE_EXPIRED` until a reviewer approves. |
+| `suspended` | Driver access suspended — **passenger mode still works** (see 4.1 on `nextStep`). Every active commute is stopped (`operation: STOPPED`, `operationReason: driver_suspended`) and every upcoming seat is cancelled, inside the 12-hour lock too, with no fee. |
 
 **`suspended` outranks everything**, including an expired licence: it is the state a person decided,
 and the one that explains why her commutes stopped.
@@ -2260,7 +2260,9 @@ confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) — **show it first** 
 
 | Field | Meaning |
 |---|---|
-| `id`, `status` | `DRAFT` · `PUBLISHED` · `PAUSED` · `ARCHIVED`. |
+| `id`, `status` | `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (BC-11, 2026-11-28). `PUBLISHED` and `PAUSED` are gone: a published trip is `ACTIVE`, and whether it takes riders or drives is in `intake` and `operation`. |
+| `intake` | Can new riders ask? `OPEN` · `PAUSED_FOR_FEE` (the YuGo fee is overdue: new requests answer `409 COMMUTE_NOT_TAKING_REQUESTS`, booked drives go on) · `PAUSED_FOR_PAUSE` (a pause is scheduled from `pausedFrom`; drives go on until then). Search, demand matching and `POST /commutes/{commute}/seat-requests` only take an `ACTIVE` · `OPEN` · `RUNNING` trip. |
+| `operation` · `operationReason` · `pausedFrom` | Do drives happen? `RUNNING` · `PAUSED` (by the driver, from `pausedFrom`, a Cairo date; `operationReason` is `null`) · `STOPPED` with `operationReason` `licence_expired` · `vehicle_suspended` · `driver_suspended` · `account_suspended` · `by_staff` · `gender_review` · `debt_unpaid`. A request on a `PAUSED` or `STOPPED` trip answers `409 COMMUTE_PAUSED`. |
 | `commuteType` | `recurring` · `one_time`. |
 | `direction` | `going` · `return`. |
 | `returnOfCommuteId`, `goingCommute` | On a Return made with `POST .../return`: the Going commute's id, and `{id, status, promisedArrivalLocal (HH:MM), daysMask}`. `null` on a Going or unlinked Return, and once either side is deleted. |
@@ -2273,7 +2275,7 @@ confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) — **show it first** 
 | `routePolyline`, `routeDistanceMeters`, `routeDurationSeconds` | Computed at publish from the driver's start to his end; the suggested points are not stops (item 51). `routePolyline` is that road as a Google encoded polyline, refreshed every 7 days; `null` on a draft and whenever the stored road is older than 30 days (then draw it from Google yourself). Distance and duration are `null` on a draft and stay as published. **Only ever returned to the commute's own driver.** |
 | `createdAt`, `updatedAt` | UTC timestamps. `updatedAt` changes on every saved step. |
 | `formStep` | The form step the driver stopped at, 1 to 5, sent on `PATCH` to a draft. `null` until sent. Stored only; use `missing[]` for what's still needed. |
-| `publishedAt`, `pausedAt`, `pausedReason`, `pausedMessage`, `archivedAt` | `pausedReason` is `by_driver` · `vehicle_suspended` · `licence_expired` · `commission_unpaid` · `account_suspended` · `driver_suspended` · `gender_review` · `by_staff` — all but `by_driver` are automatic or staff decisions, so show the right copy. `by_staff` means RAFEEQ staff paused it from the dashboard: show "Paused by RAFEEQ" with `pausedMessage` (staff's text, in the language they wrote it; `null` for every other reason). Only staff resume it: Resume and Publish answer `409 COMMUTE_INVALID_TRANSITION` with `fields.pausedReason: ["by_staff"]`; hide the Resume button. `licence_expired` means her licence lapsed (COM-26): she can resume after the renewed licence is approved. `driver_suspended` means staff suspended her driving only (PROF-27): Resume answers `403 DRIVER_NOT_ELIGIBLE` and Passenger mode still works. `account_suspended` means staff suspended her account (F1-3); once it is lifted she resumes the commute herself. `commission_unpaid` means a week's commission missed two Fridays (PAY-45): show the debt screen; after paying she resumes the commute herself. |
+| `publishedAt`, `pausedAt`, `pausedMessage`, `archivedAt` | `pausedAt` is when `operation` left `RUNNING`. Every `operationReason` is automatic or a staff decision, so show the right copy. `by_staff` means YuGo staff stopped it from the dashboard: show "Paused by YuGo" with `pausedMessage` (staff's text, in the language they wrote it; `null` for every other reason). Only staff resume it: Resume and Publish answer `409 COMMUTE_INVALID_TRANSITION` with `fields.operationReason: ["by_staff"]`; hide the Resume button. `licence_expired` means her licence lapsed (COM-26): she can resume after the renewed licence is approved. `driver_suspended` means staff suspended her driving only (PROF-27): Resume answers `403 DRIVER_NOT_ELIGIBLE` and Passenger mode still works. `account_suspended` means staff suspended her account (F1-3); once it is lifted she resumes the commute herself. `debt_unpaid` means a week's YuGo fee missed two Fridays (PAY-45); `intake` is then `PAUSED_FOR_FEE` too. Show the debt screen: paying sets `intake` back to `OPEN`, and she resumes the drives herself. |
 | `missing[]` | What still has to be done before it can be published. Drive the wizard from this. The values are `origin`, `destination`, `schedule`, `vehicle`, `one_time_single_date`, `promisedArrivalTime` (a Going day without one) and `promisedDepartureTime` (a Return day without one). |
 | `locations[]` | `{id, type, lat, lng, address, placeId, nearPlaceId, nearLabel, nearDistanceMetres, sequence}`; type is `origin` · `pickup` · `dropoff` · `destination`. |
 | `schedule` | `{daysMask, departureTime, timezone, startDate, endDate, generatedUntil}`. `generatedUntil` is **how far ahead bookable days currently exist**, rolled forward daily — not the end of the commute. |
@@ -2747,7 +2749,7 @@ list has meaning for:
 | `hasOtherConfirmedCommute` | A bare boolean: she already holds a confirmed future seat on **another** commute. Show it as a hint ("In another commute"). Nothing is blocked on it, and nothing more is published (SAFE-18, COM-29). |
 | `tripDate` · `departureLocal` | The day in view: the requested day for a trial, the next requested weekday for a recurring request. `null` when no day remains. |
 | `originLabel` · `destinationLabel` | The commute this request is on. |
-| `commuteStatus` · `commutePausedReason` | Item 44 (2026-11-24): the commute's state, `active` · `paused` · `archived` (`draft` never appears here), and on a paused one the reason as on `GET /commutes/{commute}` (`by_driver`, `commission_unpaid`, …), otherwise `null`. A paused row shows "Commute paused" and **Resume to accept** instead of Accept. |
+| `commuteStatus` · `commuteIntake` · `commuteOperation` · `commuteOperationReason` | The trip's state as on `GET /commutes/{commute}` (BC-11): `commuteStatus` `ACTIVE` · `ARCHIVED` (`DRAFT` never appears here), `commuteIntake` `OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`, `commuteOperation` `RUNNING` · `PAUSED` · `STOPPED`, and `commuteOperationReason` on a stopped one (`licence_expired`, `debt_unpaid`, …), otherwise `null`. A row whose operation is not `RUNNING` shows "Trip paused" and **Resume to accept** instead of Accept. |
 | `impact` | **`PENDING` rows only**, `null` otherwise, and `null` when no day remains: what accepting does to that day. See below. |
 
 **`?status=`**: a comma-separated list, any case, as on `GET /seat-requests`, e.g.
@@ -2777,14 +2779,14 @@ until he answers, she withdraws, or — for a one-day request — its day passes
 #### `GET /driver/seat-requests/{seatRequest}` — active, profile complete
 
 Item 44 (2026-11-24): one request on the caller's own commute, the **same row** as `GET /driver/seat-requests`
-(with `commuteStatus`, `commutePausedReason`, `hasOtherConfirmedCommute` and, while `PENDING`, `impact`). Use it
+(with `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason`, `hasOtherConfirmedCommute` and, while `PENDING`, `impact`). Use it
 for a notification that opens one request. `404` for anybody else's.
 
 #### `POST /driver/seat-requests/{seatRequest}/approve` — active, profile complete
 
 One call handles both a trial and a recurring membership.
 
-🔴 **A paused commute answers `409 COMMUTE_PAUSED`** (2026-11-24), on `/approve`, `/waitlist` and
+🔴 **A paused or stopped trip answers `409 COMMUTE_PAUSED`** (2026-11-24), and one whose `intake` is not `OPEN` answers `409 COMMUTE_NOT_TAKING_REQUESTS` (BC-11), on `/approve`, `/waitlist` and
 `/counteroffer`: "This commute is paused. Resume it to accept requests." Before, `/approve` answered
 `SEAT_UNAVAILABLE`, which read as "this seat was taken".
 
@@ -3190,7 +3192,7 @@ The driver's whole waiting list, across all her commutes, with the same row as t
 below. Empty, never refused, for a driver with no commute.
 
 Each row carries `commuteId`, `originLabel`, `destinationLabel`, `direction` and, since 2026-11-24 (item 45),
-**`commuteStatus`** (`active` · `paused` · `archived`) and **`commutePausedReason`** (`null` unless paused), so the
+**`commuteStatus`**, **`commuteIntake`**, **`commuteOperation`** and **`commuteOperationReason`** (as on the request rows, BC-11), so the
 tab can group by commute and mark a paused one "Paused · seats can't be offered until you resume".
 
 **`?tripId=`** returns the members who asked for that day, including anybody not available that day.
@@ -4534,7 +4536,7 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `waitlist.count` | Distinct people waiting across all this driver's commutes: one person waiting on two days counts once. |
 | `pausedCommutes` | How many of this driver's commutes are paused, for any reason. `nextRun` can be `null` with this above 0. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, as on `GET /home`. Also on the empty payload. |
-| `pausedCommuteReasons` | Why they are paused, each reason once: `by_driver`, `commission_unpaid`, `driver_suspended`, `account_suspended`, `licence_expired`, `vehicle_suspended`, `gender_review`, `by_staff`. Read this to choose the message: `overall` stays `verified` for a debt suspension. |
+| `pausedCommuteReasons` | Why trips are not driving, each once: `paused` (the driver paused it) or the `operationReason` of a stopped one (`debt_unpaid`, `driver_suspended`, `account_suspended`, `licence_expired`, `vehicle_suspended`, `gender_review`, `by_staff`). `pausedCommutes` counts `ACTIVE` trips whose `operation` is not `RUNNING`. Read this to choose the message: `overall` stays `verified` for a debt suspension. |
 | `stats.onTimeRate` | `null` until it has been computed from completed runs. **Show a dash, not 0%** — a 0% badge on somebody's first morning is a number nobody earned. |
 | `stats.completedTrips` | |
 | `stats.avgDetourMinutes` | Averaged over approved custom pickups. `0` is true and means nobody has one; `null` means she has no commutes at all. |
@@ -5638,7 +5640,7 @@ confirm; nothing changes on reject; the same pushes). Reject takes an optional `
 - **deadline** (`side`, default `driver`): moves the caller's debt lines on that side one week back, then runs the
   weekly debt sweep. Once: the Friday passed (+10% late fee on that week's unpaid commission, rounded down to the
   piastre, overdue; this also works on an account that had a late fee in an earlier run). Twice: the second Friday passed (driving
-  suspended, commutes paused with `commission_unpaid`).
+  suspended, trips stopped with `operationReason: debt_unpaid` and `intake: PAUSED_FOR_FEE`).
 - **age** (`days`, `side` default `passenger`): moves the caller's debt lines `days` back, then runs the sweep. Use
   15 days for the passenger booking suspension (`RIDING_SUSPENDED_FOR_DEBT`).
 
@@ -6039,7 +6041,7 @@ No body → the proposal as the driver's list shows it, now `status: "EXPIRED"`.
 
 #### `POST /testing/commutes/{commute}/pause` · `DELETE /testing/commutes/{commute}/pause`
 
-`POST { "reason": "women_only_check" }` (or `"gender_review"`) → `{ id, status: "PAUSED", pausedReason: "gender_review", pausedAt }`. The caller's own **women-only** commute, paused as staff do when a driver's gender is under review: its confirmed seats are cancelled the same way. `422` on a commute open to everyone; `404` if it isn't the caller's. `DELETE` resumes it without the review (`status: "PUBLISHED"`, `pausedReason: null`) and fills in the days that went by.
+`POST { "reason": "women_only_check" }` (or `"gender_review"`) → `{ id, status: "ACTIVE", operation: "STOPPED", operationReason: "gender_review", pausedAt }`. The caller's own **women-only** commute, paused as staff do when a driver's gender is under review: its confirmed seats are cancelled the same way. `422` on a commute open to everyone; `404` if it isn't the caller's. `DELETE` resumes it without the review (`operation: "RUNNING"`, `operationReason: null`) and fills in the days that went by.
 
 #### `POST /testing/trips/{trip}/cancel-by-platform`
 

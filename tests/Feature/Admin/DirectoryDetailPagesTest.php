@@ -6,8 +6,8 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Identity\Enums\Gender;
@@ -58,7 +58,7 @@ it('suspends a car after a report, pausing its commutes, and reinstates it', fun
         ->assertSet('done', __('admin/records.vehicle.done.suspend'));
 
     expect($vehicle->refresh()->verification_status)->toBe(VehicleVerificationStatus::Suspended)
-        ->and($commute->refresh()->status)->toBe(CommuteOfferStatus::Paused);
+        ->and($commute->refresh()->operation)->toBe(CommuteOperation::Stopped);
 
     Livewire::test(VehicleDetail::class, ['vehicle' => $vehicle])->call('start', 'reinstate')->call('act')->assertHasNoErrors();
 
@@ -78,7 +78,7 @@ it('resumes a women-only commute after a gender review, with a reason', function
     // Women-only needs a woman with an APPROVED national ID (item 30, 2026-11-23), not only the
     // gender on her profile.
     UserVerification::factory()->for($driver)->approved()->create();
-    app(ChangeCommuteStatusAction::class)->pause($commute, CommutePausedReason::GenderReview);
+    app(ChangeCommuteStatusAction::class)->stop($commute, CommuteOperationReason::GenderReview);
     actingAsAdmin(adminWithRole(AdminRole::Operations));
 
     Livewire::test(CommuteDetail::class, ['commute' => $commute->refresh()])
@@ -87,13 +87,13 @@ it('resumes a women-only commute after a gender review, with a reason', function
         ->call('resume')
         ->assertHasNoErrors();
 
-    expect($commute->refresh()->status)->toBe(CommuteOfferStatus::Published)
+    expect($commute->refresh()->operation)->toBe(CommuteOperation::Running)
         ->and(AdminAction::query()->where('action', 'commute.resume_after_review')->sole()->reason)->toBe('Checked the new ID card');
 });
 
 it('refuses to resume a commute paused for any other reason', function () {
     $commute = CommuteOffer::factory()->published()->create();
-    app(ChangeCommuteStatusAction::class)->pause($commute, CommutePausedReason::ByDriver);
+    app(ChangeCommuteStatusAction::class)->pause($commute);
     actingAsAdmin(adminWithRole(AdminRole::Operations));
 
     Livewire::test(CommuteDetail::class, ['commute' => $commute->refresh()])
@@ -107,7 +107,7 @@ it('refuses to resume a commute paused for any other reason', function () {
 it('says why when the driver can no longer run a women-only commute', function () {
     $commute = CommuteOffer::factory()->published()->create(['audience' => CommuteAudience::WomenOnly]);
     $commute->driverProfile->user->forceFill(['gender' => Gender::Man])->save();
-    app(ChangeCommuteStatusAction::class)->pause($commute, CommutePausedReason::GenderReview);
+    app(ChangeCommuteStatusAction::class)->stop($commute, CommuteOperationReason::GenderReview);
     actingAsAdmin(adminWithRole(AdminRole::Operations));
 
     Livewire::test(CommuteDetail::class, ['commute' => $commute->refresh()])
@@ -116,7 +116,7 @@ it('says why when the driver can no longer run a women-only commute', function (
         ->call('resume')
         ->assertHasErrors('record');
 
-    expect($commute->refresh()->status)->toBe(CommuteOfferStatus::Paused);
+    expect($commute->refresh()->operation)->toBe(CommuteOperation::Stopped);
 });
 
 it('cancels a seat for a member with no fee and nothing on their record', function () {

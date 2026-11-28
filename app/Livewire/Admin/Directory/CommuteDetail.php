@@ -7,8 +7,8 @@ use App\Domains\Admin\Enums\AdminPermission;
 use App\Domains\Admin\Support\AdminActionLog;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Shared\Exceptions\DomainException;
@@ -87,7 +87,7 @@ class CommuteDetail extends RecordPage
 
         $offer = CommuteOffer::query()->whereKey($this->commuteId)->firstOrFail();
 
-        if ($offer->status === CommuteOfferStatus::Paused && $offer->paused_reason === CommutePausedReason::ByStaff) {
+        if ($offer->operation === CommuteOperation::Stopped && $offer->operation_reason === CommuteOperationReason::ByStaff) {
             try {
                 $pauses->resume($this->admin(), $offer, $this->reason);
             } catch (DomainException $e) {
@@ -102,12 +102,12 @@ class CommuteDetail extends RecordPage
             return;
         }
 
-        abort_unless($offer->status === CommuteOfferStatus::Paused && $offer->paused_reason === CommutePausedReason::GenderReview, 409);
+        abort_unless($offer->operation === CommuteOperation::Stopped && $offer->operation_reason === CommuteOperationReason::GenderReview, 409);
 
         try {
             DB::transaction(function () use ($commutes, $offer): void {
                 $commutes->resume($offer);
-                AdminActionLog::record($this->admin(), 'commute.resume_after_review', $offer, ['status' => 'paused', 'paused_reason' => 'gender_review'], ['status' => 'published'], $this->reason);
+                AdminActionLog::record($this->admin(), 'commute.resume_after_review', $offer, ['operation' => 'stopped', 'operation_reason' => 'gender_review'], ['operation' => 'running'], $this->reason);
             });
         } catch (DomainException $e) {
             // The commonest refusal: the driver is no longer a woman, so a women-only commute
@@ -136,8 +136,8 @@ class CommuteDetail extends RecordPage
             'commute' => $commute,
             'days' => ScheduledTrip::query()->where('commute_offer_id', $commute->id)->where('trip_date', '>=', now('Africa/Cairo')->subDays(7)->toDateString())->orderBy('trip_date')->limit(21)->get(),
             'history' => $this->staffActions($commute->id),
-            'mayResume' => $this->may(AdminPermission::CommuteModerate) && $commute->status === CommuteOfferStatus::Paused && in_array($commute->paused_reason, [CommutePausedReason::GenderReview, CommutePausedReason::ByStaff], true),
-            'mayPause' => $this->may(AdminPermission::CommuteModerate) && $commute->status === CommuteOfferStatus::Published,
+            'mayResume' => $this->may(AdminPermission::CommuteModerate) && $commute->operation === CommuteOperation::Stopped && in_array($commute->operation_reason, [CommuteOperationReason::GenderReview, CommuteOperationReason::ByStaff], true),
+            'mayPause' => $this->may(AdminPermission::CommuteModerate) && $commute->drives(),
             'pausePreview' => $this->pausing ? StaffPauseCommuteAction::preview($commute) : null,
         ])->title(__('admin/records.commute.title'));
     }

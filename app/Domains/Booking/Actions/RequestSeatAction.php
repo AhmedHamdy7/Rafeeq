@@ -15,6 +15,7 @@ use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SeatAvailabilityChecker;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\CommuteGuards;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Models\User;
@@ -77,6 +78,8 @@ final readonly class RequestSeatAction
 
         $commitment = SeatRequestCommitment::from($input['commitment']);
         $trip = $this->tripFor($offer, $input, $commitment);
+
+        CommuteGuards::assertTakingRequests($offer);
 
         // PAY-46: suspended for debt, booking is blocked until she pays.
         PassengerDebt::assertMayBook($passenger);

@@ -3,7 +3,6 @@
 namespace App\Domains\Commute\Support;
 
 use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteRule;
@@ -19,10 +18,25 @@ final class CommuteGuards
 {
     public static function assertCommuteNotPaused(string $commuteOfferId): void
     {
-        $status = CommuteOffer::query()->whereKey($commuteOfferId)->value('status');
+        $offer = CommuteOffer::query()->whereKey($commuteOfferId)->first(['id', 'status', 'intake', 'operation']);
 
-        if ($status === CommuteOfferStatus::Paused || $status === CommuteOfferStatus::Paused->value) {
+        if ($offer !== null && $offer->isActive() && ! $offer->drives()) {
             throw DomainException::of(ErrorCode::CommutePaused);
+        }
+
+        if ($offer !== null && $offer->drives() && ! $offer->takesRequests()) {
+            throw DomainException::of(ErrorCode::CommuteNotTakingRequests);
+        }
+    }
+
+    public static function assertTakingRequests(CommuteOffer $offer): void
+    {
+        if (! $offer->drives()) {
+            return;
+        }
+
+        if (! $offer->takesRequests()) {
+            throw DomainException::of(ErrorCode::CommuteNotTakingRequests);
         }
     }
 

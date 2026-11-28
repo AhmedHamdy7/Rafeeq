@@ -28,7 +28,7 @@ final readonly class ChangeCommuteSeatsAction
 
     public function execute(CommuteOffer $offer, int $seatsTotal, string $scope, ?string $tripId): array
     {
-        if (! in_array($offer->status, [CommuteOfferStatus::Published, CommuteOfferStatus::Paused], true)) {
+        if (! in_array($offer->status, [CommuteOfferStatus::Active], true)) {
             throw DomainException::of(ErrorCode::CommuteNotEditable, fields: [
                 'status' => [strtoupper($offer->status->value)],
             ]);
@@ -55,7 +55,7 @@ final readonly class ChangeCommuteSeatsAction
 
                 $day->forceFill(['seats_total' => $seatsTotal])->save();
 
-                if ($added > 0 && $offer->status === CommuteOfferStatus::Published) {
+                if ($added > 0 && $offer->drives()) {
                     $this->offerSeat->forTrip($day, $added);
                 }
             }

@@ -22,10 +22,13 @@ it('reports women-only audience correctly', function () {
 });
 
 it('follows the documented offer status state machine', function () {
-    expect(CommuteOfferStatus::Draft->canTransitionTo(CommuteOfferStatus::Published))->toBeTrue()
+    expect(CommuteOfferStatus::Draft->canTransitionTo(CommuteOfferStatus::Active))->toBeTrue()
         ->and(CommuteOfferStatus::Draft->canTransitionTo(CommuteOfferStatus::Archived))->toBeTrue()
-        ->and(CommuteOfferStatus::Published->canTransitionTo(CommuteOfferStatus::Paused))->toBeTrue()
-        ->and(CommuteOfferStatus::Archived->canTransitionTo(CommuteOfferStatus::Published))->toBeFalse();
+        ->and(CommuteOfferStatus::Draft->canTransitionTo(CommuteOfferStatus::AwaitingVerification))->toBeTrue()
+        ->and(CommuteOfferStatus::AwaitingVerification->canTransitionTo(CommuteOfferStatus::Active))->toBeTrue()
+        ->and(CommuteOfferStatus::Active->canTransitionTo(CommuteOfferStatus::Archived))->toBeTrue()
+        ->and(CommuteOfferStatus::Active->canTransitionTo(CommuteOfferStatus::Draft))->toBeFalse()
+        ->and(CommuteOfferStatus::Archived->canTransitionTo(CommuteOfferStatus::Active))->toBeFalse();
 });
 
 it('loads its locations, schedule and rules', function () {

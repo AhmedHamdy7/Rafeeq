@@ -13,6 +13,7 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\CancellationBatch;
 use App\Domains\Booking\Support\WaitlistEligibility;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -219,7 +220,8 @@ final class HomeController extends Controller
             'waitlist' => ['count' => $waiting->unique('passenger_user_id')->count()],
             'pausedCommutes' => CommuteOffer::query()
                 ->where('driver_profile_id', $profile->user_id)
-                ->where('status', CommuteOfferStatus::Paused)
+                ->where('status', CommuteOfferStatus::Active)
+                ->where('operation', '!=', CommuteOperation::Running->value)
                 ->count(),
             'pausedCommuteReasons' => $this->pausedCommuteReasons($profile),
             'unreadNotifications' => $this->unreadNotifications($request->user()->id),
@@ -946,7 +948,7 @@ final class HomeController extends Controller
                 ->where('status', '!=', ScheduledTripStatus::Scheduled)
                 ->orWhereIn('commute_offer_id', CommuteOffer::query()
                     ->where('driver_profile_id', $profile->user_id)
-                    ->where('status', CommuteOfferStatus::Published)
+                    ->driving()
                     ->select('id')))
             ->orderBy('departure_at')
             ->orderBy('id')
@@ -1045,13 +1047,13 @@ final class HomeController extends Controller
     {
         return CommuteOffer::query()
             ->where('driver_profile_id', $profile->user_id)
-            ->where('status', CommuteOfferStatus::Paused)
-            ->whereNotNull('paused_reason')
+            ->where('status', CommuteOfferStatus::Active)
+            ->where('operation', '!=', CommuteOperation::Running->value)
             ->toBase()
-            ->distinct()
-            ->orderBy('paused_reason')
-            ->pluck('paused_reason')
-            ->map(fn ($reason): string => (string) $reason)
+            ->get(['operation', 'operation_reason'])
+            ->map(fn ($row): string => (string) ($row->operation_reason ?? $row->operation))
+            ->unique()
+            ->sort()
             ->values()
             ->all();
     }
@@ -1139,7 +1141,7 @@ final class HomeController extends Controller
         $trips = ScheduledTrip::query()
             ->whereIn('commute_offer_id', CommuteOffer::query()
                 ->where('driver_profile_id', $profile->user_id)
-                ->where('status', CommuteOfferStatus::Published)
+                ->driving()
                 ->select('id'))
             ->where('status', ScheduledTripStatus::Scheduled)
             ->where('departure_at', '>=', now())

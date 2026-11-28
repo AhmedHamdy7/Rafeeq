@@ -393,7 +393,7 @@ class DatabaseSeeder extends Seeder
             'vehicle_id' => $vehicle->id,
             'corridor_id' => $corridor->id,
             'commute_type' => CommuteType::Recurring,
-            'status' => CommuteOfferStatus::Published,
+            'status' => CommuteOfferStatus::Active,
             'direction' => CommuteDirection::Going,
             'seats_total' => 3,
             'max_detour_minutes' => 10,

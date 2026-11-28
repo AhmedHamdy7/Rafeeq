@@ -59,7 +59,7 @@ final readonly class OfferSeatsToWaitlistMembersAction
          * invitation to a journey that is not running. Checked here rather than left to the empty
          * result it would produce anyway, so the driver is told why nothing happened.
          */
-        if (! $offer->isPublished()) {
+        if (! $offer->drives()) {
             throw DomainException::of(ErrorCode::CommuteNotEditable, fields: [
                 'status' => [$offer->status->value],
             ]);

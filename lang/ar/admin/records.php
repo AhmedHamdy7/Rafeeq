@@ -110,7 +110,7 @@ return [
             'vehicle_suspended' => 'العربية موقوفة',
             'licence_expired' => 'الرخصة خلصت',
             'by_driver' => 'من السواق',
-            'commission_unpaid' => 'عمولة مش مدفوعة',
+            'debt_unpaid' => 'رسوم يوجو مش مدفوعة',
             'account_suspended' => 'الحساب موقوف',
             'driver_suspended' => 'السواق موقوف',
             'gender_review' => 'مراجعة النوع',

@@ -9,8 +9,8 @@ use App\Domains\Booking\Actions\DisplaceConfirmedBookingsAction;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -39,7 +39,7 @@ final readonly class StaffPauseCommuteAction
     {
         $this->authorize($by);
 
-        if ($offer->status !== CommuteOfferStatus::Published) {
+        if (! $offer->drives()) {
             throw ValidationException::withMessages(['record' => __('admin/records.commute.pause_not_published')]);
         }
 
@@ -51,7 +51,7 @@ final readonly class StaffPauseCommuteAction
         $driver = $offer->driverProfile?->user;
 
         return DB::transaction(function () use ($by, $offer, $message, $reason, $driver): CommuteOffer {
-            $offer = $this->commutes->pause($offer, CommutePausedReason::ByStaff, $message);
+            $offer = $this->commutes->stop($offer, CommuteOperationReason::ByStaff, $message);
 
             if ($driver !== null) {
                 $locale = $driver->preferred_language === 'en' ? 'en' : 'ar';
@@ -61,7 +61,7 @@ final readonly class StaffPauseCommuteAction
                 ], quiet: true);
             }
 
-            AdminActionLog::record($by, 'commute.pause_by_staff', $offer, ['status' => 'published'], ['status' => 'paused', 'paused_reason' => CommutePausedReason::ByStaff->value, 'message' => $message], trim($reason));
+            AdminActionLog::record($by, 'commute.pause_by_staff', $offer, ['operation' => CommuteOperation::Running->value], ['operation' => CommuteOperation::Stopped->value, 'operation_reason' => CommuteOperationReason::ByStaff->value, 'message' => $message], trim($reason));
 
             return $offer;
         });
@@ -71,11 +71,11 @@ final readonly class StaffPauseCommuteAction
     {
         $this->authorize($by);
 
-        abort_unless($offer->status === CommuteOfferStatus::Paused && $offer->paused_reason === CommutePausedReason::ByStaff, 409);
+        abort_unless($offer->operation === CommuteOperation::Stopped && $offer->operation_reason === CommuteOperationReason::ByStaff, 409);
 
         return DB::transaction(function () use ($by, $offer, $reason): CommuteOffer {
             $offer = $this->commutes->resume($offer);
-            AdminActionLog::record($by, 'commute.resume_by_staff', $offer, ['status' => 'paused', 'paused_reason' => CommutePausedReason::ByStaff->value], ['status' => 'published'], trim($reason));
+            AdminActionLog::record($by, 'commute.resume_by_staff', $offer, ['operation' => CommuteOperation::Stopped->value, 'operation_reason' => CommuteOperationReason::ByStaff->value], ['operation' => CommuteOperation::Running->value], trim($reason));
 
             return $offer;
         });

@@ -34,7 +34,7 @@ function scheduleFor(CommuteOffer $offer, array $overrides = []): CommuteSchedul
 function publishedOffer(array $overrides = []): CommuteOffer
 {
     return CommuteOffer::factory()->create(array_merge([
-        'status' => CommuteOfferStatus::Published->value,
+        'status' => CommuteOfferStatus::Active->value,
         'seats_total' => 3,
         // PAY-42's reference journey: 40 km in a Standard 3-seat car is a 110 EGP seat.
         'route_distance_meters' => 40_000,
@@ -127,13 +127,18 @@ it('is the database that forbids two trips on one day, not just the code', funct
     ]))->toThrow(QueryException::class);
 });
 
-it('generates nothing for a commute that is not published', function (string $status) {
-    $offer = publishedOffer(['status' => $status]);
+it('generates nothing for a commute that is not active and driving', function (array $state) {
+    $offer = publishedOffer($state);
     scheduleFor($offer, ['days_mask' => 127]);
 
     expect(app(GenerateScheduledTripsAction::class)->execute($offer->refresh()))->toBe(0)
         ->and(ScheduledTrip::count())->toBe(0);
-})->with(['draft', 'paused', 'archived']);
+})->with([
+    'draft' => [['status' => 'draft']],
+    'paused by the driver' => [['operation' => 'paused']],
+    'stopped' => [['operation' => 'stopped', 'operation_reason' => 'licence_expired']],
+    'archived' => [['status' => 'archived']],
+]);
 
 /**
  * 🔴 Pitfall #6, the most dangerous bug in the project. Egypt has observed real

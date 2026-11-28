@@ -290,7 +290,7 @@ class DemoDataSeeder extends Seeder
             'vehicle_id' => $vehicle->id,
             'corridor_id' => $corridor->id,
             'commute_type' => CommuteType::Recurring,
-            'status' => CommuteOfferStatus::Published,
+            'status' => CommuteOfferStatus::Active,
             'direction' => $spec['direction'] ?? CommuteDirection::Going,
             'seats_total' => $spec['seats'],
             'max_detour_minutes' => 12,
@@ -868,7 +868,7 @@ class DemoDataSeeder extends Seeder
 
         $command->newLine();
         $command->info('Demo data seeded.');
-        $command->line('  commutes published: '.CommuteOffer::query()->where('status', CommuteOfferStatus::Published)->count());
+        $command->line('  commutes published: '.CommuteOffer::query()->where('status', CommuteOfferStatus::Active)->count());
         $command->line('  scheduled days:     '.ScheduledTrip::query()->count());
         $command->line('  drivers:            '.DriverProfile::query()->count());
         $command->newLine();

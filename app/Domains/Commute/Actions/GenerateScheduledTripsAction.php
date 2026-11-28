@@ -2,7 +2,6 @@
 
 namespace App\Domains\Commute\Actions;
 
-use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteSchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -56,7 +55,7 @@ final readonly class GenerateScheduledTripsAction
          */
         $offer->loadMissing(['weekdaySchedules', 'locations', 'vehicle']);
 
-        if ($schedule === null || $offer->status !== CommuteOfferStatus::Published) {
+        if ($schedule === null || ! $offer->drives()) {
             // Only a published offer produces bookable days. A paused one keeps
             // the trips it already had (Chapter 4: "paused commutes keep
             // history") and simply stops growing.

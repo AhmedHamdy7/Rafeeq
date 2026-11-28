@@ -12,8 +12,10 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteAudience;
+use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Enums\TripCancelledBy;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -21,6 +23,8 @@ use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Payment\Support\DriverCommission;
+use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,32 +65,49 @@ final readonly class ChangeCommuteStatusAction
     /**
      * @param  string|null  $message  what staff tell the driver, only with `ByStaff` (C04)
      */
-    public function pause(CommuteOffer $offer, CommutePausedReason $reason, ?string $message = null): CommuteOffer
+    public function pause(CommuteOffer $offer): CommuteOffer
     {
-        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::Paused);
+        self::assertOperationCanBecome($offer, CommuteOperation::Paused);
 
-        return DB::transaction(function () use ($offer, $reason, $message): CommuteOffer {
+        return DB::transaction(function () use ($offer): CommuteOffer {
             $offer->forceFill([
-                'status' => CommuteOfferStatus::Paused->value,
+                'operation' => CommuteOperation::Paused->value,
+                'operation_reason' => null,
                 'paused_at' => now(),
-                'paused_reason' => $reason->value,
-                'paused_message' => $reason === CommutePausedReason::ByStaff && $message !== null ? trim($message) : null,
+                'paused_from' => now('Africa/Cairo')->toDateString(),
+                'paused_message' => null,
             ])->save();
 
-            /*
-             * After the status is written, inside the same transaction.
-             *
-             * The order matters: a passenger whose seat is cancelled is told so, and the commute
-             * must already be paused when that happens — otherwise she could open the app from the
-             * notification, find the commute still published, and request the seat she was just
-             * told she had lost. One transaction means neither half can land without the other.
-             */
             $this->displace->forCommute(
                 $offer,
                 DisplacementReason::CommutePaused,
-                // PAY-23 (C-7): his choice costs the fee by timing; an automatic pause does not.
-                chargeDriver: $reason === CommutePausedReason::ByDriver,
-                code: $reason === CommutePausedReason::ByDriver ? CancelCode::CommutePaused : CancelCode::CommuteStopped,
+                chargeDriver: true,
+                code: CancelCode::CommutePaused,
+            );
+
+            return $offer;
+        });
+    }
+
+    public function stop(CommuteOffer $offer, CommuteOperationReason $reason, ?string $message = null): CommuteOffer
+    {
+        self::assertOperationCanBecome($offer, CommuteOperation::Stopped);
+
+        return DB::transaction(function () use ($offer, $reason, $message): CommuteOffer {
+            $offer->forceFill([
+                'operation' => CommuteOperation::Stopped->value,
+                'operation_reason' => $reason->value,
+                'paused_at' => now(),
+                'paused_from' => null,
+                'paused_message' => $reason === CommuteOperationReason::ByStaff && $message !== null ? trim($message) : null,
+                ...($reason === CommuteOperationReason::DebtUnpaid ? ['intake' => CommuteIntake::PausedForFee->value] : []),
+            ])->save();
+
+            $this->displace->forCommute(
+                $offer,
+                DisplacementReason::CommutePaused,
+                chargeDriver: false,
+                code: CancelCode::CommuteStopped,
             );
 
             return $offer;
@@ -95,31 +116,41 @@ final readonly class ChangeCommuteStatusAction
 
     public function resume(CommuteOffer $offer): CommuteOffer
     {
-        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::Published);
+        self::assertOperationCanBecome($offer, CommuteOperation::Running);
 
-        // Re-checked on the way back: a commute paused because the vehicle was
-        // suspended must not resume just because the driver asked.
         CreateCommuteOfferAction::assertDriverMayPublish($offer->driverProfile);
         CommuteGuards::assertDriverMayUseAudience((string) $offer->driver_profile_id, $offer->audience);
         DriverCommission::assertNotOverdue($offer->driver_profile_id);
         $vehicle = CreateCommuteOfferAction::usableVehicle($offer->driverProfile, $offer->vehicle_id);
-        // C-3: the car's approved seats may have been lowered while the commute was paused.
         CreateCommuteOfferAction::assertCommuteFitsVehicle($offer, $vehicle);
         CommuteGuards::assertNoOverlap($offer);
 
         return DB::transaction(function () use ($offer): CommuteOffer {
             $offer->forceFill([
-                'status' => CommuteOfferStatus::Published->value,
+                'operation' => CommuteOperation::Running->value,
+                'operation_reason' => null,
+                'intake' => CommuteIntake::Open->value,
                 'paused_at' => null,
-                'paused_reason' => null,
+                'paused_from' => null,
                 'paused_message' => null,
             ])->save();
 
-            // Catch up on the days that went by while it was paused.
             $this->generateTrips->execute($offer->refresh());
 
             return $offer;
         });
+    }
+
+    public static function assertOperationCanBecome(CommuteOffer $offer, CommuteOperation $next): void
+    {
+        $current = $offer->operation ?? CommuteOperation::Running;
+
+        if ($offer->status !== CommuteOfferStatus::Active || ! $current->canTransitionTo($next)) {
+            throw DomainException::of(ErrorCode::CommuteInvalidTransition, fields: [
+                'status' => [$offer->status->value],
+                'operation' => [$current->value],
+            ]);
+        }
     }
 
     public function archive(CommuteOffer $offer, ?string $reason = null): CommuteOffer
@@ -174,23 +205,23 @@ final readonly class ChangeCommuteStatusAction
     {
         CommuteOffer::query()
             ->where('driver_profile_id', $driverUserId)
-            ->where('status', CommuteOfferStatus::Published->value)
+            ->driving()
             ->where('audience', CommuteAudience::WomenOnly->value)
             ->get()
-            ->each(fn (CommuteOffer $offer) => $this->pause($offer, CommutePausedReason::GenderReview));
+            ->each(fn (CommuteOffer $offer) => $this->stop($offer, CommuteOperationReason::GenderReview));
     }
 
-    public function pauseUnpublishableOffers(DriverProfile $profile, CommutePausedReason $reason): int
+    public function stopDriverOffers(DriverProfile $profile, CommuteOperationReason $reason): int
     {
         $paused = 0;
 
         $offers = CommuteOffer::query()
             ->where('driver_profile_id', $profile->user_id)
-            ->where('status', CommuteOfferStatus::Published->value)
+            ->driving()
             ->get();
 
         foreach ($offers as $offer) {
-            $this->pause($offer, $reason);
+            $this->stop($offer, $reason);
             $paused++;
         }
 

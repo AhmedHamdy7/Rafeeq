@@ -151,7 +151,7 @@ it('suspends a car whose registration has expired, and pauses its commutes', fun
 
     expect($this->vehicle->verification_status)->toBe(VehicleVerificationStatus::Suspended)
         ->and($this->vehicle->suspension_reason)->toBe('registration_expired')
-        ->and(CommuteOffer::findOrFail($this->commute)->paused_reason->value)->toBe('vehicle_suspended');
+        ->and(CommuteOffer::findOrFail($this->commute)->operation_reason->value)->toBe('vehicle_suspended');
 
     test()->flushHeaders()->withToken($this->driver)->getJson('/api/v1/driver/vehicles')->assertOk()->assertJsonPath('data.0.suspensionReason', 'registration_expired');
 

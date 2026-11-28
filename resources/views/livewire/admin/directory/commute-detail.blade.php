@@ -18,7 +18,7 @@
 
     <x-admin.page-head :title="($stops->first()?->address ?? '—').' → '.($stops->last()?->address ?? '—')">
         @if ($mayResume)
-            <button type="button" class="ad-btn ad-btn--primary" wire:click="startResume">{{ $commute->paused_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff') : __('admin/records.commute.resume') }}</button>
+            <button type="button" class="ad-btn ad-btn--primary" wire:click="startResume">{{ $commute->operation_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff') : __('admin/records.commute.resume') }}</button>
         @endif
         @if ($mayPause)
             <button type="button" class="ad-btn ad-btn--dangerline" wire:click="startPause">{{ __('admin/records.commute.pause') }}</button>
@@ -30,7 +30,7 @@
     @endif
 
     @if ($resuming)
-        @include('livewire.admin.directory._reason-form', ['title' => $commute->paused_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff') : __('admin/records.commute.resume'), 'hint' => $commute->paused_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff_hint') : __('admin/records.commute.resume_hint'), 'submit' => 'resume', 'confirm' => $commute->paused_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff') : __('admin/records.commute.resume'), 'cancel' => '$set(\'resuming\', false)'])
+        @include('livewire.admin.directory._reason-form', ['title' => $commute->operation_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff') : __('admin/records.commute.resume'), 'hint' => $commute->operation_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff_hint') : __('admin/records.commute.resume_hint'), 'submit' => 'resume', 'confirm' => $commute->operation_reason?->value === 'by_staff' ? __('admin/records.commute.resume_staff') : __('admin/records.commute.resume'), 'cancel' => '$set(\'resuming\', false)'])
     @endif
 
     @if ($pausing && $pausePreview !== null)
@@ -70,7 +70,7 @@
         <div class="ad-stack">
             <x-admin.card :title="__('admin/records.commute.summary')" bar>
                 <dl class="ad-facts" style="margin:0">
-                    <div><dt>{{ __('admin/directory.status') }}</dt><dd><span class="ad-chip ad-chip--{{ DirectoryPage::tone($commute->status->value) }}">{{ __('admin/directory.statuses.'.$commute->status->value) }}</span>@if ($commute->paused_reason) <span class="ad-muted">· {{ __('admin/records.commute.paused.'.$commute->paused_reason->value) }}</span>@endif @if ($commute->paused_message)<div class="ad-muted" style="font-size:12.5px" dir="auto">“{{ $commute->paused_message }}”</div>@endif</dd></div>
+                    <div><dt>{{ __('admin/directory.status') }}</dt><dd><span class="ad-chip ad-chip--{{ DirectoryPage::tone($commute->status->value) }}">{{ __('admin/directory.statuses.'.$commute->status->value) }}</span>@if ($commute->operation_reason) <span class="ad-muted">· {{ __('admin/records.commute.paused.'.$commute->operation_reason->value) }}</span>@elseif ($commute->operation?->value === 'paused') <span class="ad-muted">· {{ __('admin/records.commute.paused.by_driver') }}</span>@endif @if ($commute->paused_message)<div class="ad-muted" style="font-size:12.5px" dir="auto">“{{ $commute->paused_message }}”</div>@endif</dd></div>
                     <div><dt>{{ __('admin/directory.driver') }}</dt><dd>@if ($driver)<a class="ad-link" href="{{ route('admin.members.show', $driver->id) }}" wire:navigate><bdi>{{ $driver->full_name }}</bdi></a>@else — @endif</dd></div>
                     <div><dt>{{ __('admin/directory.car') }}</dt><dd>@if ($commute->vehicle)<a class="ad-link" href="{{ route('admin.vehicles.show', $commute->vehicle->id) }}" wire:navigate><bdi>{{ $commute->vehicle->make }} {{ $commute->vehicle->model }}</bdi> · <span class="ad-mono"><bdi>{{ $commute->vehicle->plate_number }}</bdi></span></a>@else — @endif</dd></div>
                     <div><dt>{{ __('admin/records.commute.audience') }}</dt><dd>{{ $commute->audience?->value === 'women_only' ? __('admin.trips.women_only') : __('admin/records.commute.anyone') }}</dd></div>

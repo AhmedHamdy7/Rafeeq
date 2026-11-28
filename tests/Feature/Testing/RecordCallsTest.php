@@ -363,7 +363,7 @@ it('deletes a car that only archived commutes name, and refuses while one is not
     test()->withToken($token)->postJson("/api/v1/driver/vehicles/{$newId}/activate")->assertOk();
 
     CommuteOffer::query()->whereKey($archivedId)->update(['vehicle_id' => $oldId, 'status' => CommuteOfferStatus::Archived->value]);
-    CommuteOffer::query()->whereKey($pausedId)->update(['vehicle_id' => $oldId, 'status' => CommuteOfferStatus::Paused->value]);
+    CommuteOffer::query()->whereKey($pausedId)->update(['vehicle_id' => $oldId, 'status' => CommuteOfferStatus::Active->value, 'operation' => 'paused']);
 
     test()->withToken($token)->deleteJson("/api/v1/testing/driver/vehicles/{$oldId}")
         ->assertStatus(409)

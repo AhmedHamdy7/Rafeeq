@@ -7,7 +7,8 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\FreeCancel;
 use App\Domains\Commute\Actions\RenewOrEndCommuteAction;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteRule;
@@ -169,7 +170,7 @@ it('publishes with the approved seats and defaulted dates', function () {
 
     test()->withToken($token)->postJson("/api/v1/commutes/{$id}/publish")
         ->assertOk()
-        ->assertJsonPath('data.status', 'PUBLISHED')
+        ->assertJsonPath('data.status', 'ACTIVE')
         ->assertJsonPath('data.seatsTotal', 3);
 });
 
@@ -422,8 +423,8 @@ it('pauses a Women-only commute when the driver stops being a woman', function (
     app(CompleteBasicProfileAction::class)->execute($user->fresh(), ['fullName' => 'Sam Driver', 'gender' => Gender::Man->value]);
 
     expect(CommuteOffer::query()->whereKey($id)->sole())
-        ->status->toBe(CommuteOfferStatus::Paused)
-        ->paused_reason->toBe(CommutePausedReason::GenderReview);
+        ->operation->toBe(CommuteOperation::Stopped)
+        ->operation_reason->toBe(CommuteOperationReason::GenderReview);
 });
 
 it('renews a used commute near its end date and leaves an idle one to end', function () {

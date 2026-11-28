@@ -37,7 +37,7 @@ final class NotifyMatchingDemands implements ShouldQueue
 
         // Gone or no longer published: nothing to tell anyone about. Not an
         // error — a driver is free to pause a commute moments after publishing it.
-        if ($offer === null || ! $offer->isPublished()) {
+        if ($offer === null || ! $offer->takesRequests()) {
             return;
         }
 

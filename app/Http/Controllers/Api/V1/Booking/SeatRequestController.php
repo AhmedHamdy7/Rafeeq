@@ -58,6 +58,7 @@ final class SeatRequestController extends Controller
         ErrorCode::PaymentTypeNotAvailable,
         // PAY-46: she is suspended for debt; `error.fields.amountOwedPiastres` is what she owes.
         ErrorCode::RidingSuspendedForDebt,
+        ErrorCode::CommuteNotTakingRequests,
         /*
          * Asking a car that is already moving (Feature 03 v5 §148). `error.fields.reachability`
          * says which: the car has passed her, the detour no longer fits before the promised
@@ -245,6 +246,7 @@ final class SeatRequestController extends Controller
         // Last week's commission is unpaid past its Friday: no new riders until it is (PAY-12).
         ErrorCode::DriverCommissionOverdue,
         ErrorCode::CommutePaused,
+        ErrorCode::CommuteNotTakingRequests,
         ErrorCode::NotFound,
     )]
     public function approve(Request $request, string $seatRequest, ApproveSeatRequestAction $action): JsonResponse
@@ -275,7 +277,7 @@ final class SeatRequestController extends Controller
      * "I would take you, but not this week." Without it the driver's only alternative to
      * yes was no, so a full week meant refusing somebody they had already judged suitable.
      */
-    #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::WaitlistFull, ErrorCode::CommutePaused, ErrorCode::NotFound)]
+    #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::WaitlistFull, ErrorCode::CommutePaused, ErrorCode::CommuteNotTakingRequests, ErrorCode::NotFound)]
     public function waitlist(Request $request, string $seatRequest, RespondToSeatRequestAction $action): JsonResponse
     {
         $parked = $action->waitlist(
@@ -308,6 +310,7 @@ final class SeatRequestController extends Controller
         ErrorCode::PickupNotOnCommute,
         ErrorCode::DriverCommissionOverdue,
         ErrorCode::CommutePaused,
+        ErrorCode::CommuteNotTakingRequests,
         ErrorCode::NotFound,
     )]
     public function counteroffer(

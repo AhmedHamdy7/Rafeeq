@@ -4,7 +4,7 @@ namespace App\Domains\Driver\Actions;
 
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
@@ -264,7 +264,7 @@ final readonly class ReviewDriverApplicationAction
 
             $this->log($profile, $reviewer, VerificationLogAction::Suspend, $previous, $reason);
 
-            $this->commutes->pauseUnpublishableOffers($profile, CommutePausedReason::DriverSuspended);
+            $this->commutes->stopDriverOffers($profile, CommuteOperationReason::DriverSuspended);
 
             SecurityLog::record(SecurityEventType::DriverSuspended, $profile->user, metadata: [
                 'reviewer_id' => $reviewer->id,

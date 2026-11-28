@@ -171,7 +171,7 @@ final class Statistics
             'newDrivers' => $between(DriverProfile::query()->where('status', DriverProfileStatus::Approved->value), 'updated_at')->count(),
             'driversTotal' => DriverProfile::query()->where('status', DriverProfileStatus::Approved->value)->count(),
             'newCommutes' => $between(CommuteOffer::query()->whereNotNull('published_at'), 'published_at')->count(),
-            'commutesLive' => CommuteOffer::query()->where('status', CommuteOfferStatus::Published->value)->count(),
+            'commutesLive' => CommuteOffer::query()->where('status', CommuteOfferStatus::Active->value)->count(),
         ];
     }
 

@@ -375,7 +375,7 @@ it('leaves a duplicate publishable', function () {
     test()->flushHeaders()->withToken($this->driverToken)
         ->postJson("/api/v1/commutes/{$copyId}/publish")
         ->assertOk()
-        ->assertJsonPath('data.status', 'PUBLISHED');
+        ->assertJsonPath('data.status', 'ACTIVE');
 
     expect(ScheduledTrip::query()->where('commute_offer_id', $copyId)->count())->toBeGreaterThan(0);
 });

@@ -6,8 +6,10 @@ use App\Domains\Booking\Actions\CancelBookingAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Notification\Enums\NotificationType;
@@ -70,7 +72,7 @@ final readonly class SuspendForDebtAction
              * fee — `CommissionUnpaid` is the reason the fee work (W3) must leave alone.
              */
             if ($profile !== null) {
-                $this->commutes->pauseUnpublishableOffers($profile, CommutePausedReason::CommissionUnpaid);
+                $this->commutes->stopDriverOffers($profile, CommuteOperationReason::DebtUnpaid);
             }
         });
 
@@ -146,6 +148,13 @@ final readonly class SuspendForDebtAction
         }
 
         $account->forceFill(['suspended_at' => null])->save();
+
+        if ($side === DebtSide::Driver) {
+            CommuteOffer::query()
+                ->where('driver_profile_id', $userId)
+                ->where('intake', CommuteIntake::PausedForFee->value)
+                ->update(['intake' => CommuteIntake::Open->value]);
+        }
 
         return true;
     }

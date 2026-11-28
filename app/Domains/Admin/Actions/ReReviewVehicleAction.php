@@ -97,7 +97,7 @@ final readonly class ReReviewVehicleAction
     {
         return CommuteOffer::query()
             ->where('vehicle_id', $vehicle->id)
-            ->whereIn('status', [CommuteOfferStatus::Draft->value, CommuteOfferStatus::Published->value, CommuteOfferStatus::Paused->value])
+            ->whereIn('status', [CommuteOfferStatus::Draft->value, CommuteOfferStatus::AwaitingVerification->value, CommuteOfferStatus::Active->value])
             ->with('locations')
             ->get();
     }

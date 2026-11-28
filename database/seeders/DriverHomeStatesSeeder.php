@@ -12,7 +12,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -291,9 +291,10 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
         EnrollInitialRoleAction::grant($driver, [Capability::Passenger, Capability::Driver]);
 
         $offer->forceFill([
-            'status' => CommuteOfferStatus::Published->value,
+            'status' => CommuteOfferStatus::Active->value,
+            'operation' => CommuteOperation::Running->value,
+            'operation_reason' => null,
             'paused_at' => null,
-            'paused_reason' => null,
         ])->save();
 
         SeatRequest::query()
@@ -367,9 +368,10 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
         ]);
 
         $offer->forceFill([
-            'status' => CommuteOfferStatus::Paused->value,
+            'status' => CommuteOfferStatus::Active->value,
+            'operation' => CommuteOperation::Paused->value,
             'paused_at' => now(),
-            'paused_reason' => CommutePausedReason::ByDriver->value,
+            'paused_from' => now('Africa/Cairo')->toDateString(),
         ])->save();
     }
 

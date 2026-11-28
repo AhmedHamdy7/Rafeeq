@@ -195,7 +195,7 @@ it('seeds every Create Commute state and resets them when run again', function (
         ->and($publish('CC-CAR-PENDING'))->toBe('COMMUTE_VEHICLE_UNAVAILABLE')
         ->and($publish('CC-OVERDUE'))->toBe('DRIVER_COMMISSION_OVERDUE')
         ->and($publish('CC-SUSPENDED'))->toBe('DRIVER_NOT_ELIGIBLE')
-        ->and($as('CC-READY')->getJson('/api/v1/commutes?status=published')->assertOk()->json('data.0.weekdays.0.promisedArrivalTime'))->toBe('09:00:00')
+        ->and($as('CC-READY')->getJson('/api/v1/commutes?status=active')->assertOk()->json('data.0.weekdays.0.promisedArrivalTime'))->toBe('09:00:00')
         ->and($publish('CC-LICENCE-EXPIRED'))->toBe('DRIVER_LICENCE_EXPIRED')
         ->and($publish('CC-PENDING-REVIEW'))->toBe('DRIVER_NOT_ELIGIBLE')
         ->and($publish('CC-DRIVER-REJECTED'))->toBe('DRIVER_NOT_ELIGIBLE')

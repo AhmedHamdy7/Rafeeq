@@ -15,7 +15,8 @@ use App\Domains\Commute\Actions\SaveCommuteScheduleAction;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\CommuteType;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
@@ -327,7 +328,7 @@ final class CommuteController extends Controller
 
         $this->assertNoLiveTrip($offer);
 
-        $offer = $action->pause($offer, CommutePausedReason::ByDriver);
+        $offer = $action->pause($offer);
 
         return ApiResponse::success(new CommuteOfferResource(
             $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
@@ -641,10 +642,10 @@ final class CommuteController extends Controller
      */
     private function notPausedByStaff(CommuteOffer $offer): CommuteOffer
     {
-        if ($offer->status === CommuteOfferStatus::Paused && $offer->paused_reason === CommutePausedReason::ByStaff) {
+        if ($offer->operation === CommuteOperation::Stopped && $offer->operation_reason === CommuteOperationReason::ByStaff) {
             throw DomainException::of(ErrorCode::CommuteInvalidTransition, fields: [
-                'status' => ['PAUSED'],
-                'pausedReason' => [CommutePausedReason::ByStaff->value],
+                'operation' => [strtoupper(CommuteOperation::Stopped->value)],
+                'operationReason' => [CommuteOperationReason::ByStaff->value],
             ]);
         }
 

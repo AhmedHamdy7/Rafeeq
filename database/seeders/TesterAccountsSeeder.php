@@ -252,7 +252,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
         return CommuteOffer::query()
             ->where('driver_profile_id', $profile->user_id)
             ->where('direction', $direction->value)
-            ->where('status', CommuteOfferStatus::Published->value)
+            ->where('status', CommuteOfferStatus::Active->value)
             ->orderBy('id')
             ->first();
     }
@@ -611,7 +611,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
     {
         return CommuteOffer::query()
             ->whereHas('driverProfile.user', fn ($user) => $user->where('phone_e164', $phone))
-            ->where('status', CommuteOfferStatus::Published->value)
+            ->where('status', CommuteOfferStatus::Active->value)
             ->with('driverProfile.user')
             ->orderBy('id')
             ->first();

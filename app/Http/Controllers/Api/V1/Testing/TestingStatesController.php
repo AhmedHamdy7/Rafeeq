@@ -18,8 +18,8 @@ use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Actions\GenerateScheduledTripsAction;
 use App\Domains\Commute\Actions\ProposeCommuteChangeAction;
 use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\ChangeProposal;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -214,7 +214,7 @@ final class TestingStatesController extends Controller
         $user = TestAccounts::assertAllowed($request->user());
 
         $request->validate([
-            'reason' => ['required', 'string', Rule::in(['women_only_check', CommutePausedReason::GenderReview->value])],
+            'reason' => ['required', 'string', Rule::in(['women_only_check', CommuteOperationReason::GenderReview->value])],
         ]);
 
         $offer = $this->ownCommute($user, $commute);
@@ -225,8 +225,8 @@ final class TestingStatesController extends Controller
             ]);
         }
 
-        if ($offer->status !== CommuteOfferStatus::Paused || $offer->paused_reason !== CommutePausedReason::GenderReview) {
-            $commutes->pause($offer, CommutePausedReason::GenderReview);
+        if ($offer->operation_reason !== CommuteOperationReason::GenderReview) {
+            $commutes->stop($offer, CommuteOperationReason::GenderReview);
         }
 
         $offer->refresh();
@@ -234,7 +234,8 @@ final class TestingStatesController extends Controller
         return ApiResponse::success([
             'id' => $offer->id,
             'status' => strtoupper($offer->status->value),
-            'pausedReason' => $offer->paused_reason?->value,
+            'operation' => strtoupper(($offer->operation ?? CommuteOperation::Running)->value),
+            'operationReason' => $offer->operation_reason?->value,
             'pausedAt' => $offer->paused_at?->toIso8601String(),
         ]);
     }
@@ -246,11 +247,11 @@ final class TestingStatesController extends Controller
 
         $offer = $this->ownCommute($user, $commute);
 
-        if ($offer->status === CommuteOfferStatus::Paused && $offer->paused_reason === CommutePausedReason::GenderReview) {
+        if ($offer->operation === CommuteOperation::Stopped && $offer->operation_reason === CommuteOperationReason::GenderReview) {
             $offer->forceFill([
-                'status' => CommuteOfferStatus::Published->value,
+                'operation' => CommuteOperation::Running->value,
+                'operation_reason' => null,
                 'paused_at' => null,
-                'paused_reason' => null,
                 'paused_message' => null,
             ])->save();
 
@@ -262,7 +263,8 @@ final class TestingStatesController extends Controller
         return ApiResponse::success([
             'id' => $offer->id,
             'status' => strtoupper($offer->status->value),
-            'pausedReason' => $offer->paused_reason?->value,
+            'operation' => strtoupper(($offer->operation ?? CommuteOperation::Running)->value),
+            'operationReason' => $offer->operation_reason?->value,
             'pausedAt' => $offer->paused_at?->toIso8601String(),
         ]);
     }

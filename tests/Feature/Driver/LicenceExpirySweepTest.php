@@ -6,7 +6,8 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
@@ -49,8 +50,9 @@ it('pauses the commute and cancels the seat with no fee when the licence has exp
     $offer = CommuteOffer::query()->findOrFail($this->commuteId);
     $booking = Booking::query()->findOrFail($this->bookingId);
 
-    expect($offer->status)->toBe(CommuteOfferStatus::Paused)
-        ->and($offer->paused_reason)->toBe(CommutePausedReason::LicenceExpired)
+    expect($offer->status)->toBe(CommuteOfferStatus::Active)
+        ->and($offer->operation)->toBe(CommuteOperation::Stopped)
+        ->and($offer->operation_reason)->toBe(CommuteOperationReason::LicenceExpired)
         ->and($booking->status)->toBe(BookingStatus::CancelledByDriver)
         ->and(SeatRequest::query()->findOrFail($booking->seat_request_id)->status)->toBe(SeatRequestStatus::Waitlisted)
         ->and(DebtEntry::query()->where('type', DebtEntryType::Fee->value)->exists())->toBeFalse()
@@ -84,7 +86,7 @@ it('leaves a driver with a valid licence alone', function () {
 
     $this->artisan('licences:stop-expired')->assertSuccessful();
 
-    expect(CommuteOffer::query()->findOrFail($this->commuteId)->status)->toBe(CommuteOfferStatus::Published)
+    expect(CommuteOffer::query()->findOrFail($this->commuteId)->status)->toBe(CommuteOfferStatus::Active)
         ->and(Booking::query()->findOrFail($this->bookingId)->status)->toBe(BookingStatus::Confirmed)
         ->and(DriverProfile::sole()->status)->toBe(DriverProfileStatus::Approved);
 });

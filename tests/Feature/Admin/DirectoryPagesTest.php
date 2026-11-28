@@ -40,7 +40,7 @@ it('filters commutes by status and ignores a status that does not exist', functi
 
     Livewire::test(Commutes::class)
         ->assertViewHas('commutes', fn ($page) => $page->total() === 2)
-        ->call('pick', 'published')
+        ->call('pick', 'active')
         ->assertViewHas('commutes', fn ($page) => $page->total() === 1)
         ->call('pick', 'nonsense')
         ->assertSet('status', 'all');

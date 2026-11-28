@@ -48,7 +48,7 @@ final class CommuteDetailController extends Controller
          * commute is SHOWN to everybody (C-11); asking for a seat on one is decided when she asks.
          */
         $offer = HardFilters::applyEligibility(CommuteOffer::query()->whereKey($commute), $viewer)
-            ->where('status', CommuteOfferStatus::Published->value)
+            ->where('status', CommuteOfferStatus::Active->value)
             ->with([
                 'locations.place',
                 'schedule',

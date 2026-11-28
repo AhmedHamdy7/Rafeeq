@@ -3,7 +3,6 @@
 namespace App\Domains\Matching\Support;
 
 use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -96,7 +95,7 @@ final class HardFilters
      */
     public static function applyEligibility(Builder $offer, User $passenger): Builder
     {
-        $offer->where('status', CommuteOfferStatus::Published->value);
+        $offer->takingRequests();
 
         self::requireApprovedDriver($offer);
         self::excludeBlockedEitherWay($offer, $passenger);

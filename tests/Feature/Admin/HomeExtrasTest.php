@@ -3,7 +3,8 @@
 use App\Domains\Admin\Enums\AdminRole;
 use App\Domains\Admin\Support\HomeWatch;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperation;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtAccount;
@@ -50,7 +51,7 @@ it('saves each staff member’s own cards, and all of them means everything', fu
 it('counts suspended accounts’ debt and women-only commutes waiting on review', function () {
     DebtAccount::factory()->create(['side' => DebtSide::Driver, 'balance_piastres' => 12_000, 'suspended_at' => now()]);
     DebtAccount::factory()->create(['side' => DebtSide::Passenger, 'balance_piastres' => 3_000]);
-    CommuteOffer::factory()->create(['status' => CommuteOfferStatus::Paused, 'paused_reason' => CommutePausedReason::GenderReview]);
+    CommuteOffer::factory()->create(['status' => CommuteOfferStatus::Active])->forceFill(['operation' => CommuteOperation::Stopped, 'operation_reason' => CommuteOperationReason::GenderReview])->save();
 
     expect(HomeWatch::money()['owedNow'])->toBe(15_000)
         ->and(HomeWatch::money()['suspendedOwe'])->toBe(12_000)

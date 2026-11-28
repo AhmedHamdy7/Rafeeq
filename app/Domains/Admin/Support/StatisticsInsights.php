@@ -40,7 +40,7 @@ final class StatisticsInsights
     /** @return array{offers: array<string, int>, pairs: list<array<string, int|string|float|null>>} */
     public static function supply(StatisticsPeriod $period, StatisticsFilter $filter): array
     {
-        $published = $filter->offers(CommuteOffer::query()->where('status', CommuteOfferStatus::Published->value));
+        $published = $filter->offers(CommuteOffer::query()->where('status', CommuteOfferStatus::Active->value));
 
         $waitlisted = SeatRequest::query()->where('status', SeatRequestStatus::Waitlisted->value)
             ->whereHas('commuteOffer', fn (Builder $offer) => $filter->offers($offer));

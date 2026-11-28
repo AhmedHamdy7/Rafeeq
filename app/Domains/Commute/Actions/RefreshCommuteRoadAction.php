@@ -23,7 +23,7 @@ final readonly class RefreshCommuteRoadAction
     public static function due(): Builder
     {
         return CommuteOffer::query()
-            ->whereIn('status', [CommuteOfferStatus::Published->value, CommuteOfferStatus::Paused->value])
+            ->whereIn('status', [CommuteOfferStatus::Active->value])
             ->whereNotNull('route_polyline')
             ->where(fn (Builder $query) => $query
                 ->whereNull('route_fetched_at')

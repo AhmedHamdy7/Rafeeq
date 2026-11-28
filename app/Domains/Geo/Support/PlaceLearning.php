@@ -30,7 +30,7 @@ final class PlaceLearning
         CommuteLocation::created(fn (CommuteLocation $location) => self::safely(function () use ($location): void {
             $status = CommuteOffer::query()->whereKey($location->commute_offer_id)->value('status');
 
-            if ($status !== CommuteOfferStatus::Published->value && $status !== CommuteOfferStatus::Paused->value) {
+            if ($status !== CommuteOfferStatus::Active && $status !== CommuteOfferStatus::Active->value) {
                 return;
             }
 

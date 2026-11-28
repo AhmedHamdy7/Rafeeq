@@ -4,8 +4,7 @@ namespace App\Domains\Driver\Actions;
 
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommutePausedReason;
+use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Driver\Enums\VehicleSuspensionReason;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
@@ -61,9 +60,9 @@ final readonly class VehicleSuspensionAction
 
             CommuteOffer::query()
                 ->where('vehicle_id', $vehicle->getKey())
-                ->where('status', CommuteOfferStatus::Published->value)
+                ->driving()
                 ->get()
-                ->each(fn (CommuteOffer $offer) => $this->commutes->pause($offer, CommutePausedReason::VehicleSuspended));
+                ->each(fn (CommuteOffer $offer) => $this->commutes->stop($offer, CommuteOperationReason::VehicleSuspended));
 
             $this->log($vehicle, $admin, $reason->value, $note);
 

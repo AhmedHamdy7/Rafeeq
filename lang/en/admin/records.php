@@ -110,7 +110,7 @@ return [
             'vehicle_suspended' => 'car suspended',
             'licence_expired' => 'licence expired',
             'by_driver' => 'by the driver',
-            'commission_unpaid' => 'commission unpaid',
+            'debt_unpaid' => 'YuGo fee unpaid',
             'account_suspended' => 'account on hold',
             'driver_suspended' => 'driver suspended',
             'gender_review' => 'gender review',
