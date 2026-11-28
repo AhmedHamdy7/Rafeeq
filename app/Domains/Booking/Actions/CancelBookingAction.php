@@ -7,12 +7,9 @@ use App\Domains\Booking\Enums\BookingEventType;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\DisplacementReason;
-use App\Domains\Booking\Enums\SeatOfferClosedReason;
-use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Enums\SwitchReason;
 use App\Domains\Booking\Models\Booking;
-use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\BookingEventLog;
 use App\Domains\Booking\Support\FreeCancel;
@@ -225,25 +222,6 @@ final readonly class CancelBookingAction
             'scope' => 'all',
             'daysCount' => (string) $daysCount,
         ]);
-    }
-
-    public function byReplacement(Booking $booking, string $driverUserId): Booking
-    {
-        return DB::transaction(function () use ($booking, $driverUserId): Booking {
-            $cancelled = $this->cancel(
-                $booking,
-                BookingStatus::CancelledByDriver,
-                BookingActorType::Driver,
-                $driverUserId,
-                'driver_replaced',
-                offerToWaitlist: false,
-                code: CancelCode::Replaced,
-            );
-
-            DriverFees::chargeCancellation($cancelled);
-
-            return $cancelled;
-        });
     }
 
     /**
@@ -490,11 +468,6 @@ final readonly class CancelBookingAction
                     ? (int) config('rafeeq.booking.cancellation_fee_piastres')
                     : 0,
             ])->save();
-
-            SeatOffer::query()
-                ->where('replaces_booking_id', $booking->getKey())
-                ->open()
-                ->update(['status' => SeatOfferStatus::Closed->value, 'closed_at' => now(), 'closed_reason' => SeatOfferClosedReason::ReplacedBookingCancelled->value]);
 
             // Never below zero, however the data got there: a negative seat count
             // would make the trip look bookable past its capacity.

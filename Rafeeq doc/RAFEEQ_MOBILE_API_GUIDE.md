@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **298 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**296 endpoints live** and tested, across the 47 designed screens:
+**298 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -838,7 +838,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/bookings` | 4.7 Seat requests and bookings |
 | `POST /driver/bookings/{booking}/cancel` | 4.7 Seat requests and bookings |
 | `GET /driver/bookings/{booking}/cancel-preview` | 4.7 Seat requests and bookings |
-| `POST /driver/bookings/{booking}/replacement-offer` | 4.7 Seat requests and bookings |
 | `GET /driver/trips` | 4.7 Seat requests and bookings |
 | `PATCH /driver/commutes/{commute}/seats` | 4.5 Commutes |
 | `GET /account/debt` | 4.16 Money |
@@ -861,6 +860,8 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /seat-requests/{seatRequest}/counteroffer/decline` | 4.7 Seat requests and bookings |
 | `GET /driver/commutes/{commute}/waitlist/by-day` | 4.7 Seat requests and bookings |
 | `DELETE /driver/waitlist/{seatRequest}` | 4.7 Seat requests and bookings |
+| `GET /driver/commutes/{commute}/swaps/preview` | 4.7 Seat requests and bookings |
+| `POST /driver/commutes/{commute}/swaps` | 4.7 Seat requests and bookings |
 | `GET /driver/seat-offers` | 4.7 Seat requests and bookings |
 | `DELETE /driver/seat-offers/{offer}` | 4.7 Seat requests and bookings |
 | `GET /driver/commute-occurrences/{trip}/navigation-route` | 4.7 Seat requests and bookings |
@@ -978,6 +979,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `DELETE /testing/driver/vehicles/{vehicle}` | 4.17 Testing (staging only) |
 | `POST /testing/seat-offers/{offer}/close` | 4.17 Testing (staging only) |
 | `POST /testing/seat-offers/{offer}/widen-now` | 4.17 Testing (staging only) |
+| `POST /testing/swaps/{swap}/age` | 4.17 Testing (staging only) |
 | `POST /testing/undo/{token}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/commute-demands/{demand}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/bookings/{booking}/dispute/decide` | 4.17 Testing (staging only) |
@@ -3226,7 +3228,7 @@ paged with `perPage`, and an unknown status → `422`.
 | `conflictingSeatRequestId` | Her own **pending** seat request on another commute that overlaps this seat in time, or `null`. Read its driver and date with `GET /seat-requests/{seatRequest}`. Accepting this seat turns that request into a request to join that driver's waiting list (`kind: "waitlist_application"`, still `PENDING`); the driver then decides. Only on an `OPEN` offer. |
 | `pickup.estimatedLocal` | `HH:MM`, when the car should pass her pickup that day, along the published route. `null` when the route can't be read. |
 | `dropoff.estimatedLocal` | `HH:MM`, the promised arrival (`promisedArrivalLocal` as a clock). |
-| `source` | `seat_freed` (a seat came free, everybody waiting was offered it) · `driver_resume` (the driver chose her on resume, COM-33) · `replacement` (the driver offered her a named passenger's seat). |
+| `source` | `seat_freed` (a seat came free, everybody waiting was offered it) · `driver_resume` (the driver chose her on resume, COM-33). A swap's head start is a `seat_freed` offer with `firstToTake: false`. |
 | `isPreviousPassenger` | She has held a seat on this commute before. "Previous passenger". |
 | `commitment` | `one_ride` · `every_week`, from her waiting request. |
 | `offerGroupId` | The release this row belongs to: every row of one offer to her shares it (a weekly offer, a resume). Draw rows with the same id as one card and take them with the group calls. |
@@ -3236,7 +3238,7 @@ paged with `perPage`, and an unknown status → `422`.
 | `firstToTake` | `true` when everyone on the waiting list was offered it and the first to take it wins (P4.4b). `false` during a swap's head start: she alone has it for now. |
 | `headStartUntil` | While `firstToTake` is `false`: when it goes to everyone (after `booking.swap_offer_wait_minutes`, 60, or `booking.swap_offer_widen_hours_before`, 12 h, before the ride, whichever is first). `null` otherwise. |
 | `card` | The A-01 card (1.12): `NEEDS_YOU` + `seat_offered` / `seat_back_offered` while `OPEN`. |
-| `closedReason` | `null` while `OPEN` or `ACCEPTED`. Else `car_passed` · `already_booked` · `seat_taken` · `declined` · `withdrawn_by_driver` · `request_withdrawn` · `day_cancelled` · `commute_paused` · `commute_deleted` · `vehicle_replaced` · `replaced_booking_cancelled`. |
+| `closedReason` | `null` while `OPEN` or `ACCEPTED`. Else `car_passed` · `already_booked` · `seat_taken` · `declined` · `withdrawn_by_driver` · `request_withdrawn` · `day_cancelled` · `commute_paused` · `commute_deleted` · `vehicle_replaced`. |
 | `passedPointLabel` | Only with `car_passed`: her pickup label, for "{name}'s trip is already past **Rehab Gate 2**". `null` otherwise. |
 | `stillWaiting` | She is still on a weekday's waiting list with that request (`waitingWeekdays` not empty), so "You're still on the waiting list for future dates" is true. |
 
@@ -3445,6 +3447,38 @@ and is shown other rides. Answers the seat-request shape plus **`meta.undo: {tok
 for `until`, and `POST /undo/{token}` puts her back on the same weekdays with the same join dates. `404` for a
 request that is not on his list.
 
+#### `GET /driver/commutes/{commute}/swaps/preview` — active, profile complete
+
+What a swap would do (D-18, D3.8c), before he confirms. Query: the `POST` body below without `reason`. Answers
+`{startsDate, hoursAway, allowed, nextPossibleDate, outRiderOtherDays[]}`: the first ride it touches, how far away it
+is, whether it is at least `fees.driver_cancel_free_hours` (16) away, and if not the next date that is (weekly
+only). `outRiderOtherDays` are the weekdays the leaving rider keeps ("She only rode Tuesdays, so she has no seats
+left with you" when empty). Same refusals as the `POST`, except that too late is `allowed: false` here.
+
+#### `POST /driver/commutes/{commute}/swaps` — active, profile complete
+
+Swaps a waiting rider in for a booked one (D-18, BC-6). **Request:**
+
+```json
+{ "inSeatRequestId": "…", "outMembershipId": "…", "scope": "every_weekday", "weekday": "tue", "date": "2026-10-27", "reason": "Late three times this month" }
+```
+
+`scope` is `every_weekday` (with `weekday`; `date` optional, the first Tuesday it applies to) or `one_date` (with
+`date`). `outMembershipId` is the booked row's `membershipId` from the by-day list; `inSeatRequestId` must be on that
+weekday's waiting list. `reason` is required and **only YuGo sees it** (never returned).
+
+- Allowed only **≥ 16 h** (`fees.driver_cancel_free_hours`) before the first ride it touches, else
+  **`409 SWAP_TOO_LATE`** with `fields.hoursAway` and `fields.nextPossibleDate` ("Swap every Tuesday from Tue 27 Oct").
+- **`409 SWAP_RIDER_NOT_BOOKED`** when the leaving rider has no booking on that weekday (or date).
+- **No fee for anybody, and nothing on either record.**
+- Answers `201` with `{id, scope, weekday, startsDate, status: "SCHEDULED", appliesAt, appliedAt, in: {seatRequestId,
+  firstName}, out: {membershipId, firstName}}` and **`meta.undo`** (1.13). The leaving rider is told
+  (`seat_swapped_out`) when the undo window ends; Undo cancels the swap and the push.
+- It **applies** 16 h before her first touched ride (the `swaps:apply-due` sweep, every 15 min): her bookings from
+  that date become `REMOVED_BY_SWAP`, the weekday leaves her weekly seat (she never gets it back), and the seats are
+  offered to the chosen rider **alone first** (`firstToTake: false`). It goes to everyone on the list when she
+  declines, after 60 min, or 12 h before the ride (P-19). The driver gets `swap_offer_taken` when it is taken.
+
 #### `DELETE /driver/seat-offers/{offer}` — active, profile complete
 
 Takes back an offer **nobody has accepted**. Returns the offer with `status: WITHDRAWN`. Taking back a swap head
@@ -3574,8 +3608,7 @@ without the run starting is in **neither** list until the day's sweep settles it
 #### `GET /driver/bookings` — active, profile complete, paginated
 
 Every seat the caller has approved. The largest list in the API. Optional filters: `commuteId`,
-`tripId`, and `status` as a comma-separated list. Adds `passenger` (first name only) and
-`replacementOffer` (`null` or `{offerId, seatRequestId, passengerFirstName, status, offeredAt, closedAt}`).
+`tripId`, and `status` as a comma-separated list. Adds `passenger` (first name only).
 
 Every row also has (items 35, 54; 2026-11-24): `commitment` (`one_ride` · `every_week`), **`requestedDaysMask`** (the
 weekdays she rides; her request's mask, else her membership's `committedDaysMask`, else `null`), `pickupEtaAt` /
@@ -3599,19 +3632,6 @@ The fee for removing or replacing this passenger now: `affectedSeats`, `feePiast
 **`?scope=day|all`** (item 56, 2026-11-24; default `day`). `all` previews removing her from **every upcoming day of
 her seat on this commute**: `feePiastres` is the sum of each day's fee by its own notice, `perTrip[]` has one item per
 day. Both scopes add `scope`, `daysCount`, `firstTripDate` and `lastTripDate` ("All upcoming days · 12 days").
-
-#### `POST /driver/bookings/{booking}/replacement-offer` — active, profile complete, driver only
-
-Offers this seat on this day to one waiting passenger (COM-22). **Request:** `seatRequestId`. Returns the
-booking with `replacementOffer`. The passenger keeps the seat until the other person accepts; the
-driver-cancel fee and Reliability apply only then. Withdraw with `DELETE /driver/seat-offers/{offer}`.
-
-| Refusal | When |
-|---|---|
-| `409 REPLACEMENT_ALREADY_OPEN` | This seat already has a live offer. |
-| `409 REPLACEMENT_NOT_ELIGIBLE` | `fields.reason`: `same_passenger` · `not_waiting_for_this_day` · `needs_more_seats` · `already_offered`. |
-| `409 REPLACEMENT_CHANGES_OTHERS` | Inside the 12-hour lock, and the new stops differ from the old ones. |
-| `409 BOOKING_NOT_CANCELLABLE` | The seat isn't confirmed, or the day has started. |
 
 #### `GET /bookings/{booking}` — active, profile complete
 
@@ -3804,7 +3824,7 @@ What a decision moves:
 | `commuteId` | The commute the booking belongs to — for "Ride again" and `GET /commutes/{commute}/reviews`. On `GET /my-bookings` and `GET /bookings/{booking}` (HISTORY-1). |
 | `originLabel` · `destinationLabel` | The commute's start and end, as on `nextJourney` (`Rehab Gate 2` → `Smart Village B6`) — the History card's title. Same two endpoints. |
 | `driver` | The driver as a `person` (5.1) — **`publicFirstName`**, badges, `rating`, `completedTrips`. 🔒 **Never a full name, phone or user id**; Block uses `otherPartyUserId`. `null` if the driver's account is gone. Same two endpoints. |
-| `status` | `CONFIRMED` · `COMPLETED` · `CANCELLED_BY_PASSENGER` · `CANCELLED_BY_DRIVER` · `NO_SHOW` · `ENDED_EARLY` · `EXITED_DUE_TO_DRIVER_DELAY`. `PENDING` and `EXPIRED` exist in the model but are **never sent today**. A run the driver never started (expired at +20 min) ends her booking as `EXITED_DUE_TO_DRIVER_DELAY` with `cancelledReason: "trip_expired"`: show that as "Expired, the driver never started". A booking is created **already `CONFIRMED`**: the driver has just approved a request she read, so leaving it pending would invent a second approval nobody performs. |
+| `status` | `CONFIRMED` · `COMPLETED` · `CANCELLED_BY_PASSENGER` · `CANCELLED_BY_DRIVER` · `NO_SHOW` · `ENDED_EARLY` · `EXITED_DUE_TO_DRIVER_DELAY` · `REMOVED_BY_SWAP` (the driver gave her seat to a waiting rider, D-18: no fee, nothing on her record; push `seat_swapped_out`). `PENDING` and `EXPIRED` exist in the model but are **never sent today**. A run the driver never started (expired at +20 min) ends her booking as `EXITED_DUE_TO_DRIVER_DELAY` with `cancelledReason: "trip_expired"`: show that as "Expired, the driver never started". A booking is created **already `CONFIRMED`**: the driver has just approved a request she read, so leaving it pending would invent a second approval nobody performs. |
 | `seatsReserved` | |
 | `boardingCode` | 🔒 **Four digits, to check against the car at the kerb** — show it under the plate, as the design does. **Both the passenger and the driver see the same number**, so she can ask and the driver can confirm. One per journey, so it changes daily. `null` on bookings made before this shipped. 🔴 **It decides nothing**: `check-in` takes no code, attendance is the driver's tap (D18), and the Master Plan rejected a code for that job because "a PIN fails when somebody is running for the car". **Never block boarding, payment or a no-show on it** — a flat battery must not lock somebody out of a car she has verified by plate and sight. |
 | `price.seatPricePiastres` | One seat. |
@@ -3837,7 +3857,7 @@ What a decision moves:
 | `commute_stopped` | The platform stopped the commute: licence expired (COM-26), car suspended (COM-47), driver suspended (COM-37), unpaid commission, a review. One code on purpose: the passenger is not told which. "This trip can't run" | `CANCELLED_BY_DRIVER` |
 | `cancelled_by_platform` | YuGo staff cancelled that one day. Show "Canceled by YuGo". No fee for her. Staff do it from the dashboard (ADM-09). |
 | `vehicle_replaced` | The driver replaced the car | `CANCELLED_BY_DRIVER` |
-| `replaced` | Her seat went to another passenger (`replacement-offer` accepted) | `CANCELLED_BY_DRIVER` |
+| `swapped_out` | The driver swapped a waiting rider in for her (D-18). No fee, nothing on her record | `REMOVED_BY_SWAP` |
 | `active_trip_cancelled` | The run was stopped after it set off (`cancel-active`); read `wasAboard` and `tripCancelReason` | `ENDED_EARLY` or `CANCELLED_BY_DRIVER` |
 | `trip_expired` | The driver never started (+20 min) | `EXITED_DUE_TO_DRIVER_DELAY` |
 | `not_started` · `passed_your_stop` · `late_for_pickup` | She left with no fee because the driver let her down (`exit-without-fee`), the same values as `driverDelay` | `EXITED_DUE_TO_DRIVER_DELAY` |
@@ -5955,6 +5975,12 @@ everyone waiting on that day is offered the seat, exactly as the `swaps:widen-of
 The caller is the rider who holds the offer or the driver of the trip. Answers the offer as
 `GET /seat-offers/{offer}` (`firstToTake: true`). `404` for anybody else's.
 
+#### `POST /testing/swaps/{swap}/age`
+
+No body. Makes a scheduled swap's 16 h pass now: it applies at once, exactly as `swaps:apply-due` would (the leaving
+rider's seats free up and the chosen rider is offered them first). Only the driver of the trip. Answers the swap
+shape (`status: "APPLIED"`). An applied or undone swap is answered as it is. `404` for anybody else's.
+
 #### `POST /testing/undo/{token}/expire`
 
 Ends the caller's undo window at once (1.13): the side effects it held back go out now, and
@@ -6553,7 +6579,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
-| 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. **Driver waiting list (D-18):** new `GET /driver/commutes/{commute}/waitlist/by-day` (booked and waiting riders per weekday, in join order, with `offer.firstToTake`) and `DELETE /driver/waitlist/{seatRequest}` (push `removed_from_waitlist`, Undo). Removed (BC-17): the driver's all-commutes waiting list, the per-commute waiting list and the manual offers to chosen riders (`/driver/waitlist`, `/driver/commutes/{commute}/waitlist`, `/driver/commutes/{commute}/waitlist/offers`). `DELETE /driver/seat-offers/{offer}` on a swap head start offers the seat to everyone. |
+| 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. **Driver waiting list (D-18):** new `GET /driver/commutes/{commute}/waitlist/by-day` (booked and waiting riders per weekday, in join order, with `offer.firstToTake`) and `DELETE /driver/waitlist/{seatRequest}` (push `removed_from_waitlist`, Undo). Removed (BC-17): the driver's all-commutes waiting list, the per-commute waiting list and the manual offers to chosen riders (`/driver/waitlist`, `/driver/commutes/{commute}/waitlist`, `/driver/commutes/{commute}/waitlist/offers`). `DELETE /driver/seat-offers/{offer}` on a swap head start offers the seat to everyone. **Swaps (D-18, BC-6):** new `GET /driver/commutes/{commute}/swaps/preview` and `POST /driver/commutes/{commute}/swaps` (`scope` `every_weekday` · `one_date`, `reason` required and never returned; ≥ 16 h before the first ride it touches, else `409 SWAP_TOO_LATE` with `hoursAway` and `nextPossibleDate`; `409 SWAP_RIDER_NOT_BOOKED`; no fee or record for anybody; Undo). It applies 16 h before through the new `swaps:apply-due` sweep (or `POST /testing/swaps/{swap}/age`): her bookings become **`REMOVED_BY_SWAP`** (`cancelCode` `swapped_out`), and the chosen rider gets the seat first. Removed: the replacement offer on a booking (`/driver/bookings/{booking}/replacement-offer`), the booking's `replacementOffer`, offer `source: replacement`, `closedReason: replaced_booking_cancelled`, cancel code `replaced`, the pushes `seat_replacement_accepted` / `seat_replacement_declined` and the `REPLACEMENT_*` errors. |
 | 2026-11-28 | 🧱 **Backend brief, step 1 (foundations). Breaking.** 🔴 **BC-9:** `commitment` is `one_ride` · `every_week` everywhere (was `trial` · `recurring`); the group member `role` is `driver` · `every_week` · `one_ride` (was `member` · `trial`); `nextJourney.isTrial` is now `isOneRide`. 🔴 **BC-11:** a trip's `status` is `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (no `PUBLISHED`, no `PAUSED`), with new `intake` (`OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`), `operation` (`RUNNING` · `PAUSED` · `STOPPED`), `operationReason` and `pausedFrom`; `pausedReason` is gone (`commission_unpaid` is now `debt_unpaid`); driver request and waiting-list rows carry `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason` (no `commutePausedReason`); new `409 COMMUTE_NOT_TAKING_REQUESTS`. **New:** the `card` object (1.15) and `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home`; `ETag`/`304` on both (1.14); `Idempotency-Key` on push actions with `422 IDEMPOTENCY_KEY_REUSED` (1.12); Undo with `meta.undo` on a driver's decline, **`POST /undo/{token}`** and `410 UNDO_EXPIRED` (1.13); realtime `card.updated` on `private-user.{userId}` (6.2); staging `POST /testing/undo/{token}/expire`. Inbox rows and pushes now go out through the outbox: written within a second or two after the change commits, never for a change that rolled back. |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |
@@ -6620,7 +6646,7 @@ exist, and every live endpoint must be named here.
 | 2026-11-01 | ⭐ **Rating edits (HISTORY-5 → HISTORY-7).** `PATCH /ratings/{rating}` changes only the fields sent: `"comment": null` clears it, a left-out `comment`/`tags`/`stars` is unchanged (before, a left-out comment was wiped and `stars` was required). Confirmed and pinned: stars-only `canceled_booking` feedback → `201`, a comment or tags on it → `422 VALIDATION_FAILED` on the field; rateable = `COMPLETED`, `ENDED_EARLY`, and the passenger's feedback on `CANCELLED_BY_DRIVER` — every other status `422 TRIP_NOT_RATEABLE`. No delete endpoint (B-3). |
 | 2026-11-06 | 🔒 **Driver answers (D-0035, D-0036).** 🔴 **The schedule lock is 12 hours, not 16.** Read `lockHours`. Driver-cancel fee tiers stay 16h / 10h. `PUT /commutes/{commute}/schedule` needs an arrival on every day: `422 COMMUTE_ARRIVAL_REQUIRED`, and a sent `departureTime` is ignored. A recurring approval skips days that are full or would break the arrival: `skippedDays[]` has `date` and `reason` (`full` · `breaks_arrival` · `unavailable`), and full and breaking days go on her waiting list. New notifications: `pickup_time_changed`, `seat_approved_partly`, `vehicle_registration_expired`, `vehicle_suspended`, `vehicle_reinstated`. Vehicles add `suspensionReason` and `registrationRenewalSubmittedAt`. `driver_item_expiring` now covers `vehicle_registration`. An approved driver can upload a renewed registration. Verification items are all `suspended` when the driver or account is suspended. The departure no longer moves later when a passenger leaves. |
 | 2026-11-06 | 🛣️ **Live run fixes.** `check-in` and `no-show` now mark the pickup stop reached, so Call moves to the next passenger. A late `exit-without-fee` sets attendance to `CANCELLED`, removes her stops from the route, and is refused once she is aboard. Attendance rows add `bookingStatus`. `GET /ratings/pending` includes ended-early rides. |
-| 2026-11-05 | 🚙 **Driver Commutes.** New: `GET /driver/trips`, `GET /driver/bookings/{booking}/cancel-preview`, `POST /driver/bookings/{booking}/replacement-offer`, `PATCH /driver/commutes/{commute}/seats`. `GET /driver/bookings` takes `commuteId`, `tripId` and `status`. A proposal with nobody affected now applies at once, and `CHANGE_PROPOSAL_NOBODY_AFFECTED` is gone. Proposal passengers have pickup times before and after. |
+| 2026-11-05 | 🚙 **Driver Commutes.** New: `GET /driver/trips`, `GET /driver/bookings/{booking}/cancel-preview`, `/driver/bookings/{booking}/replacement-offer` (removed 2026-11-29), `PATCH /driver/commutes/{commute}/seats`. `GET /driver/bookings` takes `commuteId`, `tripId` and `status`. A proposal with nobody affected now applies at once, and `CHANGE_PROPOSAL_NOBODY_AFFECTED` is gone. Proposal passengers have pickup times before and after. |
 | 2026-11-01 | 🧾 **Trips history (HISTORY-2, HISTORY-4).** `GET /my-bookings?scope=past` (finished, newest journey first) and `?scope=upcoming` (open, soonest first), paged on the filtered list; no `scope` is unchanged. Every booking on `/my-bookings` and `/bookings/{booking}` carries `myRating` — your own rating or `null`, never the other side's. A rating's `editableUntil` now matches what `PATCH` accepts: `null` once the deadline passed, and kept on visible `canceled_booking` feedback. |
 | 2026-11-01 | 🧾 **Trips history (HISTORY-1, HISTORY-9).** Every booking on `GET /my-bookings` and `GET /bookings/{booking}` now carries `commuteId`, `originLabel`, `destinationLabel` and `driver` (a `person`, first name only); the pickup and drop-off are the existing `meetingPoint`/`dropoffPoint`, fuzzed unless confirmed. New report category **`safety_concern`**, ranked **high**; `false_arrival` is live. |
 | 2026-11-01 | 🏠 **Home covers every passenger state (HOME-1 → HOME-10), additively.** `nextJourney` now also returns a journey that **ended on her today** (cancelled by the driver, expired, exited, completed-not-rated) and a past ride awaiting her rating when nothing is upcoming. New on it: **`phase`** (`scheduled` · `driver_en_route` · `driver_arrived` · `on_board` · `driver_delayed` · `cancelled_by_driver` · `expired` · `exited` · `completed`), `daysMask`, `pickup{label, at, local, lat, lng, isExact}`, `dropoff{label, promisedArrivalAt, promisedArrivalLocal}`, `live{…}` (poll every 30 s while not null), `canLeaveWithoutFee` (→ `POST /bookings/{booking}/exit-without-fee`), `endedAt`, `alternatives[]` (≤ 2), `completedAt`, `canRate`. New on `/home`: `unreadNotifications`, `demandAlert`; on `topMatches[]`: `demandTitle`, `seatsAvailable`, `driver.completedTrips`; on `savedSearches[]`: `lastSearchedAt`. **One new endpoint, `POST /matches/{match}/opened`** — call it when she taps a match, or `demandAlert.newMatchesCount` never goes down. Nothing existing changed meaning. |

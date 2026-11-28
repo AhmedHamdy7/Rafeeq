@@ -136,11 +136,6 @@ final class BookingResource extends JsonResource
                     && SeatPriceView::viewerDrives($request, $this->driver_profile_id),
                 fn (): array => PersonSummary::for($this->passenger, $request->user()),
             ),
-            'replacementOffer' => $this->when(
-                $this->resource->relationLoaded('latestReplacementOffer')
-                    && SeatPriceView::viewerDrives($request, $this->driver_profile_id),
-                fn (): ?array => $this->replacementOffer(),
-            ),
 
             'status' => strtoupper($this->status->value),
             'seatsReserved' => $this->seats_reserved,
@@ -360,24 +355,6 @@ final class BookingResource extends JsonResource
         }
 
         return $this->membershipSummary()['commitment'] ?? SeatRequestCommitment::OneRide->value;
-    }
-
-    private function replacementOffer(): ?array
-    {
-        $offer = $this->latestReplacementOffer;
-
-        if ($offer === null) {
-            return null;
-        }
-
-        return [
-            'offerId' => (string) $offer->getKey(),
-            'seatRequestId' => (string) $offer->seat_request_id,
-            'passengerFirstName' => $offer->seatRequest?->passenger?->public_first_name,
-            'status' => strtoupper($offer->status->value),
-            'offeredAt' => $offer->created_at?->toIso8601String(),
-            'closedAt' => $offer->closed_at?->toIso8601String(),
-        ];
     }
 
     private function requestedDaysMask(): ?int

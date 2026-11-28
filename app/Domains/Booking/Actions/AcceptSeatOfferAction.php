@@ -18,7 +18,6 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\BookingEventLog;
-use App\Domains\Booking\Support\ReplacementRule;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\SeatAcceptance;
@@ -72,7 +71,6 @@ final readonly class AcceptSeatOfferAction
         private AddMemberToGroupAction $addMember,
         private OfferSeatToWaitlistAction $offerSeat,
         private BuildNavigationItineraryAction $itinerary,
-        private CancelBookingAction $cancelBooking,
     ) {}
 
     /**
@@ -226,12 +224,6 @@ final readonly class AcceptSeatOfferAction
                 ...$alsoReleasing->pluck('id')->all(),
             ])));
 
-            $replaced = $this->releaseReplacedSeat($offer, $trip);
-
-            if ($replaced !== null) {
-                $trip->refresh();
-            }
-
             if ($trip->seats_taken + $request->seats > $trip->seats_total) {
                 $this->close($offer, SeatOfferStatus::TakenByOther, SeatOfferClosedReason::SeatTaken);
 
@@ -336,10 +328,9 @@ final readonly class AcceptSeatOfferAction
              */
             $seatsLeft = max(0, (int) $trip->seats_total - (int) $trip->seats_taken);
 
-            $losers = $replaced !== null ? collect() : SeatOffer::query()
+            $losers = SeatOffer::query()
                 ->where('scheduled_trip_id', $trip->id)
                 ->whereKeyNot($offer->id)
-                ->whereNull('replaces_booking_id')
                 ->whereHas('seatRequest', fn ($query) => $query->where('seats', '>', $seatsLeft))
                 ->open()
                 ->pluck('id');
@@ -382,10 +373,6 @@ final readonly class AcceptSeatOfferAction
                     ],
                     dedupeKey: 'offer.closed:'.$loserOfferId,
                 );
-            }
-
-            if ($replaced !== null) {
-                $this->tellDriverReplaced($trip, $request, NotificationType::SeatReplacementAccepted);
             }
 
             if ($offer->head_start_until !== null) {
@@ -439,18 +426,6 @@ final readonly class AcceptSeatOfferAction
      */
     private function assertKeepsTheFrozenPromise(SeatOffer $offer): void
     {
-        if ($offer->replaces_booking_id !== null) {
-            $replaced = $offer->replacedBooking()->first();
-            $trip = $offer->scheduledTrip()->first();
-            $member = $offer->seatRequest()->first();
-
-            if ($replaced !== null && $trip !== null && $member !== null) {
-                ReplacementRule::assertChangesNobody($replaced, $member, $trip);
-            }
-
-            return;
-        }
-
         $trip = ScheduledTrip::query()
             ->whereKey($offer->scheduled_trip_id)
             ->with('commuteOffer.locations')
@@ -629,38 +604,6 @@ final readonly class AcceptSeatOfferAction
         $rejoined->save();
 
         WaitingList::joinAll($rejoined);
-    }
-
-    private function releaseReplacedSeat(SeatOffer $offer, ScheduledTrip $trip): ?Booking
-    {
-        if ($offer->replaces_booking_id === null) {
-            return null;
-        }
-
-        $replaced = Booking::query()->whereKey($offer->replaces_booking_id)->lockForUpdate()->first();
-
-        if ($replaced === null
-            || $replaced->status !== BookingStatus::Confirmed
-            || $trip->status !== ScheduledTripStatus::Scheduled
-            || $trip->departure_at->isPast()) {
-            throw DomainException::of(ErrorCode::SeatOfferClosed, fields: [
-                'status' => [SeatOfferStatus::Closed->value],
-            ]);
-        }
-
-        return $this->cancelBooking->byReplacement($replaced, (string) $replaced->driver_profile_id);
-    }
-
-    private function tellDriverReplaced(ScheduledTrip $trip, SeatRequest $request, NotificationType $type): void
-    {
-        $driver = $trip->commuteOffer?->driverProfile?->user;
-
-        if ($driver !== null) {
-            Notifier::send($driver, $type, [
-                'name' => $request->passenger?->public_first_name ?? '',
-                'date' => $trip->trip_date->format('j/n'),
-            ], ['tripId' => $trip->getKey()]);
-        }
     }
 
     private function stillWaitsFor(SeatRequest $request, SeatOffer $offer, ScheduledTrip $trip): bool

@@ -45,6 +45,7 @@ final class BookingCardState
                 $updatedAt,
             ),
             BookingStatus::Expired => new Card(CardTag::Done, PassengerCardReason::DriverCancelled, 2, CardStep::Cancelled, CardPriority::ANSWER, $updatedAt),
+            BookingStatus::RemovedBySwap => new Card(CardTag::Done, PassengerCardReason::SeatSwappedOut, 2, CardStep::Cancelled, CardPriority::ANSWER, $updatedAt),
             BookingStatus::ExitedDueToDriverDelay => new Card(CardTag::Done, PassengerCardReason::DriverRunningLate, 2, CardStep::Cancelled, CardPriority::ANSWER, $updatedAt),
             BookingStatus::NoShow => $disputeOpen
                 ? new Card(CardTag::Waiting, PassengerCardReason::CheckingDispute, 2, CardStep::Checking, CardPriority::WAITING, $updatedAt)

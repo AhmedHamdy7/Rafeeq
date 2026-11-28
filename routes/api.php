@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Booking\PickupPointRequestController;
 use App\Http\Controllers\Api\V1\Booking\PickupPreviewController;
 use App\Http\Controllers\Api\V1\Booking\SeatOfferController;
 use App\Http\Controllers\Api\V1\Booking\SeatRequestController;
+use App\Http\Controllers\Api\V1\Booking\SwapController;
 use App\Http\Controllers\Api\V1\Booking\WaitlistController;
 use App\Http\Controllers\Api\V1\Commute\ChangeProposalController;
 use App\Http\Controllers\Api\V1\ContentController;
@@ -140,6 +141,7 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('driver/vehicles/{vehicle}', [TestingRecordsController::class, 'deleteVehicle']);
         Route::post('seat-offers/{offer}/close', [TestingTripsController::class, 'closeOffer']);
         Route::post('seat-offers/{offer}/widen-now', [TestingTripsController::class, 'widenOffer']);
+        Route::post('swaps/{swap}/age', [TestingTripsController::class, 'ageSwap']);
         Route::post('undo/{token}/expire', [TestingUndoController::class, 'expire']);
         Route::post('commute-demands/{demand}/expire', [TestingTripsController::class, 'expireDemand']);
         Route::post('notifications', [TestingTripsController::class, 'writeNotification']);
@@ -820,13 +822,14 @@ Route::prefix('v1')->group(function (): void {
         Route::get('driver/trips', [DriverTripController::class, 'index']);
         Route::get('driver/bookings', [BookingController::class, 'forDriver']);
         Route::get('driver/bookings/{booking}/cancel-preview', [BookingController::class, 'driverCancelPreview']);
-        Route::post('driver/bookings/{booking}/replacement-offer', [BookingController::class, 'offerReplacement']);
         Route::patch('driver/commutes/{commute}/seats', [CommuteController::class, 'changeSeats']);
         // C-5: the driver removing ONE passenger — a driver cancellation, with the fee by timing.
         Route::post('driver/bookings/{booking}/cancel', [BookingController::class, 'cancelAsDriver']);
 
         Route::get('driver/commutes/{commute}/waitlist/by-day', [WaitlistController::class, 'byDay']);
         Route::delete('driver/waitlist/{seatRequest}', [WaitlistController::class, 'remove']);
+        Route::get('driver/commutes/{commute}/swaps/preview', [SwapController::class, 'preview']);
+        Route::post('driver/commutes/{commute}/swaps', [SwapController::class, 'store']);
         Route::get('driver/seat-offers', [WaitlistController::class, 'offers']);
         Route::delete('driver/seat-offers/{offer}', [WaitlistController::class, 'withdrawOffer']);
 

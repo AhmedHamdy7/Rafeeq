@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1\Booking;
 
 use App\Domains\Booking\Actions\CancelBookingAction;
-use App\Domains\Booking\Actions\OfferReplacementAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Support\CancellationBatch;
@@ -31,7 +30,6 @@ use App\Http\Requests\Booking\AnswerEarlyDropRequest;
 use App\Http\Requests\Booking\CancelBookingAsDriverRequest;
 use App\Http\Requests\Booking\ListDriverBookingsRequest;
 use App\Http\Requests\Booking\ListMyBookingsRequest;
-use App\Http\Requests\Booking\OfferReplacementRequest;
 use App\Http\Requests\Booking\UpdatePickupNoteRequest;
 use App\Http\Resources\BookingResource;
 use App\Http\Resources\MatchResultResource;
@@ -100,7 +98,6 @@ final class BookingController extends Controller
                 'scheduledTrip.commuteOffer.locations',
                 'passenger.stats',
                 'passenger.verifications',
-                'latestReplacementOffer.seatRequest.passenger',
             ])
             ->latest('created_at')
             ->orderByDesc('id')
@@ -139,29 +136,6 @@ final class BookingController extends Controller
             'lastTripDate' => $target->scheduledTrip?->trip_date?->toDateString(),
             ...DriverFees::preview(collect([$target])),
         ]);
-    }
-
-    #[ApiErrors(
-        ErrorCode::BookingNotCancellable,
-        ErrorCode::ReplacementAlreadyOpen,
-        ErrorCode::ReplacementNotEligible,
-        ErrorCode::ReplacementChangesOthers,
-        ErrorCode::NotFound,
-    )]
-    public function offerReplacement(OfferReplacementRequest $request, string $booking, OfferReplacementAction $action): JsonResponse
-    {
-        $target = $this->driversBooking($request, $booking);
-        $action->execute($target, (string) $request->validated('seatRequestId'));
-
-        return ApiResponse::success(
-            new BookingResource($target->load([
-                'scheduledTrip',
-                'passenger.stats',
-                'passenger.verifications',
-                'latestReplacementOffer.seatRequest.passenger',
-            ])),
-            status: 201,
-        );
     }
 
     /**

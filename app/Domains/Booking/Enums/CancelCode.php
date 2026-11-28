@@ -15,7 +15,7 @@ enum CancelCode: string
     case CommuteStopped = 'commute_stopped';
     case CancelledByPlatform = 'cancelled_by_platform';
     case VehicleReplaced = 'vehicle_replaced';
-    case Replaced = 'replaced';
+    case SwappedOut = 'swapped_out';
     case ActiveTripCancelled = 'active_trip_cancelled';
     case TripExpired = 'trip_expired';
     case NotStarted = 'not_started';
@@ -47,7 +47,7 @@ enum CancelCode: string
     public static function fromLegacy(BookingStatus $status, ?string $reason): ?self
     {
         $known = match ($reason) {
-            'driver_replaced' => self::Replaced,
+            'driver_replaced', 'swapped_out' => self::SwappedOut,
             DisplacementReason::CommutePaused->value => self::CommutePaused,
             DisplacementReason::VehicleReplaced->value => self::VehicleReplaced,
             DisplacementReason::CommuteDeleted->value => self::CommuteDeleted,
@@ -105,7 +105,7 @@ enum CancelCode: string
     {
         return in_array($this, [
             self::RemovedByDriver, self::DayCancelled, self::CommutePaused, self::CommuteDeleted,
-            self::CommuteEnded, self::CommuteStopped, self::CancelledByPlatform, self::VehicleReplaced, self::Replaced,
+            self::CommuteEnded, self::CommuteStopped, self::CancelledByPlatform, self::VehicleReplaced, self::SwappedOut,
             self::ActiveTripCancelled, self::TripExpired, self::NotStarted, self::PassedYourStop, self::LateForPickup,
         ], true);
     }

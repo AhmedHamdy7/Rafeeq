@@ -193,14 +193,6 @@ return [
         'title' => 'A commute you were waiting for has changed',
         'body' => ':name updated this commute’s times, so the waiting list was reset. Take a look and apply again if it still works for you.',
     ],
-    'seat_replacement_accepted' => [
-        'title' => 'Seat replaced',
-        'body' => ':name took the seat on :date. The passenger you replaced was told.',
-    ],
-    'seat_replacement_declined' => [
-        'title' => 'Your offer was declined',
-        'body' => 'Your offer for :date was declined. Your passenger keeps the seat, and nothing is charged.',
-    ],
     'seats_offered_by_driver' => [
         'title' => 'A driver offered you a seat',
         'body' => ':name offered you a seat on :days day(s). Accept to confirm — the first to accept each day gets it.',

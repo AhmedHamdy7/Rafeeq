@@ -51,6 +51,8 @@ enum BookingStatus: string
      */
     case ExitedDueToDriverDelay = 'exited_due_to_driver_delay';
 
+    case RemovedBySwap = 'removed_by_swap';
+
     public const array OUTCOMES_TO_SEE = [
         self::CancelledByDriver,
         self::ExitedDueToDriverDelay,
@@ -115,6 +117,7 @@ enum BookingStatus: string
                 // The driver never came. Also only from confirmed: there is no journey to be let
                 // down by until she holds a seat on it.
                 self::ExitedDueToDriverDelay,
+                self::RemovedBySwap,
             ],
             default => [],
         };

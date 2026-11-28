@@ -149,7 +149,7 @@ final class SeatOfferResource extends JsonResource
     private function source(): SeatOfferSource
     {
         return $this->resource->source
-            ?? ($this->replaces_booking_id !== null ? SeatOfferSource::Replacement : SeatOfferSource::SeatFreed);
+            ?? SeatOfferSource::SeatFreed;
     }
 
     private function closedReason(): ?SeatOfferClosedReason

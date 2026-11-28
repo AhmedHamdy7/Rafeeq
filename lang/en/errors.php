@@ -73,6 +73,8 @@ return [
     'RETURN_NOT_LINKED' => 'This trip has no way back to book with it.',
     'KEEP_NOT_ALLOWED' => 'The driver asked you to use the new pickup.',
     'COMMUTE_NOT_TAKING_REQUESTS' => 'This trip is not taking new riders right now.',
+    'SWAP_TOO_LATE' => "It's too close to the ride to swap. You can swap from the next date.",
+    'SWAP_RIDER_NOT_BOOKED' => "She isn't booked on that day.",
     'UNDO_EXPIRED' => 'It is too late to undo this.',
     'IDEMPOTENCY_KEY_REUSED' => 'This request key was already used for a different request.',
     'COMMUTE_TRIP_IN_PROGRESS' => 'A trip on this commute is in progress. End it with Cancel Active Trip first.',
@@ -109,9 +111,6 @@ return [
 
     // Custom pickup points.
     'CHANGE_PROPOSAL_ALREADY_OPEN' => 'You already have a change waiting on your passengers. Edit that one instead of sending another.',
-    'REPLACEMENT_ALREADY_OPEN' => 'You already offered this seat to someone. Withdraw that offer before sending another.',
-    'REPLACEMENT_NOT_ELIGIBLE' => "This person can't take this seat on this day.",
-    'REPLACEMENT_CHANGES_OTHERS' => 'This day is too close to departure, and this replacement would change the trip for your other passengers.',
     'CHANGE_PROPOSAL_NOT_LIVE' => 'This proposal has already been settled.',
     'COMMUTE_SCHEDULE_LOCKED' => 'This day is too close to departure to change. Your passengers have already planned around it.',
     'BOOKING_BREAKS_FROZEN_PROMISE' => 'Adding this seat would make the commute arrive later than the passengers on board were promised.',

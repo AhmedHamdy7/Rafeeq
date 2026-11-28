@@ -132,9 +132,8 @@ enum ErrorCode: string
      * qualifying. Show "somebody was quicker", never "something went wrong".
      */
     case SeatOfferClosed = 'SEAT_OFFER_CLOSED';
-    case ReplacementAlreadyOpen = 'REPLACEMENT_ALREADY_OPEN';
-    case ReplacementNotEligible = 'REPLACEMENT_NOT_ELIGIBLE';
-    case ReplacementChangesOthers = 'REPLACEMENT_CHANGES_OTHERS';
+    case SwapTooLate = 'SWAP_TOO_LATE';
+    case SwapRiderNotBooked = 'SWAP_RIDER_NOT_BOOKED';
     case AlreadyBooked = 'BOOKING_ALREADY_BOOKED';
     case BookingDeadlinePassed = 'BOOKING_DEADLINE_PASSED';
     case SeatRequestNotPending = 'SEAT_REQUEST_NOT_PENDING';
@@ -517,9 +516,8 @@ enum ErrorCode: string
             // Also state refusals: the proposal's own state, or the commute's, is what says no.
             self::CommuteScheduleOverlap,
             self::ChangeProposalAlreadyOpen,
-            self::ReplacementAlreadyOpen,
-            self::ReplacementNotEligible,
-            self::ReplacementChangesOthers,
+            self::SwapTooLate,
+            self::SwapRiderNotBooked,
             self::ChangeProposalNotLive,
             self::GroupNotActive,
             self::GroupNoticeAlreadyGiven,

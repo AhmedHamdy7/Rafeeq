@@ -6,5 +6,4 @@ enum SeatOfferSource: string
 {
     case SeatFreed = 'seat_freed';
     case DriverResume = 'driver_resume';
-    case Replacement = 'replacement';
 }

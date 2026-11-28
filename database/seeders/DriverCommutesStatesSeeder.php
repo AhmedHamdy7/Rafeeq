@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Domains\Admin\Actions\SuspendMemberAction;
 use App\Domains\Admin\Models\AdminUser;
-use App\Domains\Booking\Actions\OfferReplacementAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\PointSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
@@ -616,9 +615,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
 
     private function replacePending(CommuteOffer $offer): void
     {
-        [$booking, $rana] = $this->replace($offer, self::OUTSIDE_LOCK_MINUTES);
-
-        app(OfferReplacementAction::class)->execute($booking, $rana->id);
+        $this->replace($offer, self::OUTSIDE_LOCK_MINUTES);
     }
 
     private function replaceLocked(CommuteOffer $offer): void

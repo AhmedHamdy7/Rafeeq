@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1\Testing;
 
+use App\Domains\Booking\Actions\ApplyDueSwapsAction;
 use App\Domains\Booking\Actions\WidenSeatOffersAction;
+use App\Domains\Booking\Enums\CommuteSwapStatus;
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\CommuteSwap;
 use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
@@ -30,6 +33,7 @@ use App\Domains\Shared\Support\TestAccounts;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Resources\CommuteDemandResource;
+use App\Http\Resources\CommuteSwapResource;
 use App\Http\Resources\NotificationResource;
 use App\Http\Resources\SeatOfferResource;
 use App\Http\Responses\ApiResponse;
@@ -122,6 +126,25 @@ final class TestingTripsController extends Controller
         }
 
         return ApiResponse::success(new SeatOfferResource($target->fresh()->load(SeatOfferResource::relations())));
+    }
+
+    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ServiceUnavailable)]
+    public function ageSwap(Request $request, string $swap, ApplyDueSwapsAction $action): JsonResponse
+    {
+        $user = TestAccounts::assertAllowed($request->user());
+
+        $target = CommuteSwap::query()
+            ->whereKey($swap)
+            ->whereHas('commuteOffer', fn ($commute) => $commute->where('driver_profile_id', $user->id))
+            ->first()
+            ?? throw DomainException::of(ErrorCode::NotFound);
+
+        if ($target->status === CommuteSwapStatus::Scheduled) {
+            $target->forceFill(['applies_at' => now()])->save();
+            $action->apply((string) $target->getKey());
+        }
+
+        return ApiResponse::success(new CommuteSwapResource($target->fresh()->load('inSeatRequest.passenger', 'outMembership.user')));
     }
 
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::CommuteDemandNotEditable, ErrorCode::ServiceUnavailable)]

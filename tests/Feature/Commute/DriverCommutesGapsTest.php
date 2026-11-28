@@ -1,15 +1,10 @@
 <?php
 
-use App\Domains\Booking\Enums\BookingStatus;
-use App\Domains\Booking\Models\Booking;
-use App\Domains\Booking\Models\SeatOffer;
-use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Payment\Models\DebtEntry;
-use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Trip\Models\TripSession;
 
 beforeEach(function () {
@@ -252,89 +247,4 @@ it('refuses fewer seats than are taken and more than the car has', function () {
         'seatsTotal' => 7,
         'scope' => 'all_future_days',
     ])->assertStatus(422)->assertJsonPath('error.code', 'COMMUTE_SEATS_EXCEED_APPROVED');
-});
-
-it('keeps the passenger’s seat until the replacement accepts, then charges the driver', function () {
-    $this->trip->forceFill(['seats_total' => 1])->save();
-    $rider = dcRider($this->driverToken, $this->commuteId, $this->tripId, '01112223344');
-    $waiting = dcWaiting($this->driverToken, $this->commuteId, $this->tripId, '01155667788');
-
-    $this->trip->forceFill(['departure_at' => now()->addHours(30)])->save();
-
-    $booking = dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => $waiting['requestId']])
-        ->assertStatus(201)
-        ->assertJsonPath('data.replacementOffer.status', 'OPEN')
-        ->assertJsonPath('data.status', 'CONFIRMED')
-        ->json('data');
-
-    $offerId = $booking['replacementOffer']['offerId'];
-
-    dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => $waiting['requestId']])
-        ->assertStatus(409)->assertJsonPath('error.code', 'REPLACEMENT_ALREADY_OPEN');
-
-    expect(Booking::findOrFail($rider['bookingId'])->status)->toBe(BookingStatus::Confirmed);
-
-    dcPost($waiting['token'], "/api/v1/seat-offers/{$offerId}/accept")->assertOk();
-
-    expect(Booking::findOrFail($rider['bookingId'])->status)->toBe(BookingStatus::CancelledByDriver)
-        ->and(SeatOffer::findOrFail($offerId)->status->value)->toBe('accepted')
-        ->and($this->trip->refresh()->seats_taken)->toBe(1)
-        ->and(ReliabilityEvent::query()->where('booking_id', $rider['bookingId'])->exists())->toBeTrue();
-});
-
-it('leaves the passenger and the driver untouched when the replacement declines', function () {
-    $this->trip->forceFill(['seats_total' => 1, 'departure_at' => now()->addHours(5)])->save();
-    $rider = dcRider($this->driverToken, $this->commuteId, $this->tripId, '01112223344');
-    $waiting = dcWaiting($this->driverToken, $this->commuteId, $this->tripId, '01155667788');
-
-    $this->trip->forceFill(['departure_at' => now()->addHours(30)])->save();
-
-    $offerId = dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => $waiting['requestId']])
-        ->assertStatus(201)->json('data.replacementOffer.offerId');
-
-    dcPost($waiting['token'], "/api/v1/seat-offers/{$offerId}/decline")->assertOk();
-
-    expect(Booking::findOrFail($rider['bookingId'])->status)->toBe(BookingStatus::Confirmed)
-        ->and(DebtEntry::query()->where('idempotency_key', "driver_cancel:{$rider['bookingId']}")->exists())->toBeFalse()
-        ->and(ReliabilityEvent::query()->where('booking_id', $rider['bookingId'])->exists())->toBeFalse();
-
-    $row = collect(dcGet($this->driverToken, "/api/v1/driver/bookings?tripId={$this->tripId}")->json('data'))->firstWhere('id', $rider['bookingId']);
-
-    expect($row['replacementOffer']['status'])->toBe('DECLINED');
-});
-
-it('lets the driver withdraw it, and closes it when the passenger leaves first', function () {
-    $this->trip->forceFill(['seats_total' => 1, 'departure_at' => now()->addHours(30)])->save();
-    $rider = dcRider($this->driverToken, $this->commuteId, $this->tripId, '01112223344');
-    $waiting = dcWaiting($this->driverToken, $this->commuteId, $this->tripId, '01155667788');
-
-    $offerId = dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => $waiting['requestId']])
-        ->json('data.replacementOffer.offerId');
-
-    test()->flushHeaders()->withToken($this->driverToken)->deleteJson("/api/v1/driver/seat-offers/{$offerId}")->assertOk()->assertJsonPath('data.status', 'WITHDRAWN');
-
-    $again = dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => $waiting['requestId']])
-        ->assertStatus(201)->json('data.replacementOffer.offerId');
-
-    test()->flushHeaders()->withToken($rider['token'])->patchJson("/api/v1/bookings/{$rider['bookingId']}/cancel")->assertOk();
-
-    expect(SeatOffer::findOrFail($again)->status->value)->toBe('closed');
-
-    dcPost($waiting['token'], "/api/v1/seat-offers/{$again}/accept")->assertStatus(409)->assertJsonPath('error.code', 'SEAT_OFFER_CLOSED');
-});
-
-it('refuses someone who isn’t waiting, and a different stop inside the lock', function () {
-    $this->trip->forceFill(['seats_total' => 1])->save();
-    $rider = dcRider($this->driverToken, $this->commuteId, $this->tripId, '01112223344');
-
-    dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => '01JABCDEFGHJKMNPQRSTVWXYZ0'])->assertNotFound();
-
-    $waiting = dcWaiting($this->driverToken, $this->commuteId, $this->tripId, '01155667788');
-
-    SeatRequest::query()->whereKey($waiting['requestId'])->update(['requested_pickup_lat' => 30.5]);
-
-    $this->trip->forceFill(['departure_at' => now()->addHours(5)])->save();
-
-    dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/replacement-offer", ['seatRequestId' => $waiting['requestId']])
-        ->assertStatus(409)->assertJsonPath('error.code', 'REPLACEMENT_CHANGES_OTHERS');
 });

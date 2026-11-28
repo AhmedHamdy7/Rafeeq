@@ -394,7 +394,9 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/driver/bookings/{booking}/cancel-preview',
         // C-5: the driver removing one passenger, with the fee by notice.
         'POST /v1/driver/bookings/{booking}/cancel',
-        'POST /v1/driver/bookings/{booking}/replacement-offer',
+        'GET /v1/driver/commutes/{commute}/swaps/preview',
+        'POST /v1/driver/commutes/{commute}/swaps',
+        'POST /v1/testing/swaps/{swap}/age',
         'GET /v1/driver/trips',
         'PATCH /v1/driver/commutes/{commute}/seats',
         /*

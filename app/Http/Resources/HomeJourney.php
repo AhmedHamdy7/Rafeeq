@@ -129,7 +129,7 @@ final class HomeJourney
     public function phase(): string
     {
         return match ($this->booking->status) {
-            BookingStatus::CancelledByDriver => self::CANCELLED_BY_DRIVER,
+            BookingStatus::CancelledByDriver, BookingStatus::RemovedBySwap => self::CANCELLED_BY_DRIVER,
             /*
              * One status, two stories: she pressed Leave Without Fee, or the sweep closed a morning
              * the driver never started. The second is not her leaving and must not read as it.

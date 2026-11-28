@@ -8,8 +8,6 @@ use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
-use App\Domains\Notification\Enums\NotificationType;
-use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
@@ -67,10 +65,6 @@ final readonly class DeclineSeatOfferAction
                 'closed_reason' => SeatOfferClosedReason::Declined->value,
             ])->save();
 
-            if ($offer->replaces_booking_id !== null) {
-                $this->tellDriver($offer);
-            }
-
             $changes = CardChanges::of(
                 (string) SeatRequest::query()->whereKey($offer->seat_request_id)->value('passenger_user_id'),
                 CardKind::SeatOffer,
@@ -83,20 +77,5 @@ final readonly class DeclineSeatOfferAction
 
             return $offer;
         });
-    }
-
-    private function tellDriver(SeatOffer $offer): void
-    {
-        $offer->loadMissing('seatRequest.passenger', 'scheduledTrip.commuteOffer.driverProfile.user');
-
-        $trip = $offer->scheduledTrip;
-        $driver = $trip?->commuteOffer?->driverProfile?->user;
-
-        if ($driver !== null) {
-            Notifier::send($driver, NotificationType::SeatReplacementDeclined, [
-                'name' => $offer->seatRequest?->passenger?->public_first_name ?? '',
-                'date' => $trip->trip_date->format('j/n'),
-            ], ['tripId' => $trip->getKey(), 'bookingId' => $offer->replaces_booking_id]);
-        }
     }
 }

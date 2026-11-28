@@ -50,6 +50,7 @@ it('registers every scheduled command the platform depends on', function (string
     // stops being bookable roughly a month after it was published.
     'commutes:generate-trips',
     'swaps:widen-offers',
+    'swaps:apply-due',
 
     /*
      * The membership side of the same roll. Without it, three things rot quietly:

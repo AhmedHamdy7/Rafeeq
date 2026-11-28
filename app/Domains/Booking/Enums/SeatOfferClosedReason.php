@@ -15,7 +15,6 @@ enum SeatOfferClosedReason: string
     case CommutePaused = 'commute_paused';
     case CommuteDeleted = 'commute_deleted';
     case VehicleReplaced = 'vehicle_replaced';
-    case ReplacedBookingCancelled = 'replaced_booking_cancelled';
 
     public static function forDisplacement(DisplacementReason $reason): self
     {
