@@ -86,7 +86,6 @@ enum ErrorCode: string
     case CommuteIncomplete = 'COMMUTE_INCOMPLETE';
     case CommuteScheduleOverlap = 'COMMUTE_SCHEDULE_OVERLAP';
     case CommuteNotGoing = 'COMMUTE_NOT_GOING';
-    case CommuteReturnExists = 'COMMUTE_RETURN_EXISTS';
     case CommuteInvalidTransition = 'COMMUTE_INVALID_TRANSITION';
     case CommuteTripInProgress = 'COMMUTE_TRIP_IN_PROGRESS';
     case CommutePaused = 'COMMUTE_PAUSED';
@@ -511,7 +510,6 @@ enum ErrorCode: string
             self::BookingMovesFrozenPickup,
             // Also state refusals: the proposal's own state, or the commute's, is what says no.
             self::CommuteScheduleOverlap,
-            self::CommuteReturnExists,
             self::ChangeProposalAlreadyOpen,
             self::ReplacementAlreadyOpen,
             self::ReplacementNotEligible,

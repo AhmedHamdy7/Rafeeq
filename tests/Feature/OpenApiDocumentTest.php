@@ -192,7 +192,6 @@ it('generates a document describing every /v1 route', function () {
         'POST /v1/commutes/{commute}/pause',
         'POST /v1/commutes/{commute}/resume',
         'POST /v1/commutes/{commute}/duplicate',
-        'POST /v1/commutes/{commute}/return',
         // The automatic seat price, read-only (P-1); it replaced `price-suggestion`.
         'GET /v1/commutes/{commute}/price',
         // C-9: the fee pausing, deleting or replacing the car would cost.

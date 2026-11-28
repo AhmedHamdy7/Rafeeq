@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-28 · **295 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**296 endpoints live** and tested, across the 47 designed screens:
+**295 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -810,7 +810,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /commutes/{commute}/cancel-preview` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/publish` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/resume` | 4.5 Commutes (driver) |
-| `POST /commutes/{commute}/return` | 4.5 Commutes (driver) |
 | `PUT /commutes/{commute}/route` | 4.5 Commutes (driver) |
 | `PUT /commutes/{commute}/schedule` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/seat-requests` | 4.5 Commutes (driver) |
@@ -1969,6 +1968,23 @@ detail call** — a passenger reads a commute with `GET /commutes/{commute}/publ
 Creates a **draft**, and every field is optional. An unverified driver can create one (PROF-19): the
 gate is at publish.
 
+**One setup, both directions (D-05).** `POST /commutes` and `PATCH /commutes/{commute}` (on a draft) also take
+
+```json
+{ "daysMask": 42,
+  "going": { "arriveByLocal": "08:00", "perDay": { "thu": "09:00" } },
+  "return": { "enabled": true, "leaveAtLocal": "17:10", "perDay": {} },
+  "seats": 3, "rules": { "whoCanRide": "everyone", "noSmoking": true } }
+```
+
+In **one transaction** they save the Going schedule and create (or update) its linked Return with the
+reversed route, the same days and seats, and its leave times. `return.enabled: false` drops a draft
+Return. The Return needs the Going's road: before `PUT /commutes/{commute}/route` a `return` answers
+`422 COMMUTE_INCOMPLETE` with `missing: [route]`, and nothing is saved. `perDay` keys are `sat` … `fri`.
+The commute then carries **`seatsMax`** (the car's approved seats, `null` until reviewed),
+**`firstTrips`** (the first three dates) and **`firstTripSkipped`** (the one day too soon to fill, under
+`commute.first_trip_min_hours` (24) away, or `null`): "First trips · Tue 20 Oct · Thu 22 Oct · Sun 25 Oct".
+
 | Field | Left out |
 |---|---|
 | `commuteType` (`recurring`/`one_time`) | `recurring`. The beta form sends nothing. |
@@ -2140,16 +2156,19 @@ car, a lapsed licence, unpaid commission) costs nothing.
 
 #### `POST /commutes/{commute}/publish` — verified
 
-Computes the route, writes the search box, generates the first bookable days. Re-checks driver and
-vehicle. An unverified driver stops here, not earlier (PROF-19).
+Computes the route, writes the search box, generates the first bookable days, and **publishes the
+linked Return too** when it is complete (D-05). Re-checks driver and vehicle.
+
+**Before the driver is verified** (his application is a draft or waiting for review) it answers `200`
+with `status: AWAITING_VERIFICATION` on both directions, and nothing is bookable yet. They go live **by
+themselves** the moment he is verified (`driver_verified`), with no second tap.
 
 | Code | Status | `error.fields` | Means |
 |---|---|---|---|
 | `VERIFICATION_REQUIRED` | 403 | `verification[]` | Show "Finish driver verification to publish". |
 | `COMMUTE_INCOMPLETE` | 422 | `missing[]` | Something isn't filled in. |
 | `COMMUTE_SCHEDULE_OVERLAP` | 409 | `commuteId` (the **other** commute), `otherDirection`, `otherOriginLabel`, `otherDestinationLabel`, `weekdayBits[]` (the clashing days), `otherStartsAtLocal`, `otherArrivesAtLocal`, `earliestStartLocal` or `latestArrivalLocal` (one is set, `HH:MM`), `gapMinutes` | D3: another published or paused commute of his runs on a shared weekday on a date both run, and one starts before the other's arrival + `gapMinutes` (10). Checked on `PUT .../schedule` of a draft, publish, resume and change proposals. Show "Your Going commute arrives at 10:00. Your return can leave from 10:10." on the clashing days. |
-| `COMMUTE_NOT_GOING` | 422 | `direction` | `POST .../return` on a Return. |
-| `COMMUTE_RETURN_EXISTS` | 409 | `returnCommuteId` | `POST .../return` on a Going commute that already has a live Return. Open that one. |
+| `COMMUTE_NOT_GOING` | 422 | `direction` | A `going`/`return` setup sent on a Return. |
 | `COMMUTE_AC_NOT_AVAILABLE` | 422 | `rules.ac` | The reviewed car has no AC. Also on `PATCH`. Lock the chip with "Your car is registered without AC". |
 | `WOMEN_ONLY_NOT_ALLOWED` | 422 | `rules.whoCanRide` | The driver's ID gender isn't female. On `POST`, `PATCH`, resume and `PUT /account/ride-rules`. |
 | `COMMUTE_INVALID_TRANSITION` | 409 | `status[]` | It isn't a draft or can't be published from this status. |
@@ -2185,33 +2204,22 @@ go back on your waiting list."*
 > passive — *"X's commute has been paused"* — because naming the real cause would tell her
 > passengers about her documents.
 
-#### `POST /commutes/{commute}/duplicate` · `/return` — verified
+#### `POST /commutes/{commute}/duplicate` — verified
 
-The two create shortcuts on the commute menu. Both answer **`201`** with a **new draft** and leave
-the original exactly as it was.
+The create shortcut on the commute menu. Answers **`201`** with a **new draft** and leaves the original
+exactly as it was. The way back is no longer a shortcut: it is part of the one setup (D-05, below on
+`POST /commutes`); the separate way-back call is gone (BC-12).
 
-🔴 **Neither copies a single passenger** — no booking, no seat request, no waiting list, no group, no
-generated day. v5 asks us to say this on the screen, and it is worth saying: a driver who assumes her
-riders came with her will publish the copy believing her car is full, and find out on the morning.
+🔴 **It copies no passenger** — no booking, no seat request, no waiting list, no group, no generated day.
 
-| | `duplicate` | `return` |
-|---|---|---|
-| Route | Identical. | **Reversed** — ends swapped, advertised stops in the opposite order, and each stop's **role flipped**. A place she picks somebody up near home on the way to work is where she sets her down on the way back. |
-| `direction` | Same. | Always `return`. Only on a `going` commute (`422 COMMUTE_NOT_GOING`). |
-| Link | None. | `returnOfCommuteId` = the source. One Return per Going commute: a second call answers `409 COMMUTE_RETURN_EXISTS` with `error.fields.returnCommuteId` (open that one). An archived Return doesn't count. |
-| Terms, preferences | Copied: seats, price, detour and walk limits, audience, trust level, custom-pickup, house rules. | Same. |
-| Schedule | Copied, **window moved** — see below. | **The same days** (`daysMask`, window moved the same way) and seats per day, **no times**: every `weekdays[].promisedDepartureTime` is `null` and `missing[]` has `promisedDepartureTime`. |
-| Status | `DRAFT`. | `DRAFT`. |
+| | `duplicate` |
+|---|---|
+| Route | Identical. |
+| Terms, preferences | Copied: seats, price, detour and walk limits, ride rules, trust level, custom-pickup. |
+| Schedule | Copied, **window moved**: a schedule may not start in the past, so the start becomes **tomorrow** when the original's has gone by. If the original's window is entirely past, `schedule` comes back **`null`**. |
+| Status | `DRAFT`. |
 
-⚠️ **`return` prefills the days but no times.** A journey home leaves at a different time of day, so
-the Times step opens with every leave time empty.
-
-⚠️ **`duplicate` moves the date window.** A schedule may not start in the past, so the start becomes
-**tomorrow** when the original's has gone by; the end date she chose is kept. If the original's window
-is entirely in the past there is nothing left to carry and `schedule` comes back **`null`** — check
-for that and send her to the schedule step.
-
-Both also leave `corridor`, `routePolyline`, `routeDistanceMeters` and `routeDurationSeconds` empty:
+It also leaves `corridor`, `routePolyline`, `routeDistanceMeters` and `routeDurationSeconds` empty:
 those are computed at publish, and copying them would describe a different journey.
 
 Refusals are a creation's, because that is what this is: `422 COMMUTE_VEHICLE_UNAVAILABLE` if the car
@@ -2334,7 +2342,7 @@ confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) — **show it first** 
 | `operation` · `operationReason` · `pausedFrom` | Do drives happen? `RUNNING` · `PAUSED` (by the driver, from `pausedFrom`, a Cairo date; `operationReason` is `null`) · `STOPPED` with `operationReason` `licence_expired` · `vehicle_suspended` · `driver_suspended` · `account_suspended` · `by_staff` · `gender_review` · `debt_unpaid`. A trip that does not drive is hidden from search, so a new request on it answers `404`; the driver's answers on it (`/approve`, `/waitlist`, `/counteroffer`) answer `409 COMMUTE_PAUSED`. |
 | `commuteType` | `recurring` · `one_time`. |
 | `direction` | `going` · `return`. |
-| `returnOfCommuteId`, `goingCommute` | On a Return made with `POST .../return`: the Going commute's id, and `{id, status, promisedArrivalLocal (HH:MM), daysMask}`. `null` on a Going or unlinked Return, and once either side is deleted. |
+| `returnOfCommuteId`, `goingCommute` | On a Return linked by the one setup (D-05): the Going commute's id, and `{id, status, promisedArrivalLocal (HH:MM), daysMask}`. `null` on a Going or unlinked Return, and once either side is deleted. |
 | `returnCommute` | On a Going commute: its Return, `{id, status, departureLocal (HH:MM, the shared leave time or the next day's), daysMask}`, in any live state for the driver (drafts too). A passenger sees it only while the Return is `PUBLISHED`. |
 | `vehicleId`, `seatsTotal` | `seatsTotal` is bookable seats, already excluding the driver. Both can be `null` on a draft. |
 | `seatPricePiastres`, `currency` | RAFEEQ's seat price; `currency` is always `EGP` today. `pricePerSeatPiastres` is a deprecated alias with the same value (DISCOVER-15). |

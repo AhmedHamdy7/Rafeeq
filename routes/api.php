@@ -452,7 +452,6 @@ Route::prefix('v1')->group(function (): void {
              * prefixes.
              */
             Route::post('{commute}/duplicate', [CommuteController::class, 'duplicate']);
-            Route::post('{commute}/return', [CommuteController::class, 'returnTrip']);
         });
 
     /*

@@ -9,6 +9,8 @@ use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteChecklist;
 use App\Domains\Commute\Support\CommuteGuards;
+use App\Domains\Driver\Enums\DriverProfileStatus;
+use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Geo\Actions\MatchCorridorAction;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Models\Corridor;
@@ -49,9 +51,59 @@ final readonly class PublishCommuteOfferAction
 
     public function execute(CommuteOffer $offer): CommuteOffer
     {
-        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::Active);
-
         $offer->load(['locations', 'schedule', 'vehicle', 'driverProfile']);
+        $linked = $this->linkedReturnToPublish($offer);
+
+        if (self::awaitsVerification($offer->driverProfile)) {
+            return DB::transaction(function () use ($offer, $linked): CommuteOffer {
+                $this->awaitVerification($offer);
+
+                if ($linked !== null) {
+                    $this->awaitVerification($linked);
+                }
+
+                return $offer;
+            });
+        }
+
+        $routes = [$this->prepare($offer)];
+
+        if ($linked !== null) {
+            $routes[] = $this->prepare($linked);
+        }
+
+        return DB::transaction(function () use ($offer, $linked, $routes): CommuteOffer {
+            $this->apply($offer, $routes[0]);
+
+            if ($linked !== null) {
+                $this->apply($linked, $routes[1]);
+            }
+
+            return $offer->load(['locations', 'schedule', 'scheduledTrips']);
+        });
+    }
+
+    public static function awaitsVerification(?DriverProfile $profile): bool
+    {
+        return in_array($profile?->status, [DriverProfileStatus::Draft, DriverProfileStatus::PendingReview], true);
+    }
+
+    private function linkedReturnToPublish(CommuteOffer $offer): ?CommuteOffer
+    {
+        $linked = $offer->isReturn() ? null : $offer->returnCommute()->first();
+
+        if ($linked === null || ! in_array($linked->status, [CommuteOfferStatus::Draft, CommuteOfferStatus::AwaitingVerification], true)) {
+            return null;
+        }
+
+        $linked->load(['locations', 'schedule', 'vehicle', 'driverProfile']);
+
+        return CommuteChecklist::missingFor($linked) === [] ? $linked : null;
+    }
+
+    private function prepare(CommuteOffer $offer): Route
+    {
+        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::Active);
 
         $missing = CommuteChecklist::missingFor($offer);
 
@@ -69,46 +121,66 @@ final readonly class PublishCommuteOfferAction
         CreateCommuteOfferAction::usableVehicle($offer->driverProfile, $offer->vehicle_id);
         // C-3: a car without approved seats cannot publish, and no day may offer more than them.
         CreateCommuteOfferAction::assertCommuteFitsVehicle($offer, $offer->vehicle);
+
+        return $this->computeRoute($offer);
+    }
+
+    private function apply(CommuteOffer $offer, Route $route): void
+    {
         CommuteGuards::assertNoOverlap($offer);
 
-        $route = $this->computeRoute($offer);
+        $box = $route->boundingBox(
+            Distance::fromMetres((int) config('rafeeq.geo.search_margin_metres'))
+        );
 
-        return DB::transaction(function () use ($offer, $route): CommuteOffer {
-            $box = $route->boundingBox(
-                Distance::fromMetres((int) config('rafeeq.geo.search_margin_metres'))
-            );
+        $offer->forceFill([
+            'seats_total' => $offer->seats_total ?? $offer->vehicle->approved_seats,
+            'status' => CommuteOfferStatus::Active->value,
+            'published_at' => now(),
+            'intake' => CommuteIntake::Open->value,
+            'operation' => CommuteOperation::Running->value,
+            'operation_reason' => null,
+            'paused_from' => null,
+            'paused_at' => null,
+            'paused_message' => null,
+            'route_polyline' => $route->polyline,
+            'route_distance_meters' => $route->distance->metres,
+            'route_duration_seconds' => $route->durationSeconds,
+            'route_fetched_at' => $route->isFallback ? null : ($route->fetchedAt ?? now()),
+            'corridor_id' => $this->corridorFor($offer)?->id,
+            ...$box->toColumns(),
+        ])->save();
 
-            $offer->forceFill([
-                'seats_total' => $offer->seats_total ?? $offer->vehicle->approved_seats,
-                'status' => CommuteOfferStatus::Active->value,
-                'published_at' => now(),
-                'intake' => CommuteIntake::Open->value,
-                'operation' => CommuteOperation::Running->value,
-                'operation_reason' => null,
-                'paused_from' => null,
-                'paused_at' => null,
-                'paused_message' => null,
-                'route_polyline' => $route->polyline,
-                'route_distance_meters' => $route->distance->metres,
-                'route_duration_seconds' => $route->durationSeconds,
-                'route_fetched_at' => $route->isFallback ? null : ($route->fetchedAt ?? now()),
-                'corridor_id' => $this->corridorFor($offer)?->id,
-                ...$box->toColumns(),
-            ])->save();
+        $this->generateTrips->execute($offer->refresh());
 
-            $this->generateTrips->execute($offer->refresh());
+        /*
+         * Chapter 5: a passenger who saved a request is told when a matching
+         * commute appears. Dispatched after the transaction commits, not
+         * inside it — a job that starts before the offer is visible to other
+         * connections would find nothing, and one that runs after a rollback
+         * would notify people about a commute that was never published.
+         */
+        $offerId = $offer->id;
+        DB::afterCommit(fn () => NotifyMatchingDemands::dispatch($offerId));
+    }
 
-            /*
-             * Chapter 5: a passenger who saved a request is told when a matching
-             * commute appears. Dispatched after the transaction commits, not
-             * inside it — a job that starts before the offer is visible to other
-             * connections would find nothing, and one that runs after a rollback
-             * would notify people about a commute that was never published.
-             */
-            DB::afterCommit(fn () => NotifyMatchingDemands::dispatch($offer->id));
+    private function awaitVerification(CommuteOffer $offer): void
+    {
+        if ($offer->status === CommuteOfferStatus::AwaitingVerification) {
+            return;
+        }
 
-            return $offer->load(['locations', 'schedule', 'scheduledTrips']);
-        });
+        CommuteState::assertCanTransitionTo($offer, CommuteOfferStatus::AwaitingVerification);
+
+        $missing = array_values(array_diff(CommuteChecklist::missingFor($offer), ['vehicle']));
+
+        if ($missing !== []) {
+            throw DomainException::of(ErrorCode::CommuteIncomplete, fields: ['missing' => $missing]);
+        }
+
+        CommuteGuards::assertDriverMayUseAudience((string) $offer->driver_profile_id, $offer->audience);
+
+        $offer->forceFill(['status' => CommuteOfferStatus::AwaitingVerification->value])->save();
     }
 
     /**

@@ -71,44 +71,6 @@ final readonly class DuplicateCommuteOfferAction
     }
 
     /**
-     * `Add Return Commute` — the same journey home (B3 of 2026-11-23).
-     *
-     * The reversed route, the terms, the preferences, the car, and the same days and seats per day.
-     * **No times**: a journey home leaves at a different time of day, so every day's leave time is
-     * left empty for the driver to fill in. The draft is a Return linked to the Going commute it was
-     * made from; one Going commute has at most one Return.
-     */
-    public function reverse(DriverProfile $profile, CommuteOffer $source): CommuteOffer
-    {
-        if ($source->direction !== CommuteDirection::Going) {
-            throw DomainException::of(ErrorCode::CommuteNotGoing, fields: [
-                'direction' => $source->direction->value,
-            ]);
-        }
-
-        $existing = $source->returnCommute()->value('id');
-
-        if ($existing !== null) {
-            throw DomainException::of(ErrorCode::CommuteReturnExists, fields: [
-                'returnCommuteId' => (string) $existing,
-            ]);
-        }
-
-        return DB::transaction(function () use ($profile, $source): CommuteOffer {
-            $draft = $this->draftFrom($profile, $source, CommuteDirection::Return);
-
-            $draft->return_of_commute_id = $source->getKey();
-            $draft->save();
-
-            $this->copyLocations($source, $draft, reversed: true);
-            $this->copyRules($source, $draft);
-            $this->copySchedule($source, $draft, withTimes: false);
-
-            return $draft->load(['locations', 'schedule', 'rules', 'weekdaySchedules']);
-        });
-    }
-
-    /**
      * A new draft carrying the source's terms.
      *
      * 🔴 Guarded exactly like a commute created from scratch, because that is what this is. A
@@ -117,6 +79,40 @@ final readonly class DuplicateCommuteOfferAction
      * has approved. The seat count is re-checked against that vehicle for the same reason: the
      * replacement may be smaller than the car the original was sized for.
      */
+    public function linkedReturnDraft(CommuteOffer $going): CommuteOffer
+    {
+        $draft = new CommuteOffer;
+
+        $draft->fill([
+            'driver_profile_id' => $going->driver_profile_id,
+            'vehicle_id' => $going->vehicle_id,
+            'commute_type' => $going->commute_type->value,
+            'direction' => CommuteDirection::Return->value,
+            'seats_total' => $going->seats_total,
+            'max_detour_minutes' => $going->max_detour_minutes,
+            'max_walk_minutes' => $going->max_walk_minutes,
+            'audience' => $going->audience->value,
+            'min_trust_level' => $going->min_trust_level,
+            'allows_custom_pickup' => $going->allows_custom_pickup,
+        ]);
+
+        $draft->status = CommuteOfferStatus::Draft->value;
+        $draft->return_of_commute_id = $going->getKey();
+        $draft->save();
+
+        $this->copyLocations($going, $draft, reversed: true);
+        $this->copyRules($going, $draft);
+
+        return $draft;
+    }
+
+    public function mirrorRoute(CommuteOffer $going, CommuteOffer $return): void
+    {
+        $return->locations()->delete();
+        $this->copyLocations($going, $return, reversed: true);
+        $return->unsetRelation('locations');
+    }
+
     private function draftFrom(DriverProfile $profile, CommuteOffer $source, CommuteDirection $direction): CommuteOffer
     {
         CreateCommuteOfferAction::assertDriverMayPublish($profile);

@@ -293,6 +293,15 @@ return [
     ],
 
     'booking' => [
+        'answered_list_days' => 30,
+        'auto_book_offer_after' => 2,
+        'auto_book_min_rating_tenths' => 45,
+        'swap_offer_widen_hours_before' => 12,
+        'swap_offer_wait_minutes' => 60,
+        'late_request_cutoff_minutes' => 30,
+        'late_request_window_minutes' => 120,
+        'answer_deadline_evening_hour' => 20,
+        'answer_deadline_hours' => 24,
         // Owner decision 18: inside the 12-hour lock a new rider may not move an existing pickup by more than this.
         'frozen_pickup_shift_seconds' => 300,
 
@@ -520,6 +529,8 @@ return [
     ],
 
     'commute' => [
+        'suggest_max_walk_minutes' => 10,
+        'first_trip_min_hours' => 24,
         /*
          * 🔴 The matching limits (COM-31, decision C8 of 2026-10-31). These used to be the driver's
          * own `maxDetourMinutes` / `maxWalkMinutes` per commute; they are now the platform's, and

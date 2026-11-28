@@ -2,7 +2,6 @@
 
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteSchedule;
@@ -226,92 +225,6 @@ it('carries no schedule from a window that is entirely spent', function () {
 */
 
 /**
- * 🔴 Reversing is not only swapping the ends. On the way to work she PICKS UP near people's homes;
- * on the way back those same places are where she SETS THEM DOWN — and in the opposite order,
- * because the first home she collects from in the morning is the last she reaches in the evening.
- */
-it('reverses the route, the order of the stops and each stop’s role', function () {
-    $copyId = test()->withToken($this->driverToken)
-        ->postJson("/api/v1/commutes/{$this->commuteId}/return")
-        ->assertStatus(201)
-        ->assertJsonPath('data.status', 'DRAFT')
-        // Home, not to work.
-        ->assertJsonPath('data.direction', 'return')
-        ->json('data.id');
-
-    $draft = CommuteOffer::query()->whereKey($copyId)->with('locations')->sole();
-
-    $ordered = $draft->locations->sortBy('sequence')->values();
-
-    expect($ordered->pluck('address')->all())->toBe([
-        // It starts where the morning ended.
-        'Smart Village B6',
-        // Then the advertised stops, backwards.
-        'Mehwar, Sheikh Zayed',
-        'Ring Road, Rehab exit',
-        'Rehab Gate 2',
-    ]);
-
-    expect($ordered->pluck('type')->all())->toBe([
-        CommuteLocationType::Origin,
-        // 🔴 Drop-offs now. A reversal that kept them as pickups would advertise a journey home
-        // that collects people from their own front doors.
-        CommuteLocationType::Dropoff,
-        CommuteLocationType::Dropoff,
-        CommuteLocationType::Destination,
-    ]);
-});
-
-/**
- * 🔴 No schedule, and that is why this is a different shortcut from `duplicate`. A journey home
- * leaves at a different time of day; a prefilled 07:05 is a wrong value in the field she is least
- * likely to re-read, because it already looks filled in.
- */
-it('prefills the days but no times for the journey home', function () {
-    $draft = test()->withToken($this->driverToken)
-        ->postJson("/api/v1/commutes/{$this->commuteId}/return")
-        ->assertStatus(201)
-        ->assertJsonPath('data.schedule.daysMask', 62)
-        ->json('data');
-
-    expect(collect($draft['weekdays'])->pluck('promisedDepartureTime')->unique()->all())->toBe([null])
-        ->and(collect($draft['weekdays'])->pluck('promisedArrivalTime')->unique()->all())->toBe([null])
-        ->and($draft['missing'])->toContain('promisedDepartureTime');
-});
-
-it('carries the terms and preferences home with her', function () {
-    $copyId = test()->withToken($this->driverToken)
-        ->postJson("/api/v1/commutes/{$this->commuteId}/return")
-        ->assertStatus(201)
-        ->assertJsonPath('data.seatsTotal', 3)
-        ->assertJsonPath('data.audience', 'women_only')
-        ->json('data.id');
-
-    $draft = CommuteOffer::query()->whereKey($copyId)->with('rules')->sole();
-
-    expect($draft->rules->pluck('rule_key')->map->value->sort()->values()->all())
-        ->toBe(['ac', 'luggage', 'nonsmoking', 'quiet']);
-});
-
-it('copies nobody either', function () {
-    $live = commuteWithAPassenger($this->driverToken, $this->commuteId);
-
-    $copyId = test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/commutes/{$this->commuteId}/return")
-        ->assertStatus(201)->json('data.id');
-
-    expect(SeatRequest::query()->where('commute_offer_id', $copyId)->count())->toBe(0)
-        ->and(ScheduledTrip::query()->where('commute_offer_id', $copyId)->count())->toBe(0)
-        ->and(Booking::query()->whereKey($live['bookingId'])->sole()->scheduled_trip_id)->toBe($live['tripId']);
-});
-
-/*
-|--------------------------------------------------------------------------
-| Both
-|--------------------------------------------------------------------------
-*/
-
-/**
  * 🔒 Somebody else's commute is a 404, never a 403 — a 403 would confirm the id exists, and a
  * commute names where a person leaves from every morning.
  */
@@ -324,7 +237,7 @@ it('refuses to duplicate somebody else’s commute', function (string $shortcut)
         ->assertStatus(404);
 
     expect(CommuteOffer::query()->count())->toBe(1);
-})->with(['duplicate', 'return']);
+})->with(['duplicate']);
 
 /**
  * 🔴 Guarded like a creation, because that is what it is. The vehicle the original was sized for may
@@ -340,7 +253,7 @@ it('refuses the shortcut when the car is no longer usable', function (string $sh
         ->assertJsonPath('error.code', 'COMMUTE_VEHICLE_UNAVAILABLE');
 
     expect(CommuteOffer::query()->count())->toBe(1);
-})->with(['duplicate', 'return']);
+})->with(['duplicate']);
 
 /**
  * An archived commute can still be duplicated, and that is deliberate: reviving last term's pattern

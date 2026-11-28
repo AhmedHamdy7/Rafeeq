@@ -6,6 +6,7 @@ use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteChecklist;
+use App\Domains\Commute\Support\FirstTrips;
 use App\Domains\Commute\Support\RideRules;
 use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Shared\ValueObjects\Distance;
@@ -81,6 +82,9 @@ final class CommuteOfferResource extends JsonResource
             'schedule' => new CommuteScheduleResource($this->whenLoaded('schedule')),
             'weekdays' => CommuteWeekdayResource::collection($this->whenLoaded('weekdaySchedules')),
             'rules' => $this->resource->relationLoaded('rules') ? RideRules::forOffer($this->resource)->toArray() : null,
+            'seatsMax' => $this->resource->relationLoaded('vehicle') ? $this->vehicle?->approved_seats : null,
+            'firstTrips' => $this->when($this->resource->relationLoaded('schedule'), fn (): array => FirstTrips::for($this->resource)['dates']),
+            'firstTripSkipped' => $this->when($this->resource->relationLoaded('schedule'), fn (): ?string => FirstTrips::for($this->resource)['skipped']),
             'upcomingTrips' => ScheduledTripResource::collection($this->whenLoaded('scheduledTrips')),
         ];
     }

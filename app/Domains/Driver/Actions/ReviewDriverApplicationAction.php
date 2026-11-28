@@ -9,6 +9,7 @@ use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Enums\VerificationLogAction;
+use App\Domains\Driver\Events\DriverVerified;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Models\VerificationLog;
@@ -123,6 +124,8 @@ final readonly class ReviewDriverApplicationAction
                     'driverProfileId' => (string) $profile->getKey(),
                 ]);
             }
+
+            DB::afterCommit(fn () => DriverVerified::dispatch((string) $profile->user_id));
 
             return $profile;
         });

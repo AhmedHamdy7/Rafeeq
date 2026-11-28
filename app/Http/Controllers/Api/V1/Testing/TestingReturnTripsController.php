@@ -7,10 +7,10 @@ use App\Domains\Booking\Enums\PaymentStatus;
 use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
-use App\Domains\Commute\Actions\DuplicateCommuteOfferAction;
 use App\Domains\Commute\Actions\PublishCommuteOfferAction;
 use App\Domains\Commute\Actions\SaveCommuteRouteAction;
 use App\Domains\Commute\Actions\SaveCommuteScheduleAction;
+use App\Domains\Commute\Actions\SetUpCommuteAction;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -45,7 +45,7 @@ final class TestingReturnTripsController extends Controller
         SaveCommuteRouteAction $route,
         SaveCommuteScheduleAction $schedule,
         PublishCommuteOfferAction $publish,
-        DuplicateCommuteOfferAction $duplicate,
+        SetUpCommuteAction $setup,
     ): JsonResponse {
         $data = $request->validate([
             'passengerUserId' => ['sometimes', 'nullable', 'string', 'size:26', 'exists:users,id'],
@@ -66,15 +66,9 @@ final class TestingReturnTripsController extends Controller
             'promisedArrivalTime' => ($data['arriveBy'] ?? '08:15').':00',
             'startDate' => CarbonImmutable::tomorrow()->toDateString(),
         ]);
+        $setup->execute($going->refresh(), ['return' => ['enabled' => true, 'leaveAtLocal' => $data['leaveAt'] ?? '17:00']]);
         $going = $publish->execute($going->refresh());
-
-        $return = $duplicate->reverse($profile, $going->refresh()->load(['locations', 'schedule', 'rules', 'weekdaySchedules']));
-        $schedule->execute($return->refresh(), [
-            'daysMask' => DaysMask::weekdaysSunToThu()->value,
-            'promisedDepartureTime' => ($data['leaveAt'] ?? '17:00').':00',
-            'startDate' => CarbonImmutable::tomorrow()->toDateString(),
-        ]);
-        $return = $publish->execute($return->refresh());
+        $return = $going->returnCommute()->firstOrFail();
 
         /** @var list<string> $bookings */
         $bookings = [];

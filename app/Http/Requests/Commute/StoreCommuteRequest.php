@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Commute;
 
+use App\Domains\Commute\Actions\SetUpCommuteAction;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\CommuteType;
 use App\Domains\Commute\Support\RideRules;
@@ -77,6 +78,7 @@ final class StoreCommuteRequest extends FormRequest
              * refused when your car has no A/C, and the car's own A/C when left out.
              */
             ...RideRules::validation(),
+            ...SetUpCommuteAction::validation(),
         ];
     }
 

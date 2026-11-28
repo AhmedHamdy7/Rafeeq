@@ -12,6 +12,7 @@ use App\Domains\Commute\Actions\PublishCommuteOfferAction;
 use App\Domains\Commute\Actions\ReviseCommuteOfferAction;
 use App\Domains\Commute\Actions\SaveCommuteRouteAction;
 use App\Domains\Commute\Actions\SaveCommuteScheduleAction;
+use App\Domains\Commute\Actions\SetUpCommuteAction;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
@@ -52,6 +53,7 @@ use App\Http\Responses\ApiResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class CommuteController extends Controller
 {
@@ -136,14 +138,20 @@ final class CommuteController extends Controller
         ErrorCode::WomenOnlyNotAllowed,
         ErrorCode::DriverNotEligible,
         ErrorCode::CommuteSeatsExceedApproved,
+        ErrorCode::CommuteNotGoing,
+        ErrorCode::CommuteIncomplete,
         ErrorCode::NotFound,
     )]
-    public function store(StoreCommuteRequest $request, CreateCommuteOfferAction $action): JsonResponse
+    public function store(StoreCommuteRequest $request, CreateCommuteOfferAction $action, SetUpCommuteAction $setup): JsonResponse
     {
-        $offer = $action->execute($this->draftingProfile($request), $request->validated());
+        $offer = DB::transaction(function () use ($request, $action, $setup): CommuteOffer {
+            $offer = $action->execute($this->draftingProfile($request), $request->validated());
+
+            return SetUpCommuteAction::wants($request->validated()) ? $setup->execute($offer, $request->validated()) : $offer;
+        });
 
         return ApiResponse::success(
-            new CommuteOfferResource($offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])),
+            new CommuteOfferResource($offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])),
             status: 201,
         );
     }
@@ -159,19 +167,26 @@ final class CommuteController extends Controller
         ErrorCode::CommuteVehicleUnavailable,
         ErrorCode::CommuteSeatsExceedApproved,
         ErrorCode::VehicleSeatsNotApproved,
+        ErrorCode::CommuteNotGoing,
+        ErrorCode::CommuteIncomplete,
+        ErrorCode::WomenOnlyNotAllowed,
         ErrorCode::NotFound,
     )]
-    public function update(ReviseCommuteRequest $request, string $commute, ReviseCommuteOfferAction $action): JsonResponse
+    public function update(ReviseCommuteRequest $request, string $commute, ReviseCommuteOfferAction $action, SetUpCommuteAction $setup): JsonResponse
     {
         $offer = $this->owned($request, $commute);
 
         $this->assertDraftNotFrozen($offer);
         $this->assertVerifiedUnlessDraft($request, $offer);
 
-        $offer = $action->execute($offer, $request->validated());
+        $offer = DB::transaction(function () use ($offer, $request, $action, $setup): CommuteOffer {
+            $offer = $action->execute($offer, $request->validated());
+
+            return SetUpCommuteAction::wants($request->validated()) ? $setup->execute($offer, $request->validated()) : $offer;
+        });
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
         ));
     }
 
@@ -389,41 +404,6 @@ final class CommuteController extends Controller
     public function duplicate(Request $request, string $commute, DuplicateCommuteOfferAction $action): JsonResponse
     {
         $draft = $action->copy(
-            $this->profile($request),
-            $this->owned($request, $commute)->load(['locations', 'schedule', 'rules', 'weekdaySchedules']),
-        );
-
-        return ApiResponse::success(new CommuteOfferResource($draft), status: 201);
-    }
-
-    /**
-     * POST /v1/commutes/{commute}/return — the same journey home (Feature 03 v5 §4).
-     *
-     * The route comes back reversed, and reversed properly: the ends swap, the advertised stops come
-     * back in the opposite order, and each one's role flips. A stop where she picks somebody up near
-     * home on the way to work is where she **sets her down** on the way back, so a reversal that
-     * kept the roles would advertise a journey home that collects people from their own front doors.
-     *
-     * 🔴 **It carries no schedule, deliberately.** A journey home leaves at a different time of day,
-     * and a prefilled 07:05 is a wrong value in the field a driver is least likely to re-read
-     * because it already looks filled in. v5: "Reverse route prefill **only**".
-     *
-     * Same promise as `duplicate` about people: nothing but configuration crosses over.
-     */
-    #[ApiErrors(
-        ErrorCode::DriverNotEligible,
-        ErrorCode::LicenceExpired,
-        ErrorCode::CommuteVehicleUnavailable,
-        ErrorCode::CommuteSeatsExceedApproved,
-        ErrorCode::VehicleSeatsNotApproved,
-        ErrorCode::ValidationFailed,
-        ErrorCode::CommuteNotGoing,
-        ErrorCode::CommuteReturnExists,
-        ErrorCode::NotFound,
-    )]
-    public function returnTrip(Request $request, string $commute, DuplicateCommuteOfferAction $action): JsonResponse
-    {
-        $draft = $action->reverse(
             $this->profile($request),
             $this->owned($request, $commute)->load(['locations', 'schedule', 'rules', 'weekdaySchedules']),
         );

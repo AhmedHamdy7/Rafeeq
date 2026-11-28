@@ -187,6 +187,17 @@ final class SettingsCatalogue
         'geo.walk_cache_days' => ['group' => 'geo', 'min' => 1, 'max' => 90, 'unit' => 'days'],
         'ui.undo_seconds' => ['group' => 'ui', 'min' => 5, 'max' => 30, 'unit' => 'seconds'],
 
+        'commute.first_trip_min_hours' => ['group' => 'commute', 'min' => 1, 'max' => 96, 'unit' => 'hours'],
+        'commute.suggest_max_walk_minutes' => ['group' => 'commute', 'min' => 1, 'max' => 30, 'unit' => 'minutes'],
+        'booking.answer_deadline_hours' => ['group' => 'booking', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
+        'booking.answer_deadline_evening_hour' => ['group' => 'booking', 'min' => 12, 'max' => 23, 'unit' => 'hour_of_day'],
+        'booking.late_request_window_minutes' => ['group' => 'booking', 'min' => 15, 'max' => 360, 'unit' => 'minutes'],
+        'booking.late_request_cutoff_minutes' => ['group' => 'booking', 'min' => 5, 'max' => 120, 'unit' => 'minutes'],
+        'booking.swap_offer_wait_minutes' => ['group' => 'booking', 'min' => 5, 'max' => 720, 'unit' => 'minutes'],
+        'booking.swap_offer_widen_hours_before' => ['group' => 'booking', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
+        'booking.auto_book_min_rating_tenths' => ['group' => 'booking', 'min' => 0, 'max' => 50, 'unit' => 'tenths'],
+        'booking.auto_book_offer_after' => ['group' => 'booking', 'min' => 1, 'max' => 10, 'unit' => 'accepts'],
+        'booking.answered_list_days' => ['group' => 'booking', 'min' => 1, 'max' => 90, 'unit' => 'days'],
         // ---- Operations (Chapter 12) -------------------------------------
         'admin.suspension_review_hours' => ['group' => 'admin', 'min' => 1, 'max' => 168, 'unit' => 'hours'],
         'admin.suspension_appeal_hours' => ['group' => 'admin', 'min' => 1, 'max' => 336, 'unit' => 'hours'],

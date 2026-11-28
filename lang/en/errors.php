@@ -66,7 +66,6 @@ return [
     'COMMUTE_INCOMPLETE' => 'Some required details are still missing.',
     'COMMUTE_SCHEDULE_OVERLAP' => 'This commute\'s times clash with another of your commutes. Pick a time after the other one arrives.',
     'COMMUTE_NOT_GOING' => 'Only a Going commute can have a return trip.',
-    'COMMUTE_RETURN_EXISTS' => 'This commute already has a return trip.',
     'COMMUTE_INVALID_TRANSITION' => 'That change is not possible from the commute’s current state.',
     'COMMUTE_PAUSED' => 'This commute is paused. Resume it to accept requests.',
     'COMMUTE_NOT_TAKING_REQUESTS' => 'This trip is not taking new riders right now.',

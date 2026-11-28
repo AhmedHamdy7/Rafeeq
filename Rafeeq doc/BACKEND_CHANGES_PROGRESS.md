@@ -120,7 +120,7 @@ Branch `feat/new-design`. Built 2026-11-28.
   `CardChanges::flush()`).
 - ETag on `/rides/overview` and `/driver/drives` when they exist (step 5).
 - `COMMUTE_NOT_PAUSABLE`, pause from a date, `paused_riders` (D-29, step 4); `awaiting_verification` publishing
-  (D-05, step 5).
+  (D-05, step 2).
 - Settings listed in the README for later items (attendance, booking deadlines, swaps, …) are added with their
   items; only phase-1 keys exist now. The six new settings groups are registered; empty ones are hidden by the
   dashboard until they have keys.

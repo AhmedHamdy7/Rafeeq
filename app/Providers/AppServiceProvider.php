@@ -8,8 +8,10 @@ use App\Domains\Admin\Support\MemberDirectory;
 use App\Domains\Admin\Support\SafetyCaseQueue;
 use App\Domains\Admin\Support\TeamAlerts;
 use App\Domains\Card\Support\NextBoundary;
+use App\Domains\Commute\Listeners\PublishAwaitingCommutes;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
+use App\Domains\Driver\Events\DriverVerified;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
@@ -46,6 +48,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
@@ -164,6 +167,8 @@ class AppServiceProvider extends ServiceProvider
         $this->defineRateLimiters();
         $this->defineApiDocsAccess();
         $this->defineReadConnection();
+
+        Event::listen(DriverVerified::class, PublishAwaitingCommutes::class);
 
         Gate::define('viewPulse', fn (?object $user = null): bool => HorizonServiceProvider::staffMaySee());
 

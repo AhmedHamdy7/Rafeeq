@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Commute\Actions\DuplicateCommuteOfferAction;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\ScheduleLock;
@@ -35,7 +36,7 @@ function publishedGoing(string $token, string $vehicleId, string $arrival = '08:
 
 function returnDraft(string $token, string $goingId): string
 {
-    return rtAs($token)->postJson("/api/v1/commutes/{$goingId}/return")->assertStatus(201)->json('data.id');
+    return (string) app(DuplicateCommuteOfferAction::class)->linkedReturnDraft(CommuteOffer::query()->findOrFail($goingId))->id;
 }
 
 function returnSchedule(string $token, string $id, string $leave = '17:00:00')
@@ -86,36 +87,11 @@ it('B1: changes direction on a draft only, and going back to going drops the lin
         ->assertJsonPath('error.code', 'COMMUTE_NOT_EDITABLE');
 });
 
-it('B3: makes a linked Return draft with the same days and seats and no times', function () {
+it('B3: has no separate call to add a way back (BC-12)', function () {
     $going = publishedGoing($this->token, $this->vehicleId);
 
-    $draft = rtAs($this->token)->postJson("/api/v1/commutes/{$going}/return")
-        ->assertStatus(201)
-        ->assertJsonPath('data.direction', 'return')
-        ->assertJsonPath('data.returnOfCommuteId', $going)
-        ->assertJsonPath('data.goingCommute.id', $going)
-        ->assertJsonPath('data.goingCommute.promisedArrivalLocal', '08:15')
-        ->assertJsonPath('data.schedule.daysMask', DaysMask::weekdaysSunToThu()->value)
-        ->json('data');
-
-    expect(collect($draft['weekdays'])->pluck('promisedDepartureTime')->unique()->all())->toBe([null])
-        ->and($draft['missing'])->toContain('promisedDepartureTime');
-
-    rtAs($this->token)->postJson("/api/v1/commutes/{$going}/return")
-        ->assertStatus(409)
-        ->assertJsonPath('error.code', 'COMMUTE_RETURN_EXISTS')
-        ->assertJsonPath('error.fields.returnCommuteId', $draft['id']);
-
-    rtAs($this->token)->postJson("/api/v1/commutes/{$draft['id']}/return")
-        ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_NOT_GOING');
-
-    rtAs($this->token)->getJson("/api/v1/commutes/{$going}")
-        ->assertOk()
-        ->assertJsonPath('data.returnCommute.id', $draft['id'])
-        ->assertJsonPath('data.returnCommute.status', 'DRAFT');
+    rtAs($this->token)->postJson("/api/v1/commutes/{$going}/return")->assertNotFound();
 });
-
 it('B2: times a Return by its leave time and refuses an arrival promise', function () {
     $going = publishedGoing($this->token, $this->vehicleId);
     $return = returnDraft($this->token, $going);

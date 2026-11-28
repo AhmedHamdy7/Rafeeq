@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Commute;
 
+use App\Domains\Commute\Actions\SetUpCommuteAction;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Support\RideRules;
 use Illuminate\Foundation\Http\FormRequest;
@@ -63,6 +64,7 @@ final class ReviseCommuteRequest extends FormRequest
              * not legal requirements.
              */
             ...RideRules::validation(),
+            ...SetUpCommuteAction::validation(),
         ];
     }
 
