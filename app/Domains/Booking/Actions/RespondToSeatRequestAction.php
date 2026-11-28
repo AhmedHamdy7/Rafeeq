@@ -22,7 +22,6 @@ use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Undo\Enums\UndoableAction;
 use App\Domains\Undo\Models\UndoToken;
 use App\Domains\Undo\Support\Undo;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -189,62 +188,6 @@ final readonly class RespondToSeatRequestAction
             ->flush();
 
         return $request;
-    }
-
-    /**
-     * During-ride requests nobody answered in their three minutes (Feature 03 v5 §416).
-     *
-     * 🔴 The only requests that carry an `expires_at` any more (R-4): every other one is
-     * written with none, and the migration that removed the 48-hour rule cleared it from the
-     * rows that already had one. The status list stays as it was so a during-ride request is
-     * closed in whatever state it reached.
-     *
-     * @return int how many expired
-     */
-    public static function expireOverdue(): int
-    {
-        return DB::transaction(function (): int {
-            $due = self::overdue()->lockForUpdate()->get(['seat_requests.id', 'seat_requests.passenger_user_id', 'seat_requests.commute_offer_id']);
-
-            if ($due->isEmpty()) {
-                return 0;
-            }
-
-            $expired = SeatRequest::query()->whereKey($due->modelKeys())->update(['status' => SeatRequestStatus::Expired->value]);
-
-            $drivers = CommuteOffer::query()->whereKey($due->pluck('commute_offer_id')->unique()->values()->all())->pluck('driver_profile_id', 'id');
-            $changes = new CardChanges;
-
-            foreach ($due as $request) {
-                $changes->add((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
-                    ->add((string) ($drivers[$request->commute_offer_id] ?? ''), CardKind::SeatRequest, (string) $request->id);
-            }
-
-            $changes->flush();
-
-            return $expired;
-        });
-    }
-
-    /**
-     * @return Builder<SeatRequest>
-     */
-    private static function overdue(): Builder
-    {
-        return SeatRequest::query()
-            ->whereIn('status', [
-                SeatRequestStatus::Pending->value,
-                SeatRequestStatus::Waitlisted->value,
-                /*
-                 * A counteroffer nobody answers has to close too. It holds the passenger's one open
-                 * request for that commute, so leaving it would mean she cannot ask again while
-                 * waiting to decide on an offer she has stopped thinking about — and the driver
-                 * would be holding a place open for a conversation that ended.
-                 */
-                SeatRequestStatus::Counteroffered->value,
-            ])
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now());
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domains\Booking\Actions\ExpireSeatRequestsAction;
 use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
 use App\Domains\Booking\Actions\RespondToSeatRequestAction;
 use App\Domains\Booking\Support\PickupRequestExpiry;
@@ -34,11 +35,11 @@ final class ExpireSeatRequests extends Command
 {
     protected $signature = 'requests:expire';
 
-    protected $description = 'Close during-ride requests past their three minutes, and one-day requests whose day has passed';
+    protected $description = 'Close requests past their answer deadline, and one-day requests whose day has passed';
 
-    public function handle(OfferSeatToWaitlistAction $offers, PickupReachability $reachability): int
+    public function handle(OfferSeatToWaitlistAction $offers, PickupReachability $reachability, ExpireSeatRequestsAction $expire): int
     {
-        $expired = RespondToSeatRequestAction::expireOverdue();
+        $expired = $expire->execute();
         $datePassed = RespondToSeatRequestAction::closeDatePassed();
 
         /*

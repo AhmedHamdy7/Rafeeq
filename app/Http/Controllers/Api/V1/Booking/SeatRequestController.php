@@ -46,6 +46,7 @@ final class SeatRequestController extends Controller
      */
     #[ApiErrors(
         ErrorCode::RulesNotAgreed,
+        ErrorCode::RequestTooLate,
         ErrorCode::AlreadyRequested,
         ErrorCode::AlreadyBooked,
         ErrorCode::SeatUnavailable,

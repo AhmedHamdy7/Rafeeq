@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **295 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-28 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**295 endpoints live** and tested, across the 47 designed screens:
+**296 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -1004,6 +1004,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /testing/push` | 4.17 Testing (staging only) |
 | `POST /testing/change-proposals/{proposal}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/seat-requests/{seatRequest}/close` | 4.17 Testing (staging only) |
+| `POST /testing/seat-requests/{seatRequest}/expire-now` | 4.17 Testing (staging only) |
 | `POST /testing/trips/{trip}/cancel-by-platform` | 4.17 Testing (staging only) |
 | `POST /testing/driver/application/state` | 4.17 Testing (staging only) |
 | `POST /testing/driver/blocker` | 4.17 Testing (staging only) |
@@ -2848,10 +2849,25 @@ list has meaning for:
 ⚠️ `canAccept` is a read, not a reservation. Keep handling the `409`, because the run can change between
 the read and the tap.
 
-🔴 **Requests never expire** (R-4, BOOK-36). There is no 48-hour clock any more: a request stays
-until he answers, she withdraws, or — for a one-day request — its day passes (then
-`CLOSED_DATE_PASSED`). The one countdown left is a request on a car **already moving**
-(`expiresAt` three minutes out, above). Do not draw a timer on any other card.
+🔴 **Every request has an answer deadline** (P-14, BC-1; replaces R-4). `answerBy` (UTC) and `answerByLocal`
+(Cairo, `YYYY-MM-DD HH:MM:SS`) are on every open request:
+
+- **Normal:** the earlier of 24 h after it was sent and **8:00 PM the evening before** the first ride day.
+- **Sent after that 8:00 PM:** the earlier of 2 h after it was sent and 30 min before her pickup.
+- **Under 30 min before her pickup:** refused, `422 REQUEST_TOO_LATE` (`error.fields.pickupAt`).
+- The first ride day is the one-ride date, or for a weekly request the first requested weekday whose pickup is more
+  than 30 min away. "Pickup" is her pickup time that day. Cairo time, DST-aware. All the numbers are settings
+  (`booking.answer_deadline_hours` 24, `booking.answer_deadline_evening_hour` 20,
+  `booking.late_request_window_minutes` 120, `booking.late_request_cutoff_minutes` 30).
+- A suggested pickup (`COUNTEROFFERED`) moves the clock to her: `answerBy` is recomputed from that moment.
+- A place on the waiting list (`WAITLISTED`) never expires: `answerBy` is `null`.
+- At `answerBy` with no answer, `requests:expire` (every minute) moves it to **`EXPIRED`** with `endedAt`, and she
+  gets `seat_request_expired` with `data.alternativesCount` and `data.alternativesAroundLocal` (other rides that day
+  within an hour, "2 other rides leave around 7:25 AM"). Both legs of a `requestGroupId` end together.
+- A late approve answers `409 SEAT_REQUEST_NOT_PENDING` (`error.fields.expiredAt`).
+- A request on a car **already moving** keeps its three minutes (`answerBy` three minutes out).
+
+Show "5 h left" from `answerBy`.
 
 #### `GET /driver/seat-requests/{seatRequest}` — active, profile complete
 
@@ -3048,7 +3064,7 @@ POST /driver/seat-requests/{seatRequest}/counteroffer
 |---|---|
 | **Nothing is committed** | The request becomes `COUNTEROFFERED`. The agreed points do **not** move, no booking is created, and no seat is taken. Only the end she actually moved is recorded — counter the drop-off and `counteroffer.pickup` stays null, so the passenger is shown one decision instead of being asked to re-agree to her own choice. |
 | **It is still her one open request** | She cannot file another on this commute while the conversation is live. |
-| **It does not expire** | Like every request (R-4). It stays open until she accepts or declines it, or withdraws. |
+| **Her clock** | `answerBy` is recomputed from the moment he suggests (P-14). At it the request is `EXPIRED`. |
 | **Pending only** | A waitlisted request answers `409 SEAT_REQUEST_NOT_PENDING`: she is on a list because there was no seat, and countering her meeting point would answer a question nobody asked. |
 
 The proposed pair is judged by the same rules as a passenger's own — `SEAT_REQUEST_POINTS_SAME`,
@@ -3668,7 +3684,8 @@ What a decision moves:
 | `agreedToRulesAt` | **A moment, not a flag** — in a dispute what matters is when they agreed. |
 | `waitlistPosition` | Only while waiting for a seat. |
 | `responseNote` / `respondedAt` | The driver's answer. |
-| `expiresAt` | `null` — requests never expire (R-4). Set only on a request to a car already moving, three minutes out. |
+| `answerBy` · `answerByLocal` | The answer deadline (P-14): UTC and Cairo local. `null` on a waiting-list place and on a closed request. Three minutes out on a request to a car already moving. |
+| `endedAt` | When it closed (expired, declined, withdrawn, …); `null` while open or booked. |
 | `passenger` | A `person` (5.1), on the driver's inbox. |
 
 #### The scheduled-trip and booking shapes
@@ -6116,6 +6133,12 @@ a `PENDING` or `SUGGESTED_ALTERNATIVE` row, else `409 PICKUP_REQUEST_NOT_PENDING
 #### `POST /testing/change-proposals/{proposal}/expire`
 
 No body → the proposal as the driver's list shows it, now `status: "EXPIRED"`. The driver of the commute, or a passenger with a booking on it. Only a `PENDING` (or `REJECTED`) one, else `409 CHANGE_PROPOSAL_NOT_LIVE`. `expiresAt` becomes now, and the same sweep that runs every minute (`requests:expire`) closes it. Both sides then read it as expired on `GET /driver/change-proposals` and `GET /change-proposals/{proposal}`.
+
+#### `POST /testing/seat-requests/{seatRequest}/expire-now`
+
+Moves her open request's `answerBy` to now and runs the expiry sweep on it (P-14): `EXPIRED`, `endedAt`, and
+`seat_request_expired` to the passenger. The caller is the passenger or the driver. `409 SEAT_REQUEST_NOT_PENDING`
+when it isn't `PENDING` or `COUNTEROFFERED`.
 
 #### `POST /testing/seat-requests/{seatRequest}/close`
 

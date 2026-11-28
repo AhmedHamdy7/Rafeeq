@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Testing;
 
 use App\Domains\Admin\Models\AdminUser;
+use App\Domains\Booking\Actions\ExpireSeatRequestsAction;
 use App\Domains\Booking\Actions\RespondToSeatRequestAction;
 use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
@@ -52,6 +53,7 @@ use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Resources\ChangeProposalResource;
 use App\Http\Resources\PickupPointRequestResource;
+use App\Http\Resources\SeatRequestResource;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -122,6 +124,29 @@ final class TestingStatesController extends Controller
         ProposeCommuteChangeAction::expireOverdue($target->id);
 
         return ApiResponse::success(new ChangeProposalResource($target->fresh()->load('scheduledTrip')));
+    }
+
+    #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::NotFound)]
+    public function expireSeatRequestNow(Request $request, string $seatRequest, ExpireSeatRequestsAction $expire): JsonResponse
+    {
+        $user = TestAccounts::assertAllowed($request->user());
+
+        $target = SeatRequest::query()
+            ->whereKey($seatRequest)
+            ->where(fn ($query) => $query
+                ->where('passenger_user_id', $user->id)
+                ->orWhereIn('commute_offer_id', CommuteOffer::query()->where('driver_profile_id', $user->id)->select('id')))
+            ->first()
+            ?? throw DomainException::of(ErrorCode::NotFound);
+
+        if (! in_array($target->status, [SeatRequestStatus::Pending, SeatRequestStatus::Counteroffered], true)) {
+            throw DomainException::of(ErrorCode::SeatRequestNotPending, fields: ['status' => [strtoupper($target->status->value)]]);
+        }
+
+        $target->forceFill(['expires_at' => now()->subSecond()])->save();
+        $expire->execute((string) $target->id);
+
+        return ApiResponse::success(new SeatRequestResource($target->refresh()));
     }
 
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::SeatRequestNotPending, ErrorCode::ValidationFailed, ErrorCode::ServiceUnavailable)]

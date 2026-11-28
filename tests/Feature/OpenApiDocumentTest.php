@@ -301,6 +301,7 @@ it('generates a document describing every /v1 route', function () {
         'POST /v1/testing/trips/{trip}/location/age',
         'POST /v1/testing/change-proposals/{proposal}/expire',
         'POST /v1/testing/seat-requests/{seatRequest}/close',
+        'POST /v1/testing/seat-requests/{seatRequest}/expire-now',
         'PATCH /v1/testing/account/fields',
         'POST /v1/testing/commutes/linked-pair',
         'POST /v1/testing/commutes/{commute}/pause',

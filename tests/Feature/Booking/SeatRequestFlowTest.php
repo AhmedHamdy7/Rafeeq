@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Booking\Actions\ExpireSeatRequestsAction;
 use App\Domains\Booking\Actions\RespondToSeatRequestAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
@@ -43,8 +44,7 @@ it('creates a request the driver has to answer, without holding the seat', funct
     expect($request['status'])->toBe('PENDING')
         ->and($request['agreedToRulesAt'])->not->toBeNull()
         ->and($request['kind'])->toBe('seat_request')
-        // Requests never expire (Feature 03 R-4): it waits for the driver's answer.
-        ->and($request['expiresAt'])->toBeNull()
+        ->and($request['answerBy'])->not->toBeNull()
         // The seat is NOT held: an unanswered request must not block someone who
         // would have taken it.
         ->and(ScheduledTrip::query()->whereKey($this->tripId)->sole()->seats_taken)->toBe(0);
@@ -169,7 +169,7 @@ it('takes a request on a full day as a waiting-list application for the driver t
         ->assertOk()
         ->assertJsonPath('data.status', 'WAITLISTED')
         ->assertJsonPath('data.waitlistPosition', null)
-        ->assertJsonPath('data.expiresAt', null);
+        ->assertJsonPath('data.answerBy', null);
 });
 
 it('takes a recurring request as an application when every day it asks for is full', function () {
@@ -369,7 +369,7 @@ it('lets the passenger withdraw before an answer', function () {
  * answered `BOOKING_DEADLINE_PASSED`.
  */
 it('takes and approves a request right up to the departure', function () {
-    ScheduledTrip::query()->whereKey($this->tripId)->update(['departure_at' => now()->addMinutes(30)]);
+    ScheduledTrip::query()->whereKey($this->tripId)->update(['departure_at' => now()->addMinutes(35)]);
 
     $requestId = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
         ->assertStatus(201)->json('data.id');
@@ -379,16 +379,13 @@ it('takes and approves a request right up to the departure', function () {
         ->assertStatus(201);
 });
 
-/**
- * 🔴 Feature 03 R-4 (BOOK-36, decision C2-note): requests never expire. The 48-hour window is gone.
- */
-it('never expires a request nobody has answered yet', function () {
+it('expires a request nobody answered by its deadline (P-14)', function () {
     requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201);
 
     $this->travel(5)->days();
 
-    expect(RespondToSeatRequestAction::expireOverdue())->toBe(0)
-        ->and(SeatRequest::sole()->status)->toBe(SeatRequestStatus::Pending);
+    expect(app(ExpireSeatRequestsAction::class)->execute())->toBe(1)
+        ->and(SeatRequest::sole()->status)->toBe(SeatRequestStatus::Expired);
 });
 
 /**

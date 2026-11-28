@@ -173,6 +173,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('change-proposals/{proposal}/expire', [TestingStatesController::class, 'expireProposal']);
         Route::post('pickup-requests/{pickupRequest}/expire', [TestingStatesController::class, 'expirePickupRequest']);
         Route::post('seat-requests/{seatRequest}/close', [TestingStatesController::class, 'closeSeatRequest']);
+        Route::post('seat-requests/{seatRequest}/expire-now', [TestingStatesController::class, 'expireSeatRequestNow']);
         Route::patch('account/fields', [TestingStatesController::class, 'accountFields']);
         Route::post('commutes/{commute}/pause', [TestingStatesController::class, 'pauseCommute']);
         Route::delete('commutes/{commute}/pause', [TestingStatesController::class, 'resumeCommute']);

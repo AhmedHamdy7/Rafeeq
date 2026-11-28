@@ -6,6 +6,8 @@ use App\Domains\Booking\Enums\PointSource;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\AnswerDeadline;
+use App\Domains\Booking\Support\FirstRideDay;
 use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Booking\Support\SeatApproval;
 use App\Domains\Card\Enums\CardKind;
@@ -22,6 +24,7 @@ use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\Distance;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -128,7 +131,12 @@ final readonly class CounterofferAction
         $pickupArea = $pickupMoved ? RequestedPoints::area($offer, $input['pickup'], $input['pickup']['suggestionId'] ?? null, $pickup) : [];
         $dropoffArea = $dropoffMoved ? RequestedPoints::area($offer, $input['dropoff'], $input['dropoff']['suggestionId'] ?? null, $dropoff) : [];
 
-        return DB::transaction(function () use ($request, $driver, $input, $pickup, $pickupLabel, $pickupMoved, $dropoff, $dropoffLabel, $dropoffMoved, $pickupArea, $dropoffArea): SeatRequest {
+        $rules = AnswerDeadline::fromSettings();
+        $now = CarbonImmutable::now();
+        $first = FirstRideDay::find($this->geo, $offer, $request->scheduledTrip, $request->requested_days_mask, $pickup, $now, $rules->cutoffMinutes);
+        $answerBy = $first === null ? $now->addHours($rules->hours) : $rules->forAnswer($now, $first->pickupAt);
+
+        return DB::transaction(function () use ($request, $driver, $input, $pickup, $pickupLabel, $pickupMoved, $dropoff, $dropoffLabel, $dropoffMoved, $pickupArea, $dropoffArea, $answerBy): SeatRequest {
             $request->forceFill([
                 'status' => SeatRequestStatus::Counteroffered->value,
                 'responded_by' => $driver->id,
@@ -157,13 +165,7 @@ final readonly class CounterofferAction
                 'counteroffer_dropoff_google_place_id' => $dropoffArea['google_place_id'] ?? null,
                 'counteroffer_dropoff_area_id' => $dropoffArea['area_id'] ?? null,
 
-                /*
-                 * No deadline (Feature 03 R-4): a counteroffer stays open until she accepts or
-                 * declines it, or — for one day — the day passes. Cleared rather than left, so a
-                 * during-ride request the driver countered is not closed on its three minutes
-                 * while she is reading his proposal.
-                 */
-                'expires_at' => null,
+                'expires_at' => $answerBy,
             ])->save();
 
             Notifier::send($request->passenger, NotificationType::PickupSuggested, params: [

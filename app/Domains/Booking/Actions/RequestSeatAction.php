@@ -8,7 +8,9 @@ use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestKind;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\AnswerDeadline;
 use App\Domains\Booking\Support\DuringRideRequests;
+use App\Domains\Booking\Support\FirstRideDay;
 use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Booking\Support\RequestEligibility;
 use App\Domains\Booking\Support\RequestKinds;
@@ -27,7 +29,9 @@ use App\Domains\Notification\Support\Notifier;
 use App\Domains\Payment\Support\PassengerDebt;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Trip\Support\PickupReachability;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -135,12 +139,16 @@ final readonly class RequestSeatAction
          * app offers on a full commute, and it used to answer that with an error for a recurring
          * request. Decided on what the days look like now; see {@see RequestKinds::atRequest()}.
          */
+        $expiresAt = $duringRide
+            ? now()->addMinutes((int) config('rafeeq.booking.during_ride_request_expiry_minutes'))
+            : $this->deadline($offer, $trip, $input, $points->pickup);
+
         $kind = $duringRide
             ? SeatRequestKind::SeatRequest
             : RequestKinds::atRequest($offer, $trip, $commitment, $input['requestedDaysMask'] ?? null, (int) ($input['seats'] ?? 1), $passenger->id);
 
         return DB::transaction(function () use (
-            $passenger, $offer, $trip, $commitment, $input, $points, $duringRide, $kind
+            $passenger, $offer, $trip, $commitment, $input, $points, $duringRide, $kind, $expiresAt
         ): SeatRequest {
             $request = new SeatRequest;
 
@@ -175,23 +183,8 @@ final readonly class RequestSeatAction
             $request->status = SeatRequestStatus::Pending->value;
             $request->kind = $kind->value;
 
-            /*
-             * 🔴 Three minutes for a run that is already moving (v5 §416), and that is now the ONLY
-             * deadline a request can carry (Feature 03 R-4, BOOK-36, decision C2-note). The question
-             * itself is perishable: a woman asking to be collected by a car two streets away is
-             * asking about where it is now, and an answer ten minutes later answers something else.
-             *
-             * Every other request stays open until the driver answers it, she withdraws it, or — for
-             * one day — that day goes by ({@see RespondToSeatRequestAction::closeDatePassed()}). The
-             * 48-hour window that used to close them is gone: a passenger who has asked five drivers
-             * is waiting for any one of them, and expiring the other four would take away exactly
-             * the fallback BOOK-34 promises her.
-             */
             $request->requested_during_ride = $duringRide;
-
-            $request->expires_at = $duringRide
-                ? now()->addMinutes((int) config('rafeeq.booking.during_ride_request_expiry_minutes'))
-                : null;
+            $request->expires_at = $expiresAt;
 
             $request->save();
 
@@ -218,6 +211,18 @@ final readonly class RequestSeatAction
 
             return $request;
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function deadline(CommuteOffer $offer, ?ScheduledTrip $trip, array $input, Coordinate $pickup): CarbonImmutable
+    {
+        $rules = AnswerDeadline::fromSettings();
+        $now = CarbonImmutable::now();
+        $first = FirstRideDay::find($this->geo, $offer, $trip, $input['requestedDaysMask'] ?? null, $pickup, $now, $rules->cutoffMinutes);
+
+        return $first === null ? $now->addHours($rules->hours) : $rules->forRequest($now, $first->pickupAt);
     }
 
     /**

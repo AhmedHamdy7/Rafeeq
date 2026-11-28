@@ -209,14 +209,14 @@ it('seeds finished bookings, one per day back, that read like real history', fun
     expect(Booking::query()->where('status', BookingStatus::Completed->value)->count())->toBeGreaterThanOrEqual(7);
 });
 
-it('moves a decided request back, and refuses a pending one it would not expire', function () {
+it('moves a decided request back, and expires a pending one aged past its answer deadline', function () {
     $driver = approvedDriver('01020001009', 'driver');
     [$commuteId, $tripId] = publishedTrip($driver);
     $passenger = verifiedPassenger('01020001001');
     $requestId = requestSeat($passenger, $commuteId, ['scheduledTripId' => $tripId])->assertStatus(201)->json('data.id');
 
-    test()->flushHeaders()->withToken($passenger)->postJson("/api/v1/testing/seat-requests/{$requestId}/age", ['days' => 1])
-        ->assertStatus(409)->assertJsonPath('error.code', 'REQUEST_STILL_PENDING');
+    test()->flushHeaders()->withToken($passenger)->postJson("/api/v1/testing/seat-requests/{$requestId}/age", ['days' => 2])
+        ->assertOk()->assertJsonPath('data.status', 'EXPIRED');
 
     SeatRequest::query()->whereKey($requestId)->update(['status' => SeatRequestStatus::Rejected->value, 'responded_at' => now()]);
 

@@ -85,7 +85,7 @@ it('lets her ask while the car is still behind her stop', function () {
      * 🔴 Three minutes, and v5 says this is the ONLY countdown left in the product. The question is
      * perishable: she is asking about where the car is now.
      */
-    $expires = Carbon::parse($request['expiresAt']);
+    $expires = Carbon::parse($request['answerBy']);
 
     expect($expires->diffInMinutes(now(), absolute: true))->toBeLessThanOrEqual(3);
 });

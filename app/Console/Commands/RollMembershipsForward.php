@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Domains\Booking\Actions\ExtendRecurringBookingsAction;
-use App\Domains\Booking\Actions\RespondToSeatRequestAction;
 use App\Domains\Group\Actions\FinaliseLeavesAction;
 use Illuminate\Console\Command;
 
@@ -31,19 +30,16 @@ final class RollMembershipsForward extends Command
 {
     protected $signature = 'memberships:roll-forward';
 
-    protected $description = 'Close requests whose day passed, complete leave notices, and seat committed members on newly generated days.';
+    protected $description = 'Complete leave notices, and seat committed members on newly generated days.';
 
     public function handle(
         FinaliseLeavesAction $finaliseLeaves,
         ExtendRecurringBookingsAction $extendBookings,
     ): int {
-        // Belt and braces: `requests:expire` does this every minute; only during-ride requests
-        // and one-day requests on a day that has passed are closed (Feature 03 R-4).
-        $expired = RespondToSeatRequestAction::expireOverdue() + RespondToSeatRequestAction::closeDatePassed();
         $left = $finaliseLeaves->execute();
         $seated = $extendBookings->execute();
 
-        $this->info("Expired {$expired} stale seat requests; completed {$left} leave notices; created {$seated} bookings for committed members.");
+        $this->info("Completed {$left} leave notices; created {$seated} bookings for committed members.");
 
         return self::SUCCESS;
     }

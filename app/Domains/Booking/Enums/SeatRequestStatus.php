@@ -103,4 +103,25 @@ enum SeatRequestStatus: string
      * slot.
      */
     case Ended = 'ended';
+
+    public function isOpen(): bool
+    {
+        return in_array($this, [self::Pending, self::Waitlisted, self::Counteroffered], true);
+    }
+
+    public function isTerminal(): bool
+    {
+        return ! $this->isOpen() && $this !== self::Approved;
+    }
+
+    public function canTransitionTo(self $to): bool
+    {
+        return in_array($to, match ($this) {
+            self::Pending => [self::Approved, self::Rejected, self::Waitlisted, self::Withdrawn, self::Expired, self::ClosedDatePassed, self::CommuteArchived, self::Counteroffered, self::TermsChanged],
+            self::Waitlisted => [self::Approved, self::Rejected, self::Withdrawn, self::ClosedDatePassed, self::CommuteArchived, self::TermsChanged, self::Ended],
+            self::Counteroffered => [self::Approved, self::CounterofferDeclined, self::Withdrawn, self::Expired, self::ClosedDatePassed, self::CommuteArchived, self::Pending],
+            self::Approved => [self::Ended, self::Withdrawn, self::CommuteArchived, self::Waitlisted, self::TermsChanged],
+            default => [],
+        }, true);
+    }
 }

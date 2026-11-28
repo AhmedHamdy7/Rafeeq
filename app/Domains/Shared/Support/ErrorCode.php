@@ -98,6 +98,9 @@ enum ErrorCode: string
     case CommuteAcNotAvailable = 'COMMUTE_AC_NOT_AVAILABLE';
 
     case WomenOnlyNotAllowed = 'WOMEN_ONLY_NOT_ALLOWED';
+    case RequestTooLate = 'REQUEST_TOO_LATE';
+    case ReturnNotLinked = 'RETURN_NOT_LINKED';
+    case KeepNotAllowed = 'KEEP_NOT_ALLOWED';
     case CommuteSeatsConflict = 'COMMUTE_SEATS_CONFLICT';
     case CommuteVehicleUnavailable = 'COMMUTE_VEHICLE_UNAVAILABLE';
 
@@ -534,6 +537,8 @@ enum ErrorCode: string
             self::SeatRequestPointsOutOfOrder,
             self::SeatRequestSuggestionUnknown,
             self::RecurringDaysNotOffered,
+            self::RequestTooLate,
+            self::ReturnNotLinked,
             self::AbsenceTooLong => 422,
 
             // 403: the account is fine, this particular person may not do this.

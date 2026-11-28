@@ -1,6 +1,6 @@
 <?php
 
-use App\Domains\Booking\Actions\RespondToSeatRequestAction;
+use App\Domains\Booking\Actions\ExpireSeatRequestsAction;
 use App\Domains\Booking\Enums\PointSource;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
@@ -266,7 +266,7 @@ it('expires a counteroffer nobody answered', function () {
 
     SeatRequest::query()->whereKey($this->requestId)->update(['expires_at' => now()->subMinute()]);
 
-    RespondToSeatRequestAction::expireOverdue();
+    app(ExpireSeatRequestsAction::class)->execute();
 
     expect(SeatRequest::findOrFail($this->requestId)->status)->toBe(SeatRequestStatus::Expired);
 });

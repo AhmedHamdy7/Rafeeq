@@ -109,7 +109,35 @@ class SeatRequest extends Model
             'paused_until' => 'date',
             'responded_at' => 'datetime',
             'expires_at' => 'datetime',
+            'seen_at' => 'datetime',
+            'ended_at' => 'datetime',
+            'origin_lat' => 'decimal:7',
+            'origin_lng' => 'decimal:7',
+            'counteroffer_allow_keep' => 'boolean',
+            'suggested_stop' => 'array',
+            'booked_instantly' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (SeatRequest $request): void {
+            if ($request->isDirty('status') && $request->status->isTerminal() && $request->ended_at === null) {
+                $request->ended_at = now();
+            }
+
+            if ($request->isDirty('status') && $request->status === SeatRequestStatus::Waitlisted) {
+                $request->expires_at = null;
+            }
+        });
+    }
+
+    /**
+     * @return HasMany<SeatRequest, $this>
+     */
+    public function groupLegs(): HasMany
+    {
+        return $this->hasMany(SeatRequest::class, 'request_group_id', 'request_group_id');
     }
 
     public function passenger(): BelongsTo

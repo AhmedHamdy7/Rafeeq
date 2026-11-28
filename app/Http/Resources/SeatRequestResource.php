@@ -233,7 +233,7 @@ final class SeatRequestResource extends JsonResource
             'respondedAt' => $this->responded_at?->toIso8601String(),
             'endedAt' => in_array($this->status, [SeatRequestStatus::Pending, SeatRequestStatus::Approved, SeatRequestStatus::Waitlisted, SeatRequestStatus::Counteroffered], true)
                 ? null
-                : ($this->responded_at ?? $this->updated_at)?->toIso8601String(),
+                : ($this->ended_at ?? $this->responded_at ?? $this->updated_at)?->toIso8601String(),
             'updatedAt' => $this->updated_at?->toIso8601String(),
             // TRIPS-12: when the driver put her on the waiting list — the moment she joined it — or
             // null when she is not on one.
@@ -244,7 +244,8 @@ final class SeatRequestResource extends JsonResource
             'joinedWaitlistAt' => $this->resource->joinedWaitlistAt()?->toIso8601String(),
             // Only a request to join a run that is already moving has a deadline (three
             // minutes). Every other request is null here: it stays open until answered.
-            'expiresAt' => $this->expires_at?->toIso8601String(),
+            'answerBy' => $this->expires_at?->toIso8601String(),
+            'answerByLocal' => $this->expires_at?->setTimezone('Africa/Cairo')->format('Y-m-d H:i:s'),
             'createdAt' => $this->created_at->toIso8601String(),
 
             /*

@@ -302,7 +302,7 @@ final class TestingDataController extends Controller
 
         $sets = [];
 
-        foreach (['created_at', 'updated_at', 'responded_at', 'expires_at', 'displaced_at', 'counteroffered_at', 'counteroffer_answered_at', 'paused_at', 'agreed_to_rules_at'] as $column) {
+        foreach (['created_at', 'updated_at', 'responded_at', 'expires_at', 'ended_at', 'seen_at', 'displaced_at', 'counteroffered_at', 'counteroffer_answered_at', 'paused_at', 'agreed_to_rules_at'] as $column) {
             $sets[$column] = DB::raw("DATE_SUB(`{$column}`, INTERVAL {$days} DAY)");
         }
 
