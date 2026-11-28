@@ -30,6 +30,7 @@ use App\Domains\Safety\Support\LogContactMessenger;
 use App\Domains\Safety\Support\SafetySettings;
 use App\Domains\Safety\Support\SilentNumberMessenger;
 use App\Domains\Shared\Support\RateLimits;
+use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Verification\Contracts\VirusScanner;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
@@ -159,6 +160,9 @@ class AppServiceProvider extends ServiceProvider
 
         $this->defineRateLimiters();
         $this->defineApiDocsAccess();
+        $this->defineReadConnection();
+
+        Gate::define('viewPulse', fn (?object $user = null): bool => HorizonServiceProvider::staffMaySee());
 
         // The OpenAPI document is a deliverable for the external Flutter team
         // (MASTER_PLAN §15.4/§18), so its accuracy is wired here rather than
@@ -184,6 +188,15 @@ class AppServiceProvider extends ServiceProvider
      * serving people cannot have its contract opened by setting an environment flag, which is the
      * same reasoning as the development OTP code refusing to work there.
      */
+    private function defineReadConnection(): void
+    {
+        if (config('database.connections.read.replica') === true) {
+            return;
+        }
+
+        $this->app['db']->extend(ReadConnection::NAME, fn () => DB::connection(ReadConnection::primary()));
+    }
+
     private function defineApiDocsAccess(): void
     {
         Gate::define('viewApiDocs', function (?object $user = null): bool {

@@ -1,0 +1,14 @@
+[Unit]
+Description=RAFEEQ Horizon (queue workers on Redis)
+After=network.target redis-server.service
+
+[Service]
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=5
+ExecStart=/usr/bin/php /var/www/rafeeq/artisan horizon
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -35,6 +35,8 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <env name="CACHE_LIMITER" value=""/>
+        <env name="DB_READ_REPLICA" value="false"/>
         <env name="DB_CONNECTION" value="mysql"/>
         <env name="DB_DATABASE" value="rafeeq_testing"/>
         <env name="DB_URL" value=""/>

@@ -35,17 +35,20 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('commutes:generate-trips')
     ->dailyAt('03:00')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('commutes:refresh-roads')
     ->dailyAt('02:30')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('places:refresh-coordinates')
     ->dailyAt('02:45')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * The membership side of the same daily roll: stale requests expired, leave
@@ -59,7 +62,8 @@ Schedule::command('places:refresh-coordinates')
 Schedule::command('memberships:roll-forward')
     ->dailyAt('03:30')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Writes the buffered GPS points down (pitfall #46).
@@ -84,7 +88,8 @@ Schedule::command('memberships:roll-forward')
  */
 Schedule::command('ratings:reveal-due')
     ->hourly()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * "Last day to rate your trip" — one reminder per person per booking (per run for a driver), in
@@ -96,7 +101,8 @@ Schedule::command('ratings:reveal-due')
  */
 Schedule::command('ratings:send-reminders')
     ->hourly()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Saved ride requests past their expiry become `expired`. Matching already ignores them by date, so
@@ -105,7 +111,8 @@ Schedule::command('ratings:send-reminders')
  */
 Schedule::command('demands:expire')
     ->hourly()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * 🔴 The safety net under "PAID on drop-off" (PAY-07): any travelled cash seat the drop-off did not
@@ -117,7 +124,8 @@ Schedule::command('demands:expire')
  */
 Schedule::command('payments:settle-cash')
     ->everyFifteenMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * 🔴 The weekly debt cycle (PAY-11 → PAY-17, PAY-45): last week's late fee once its Friday has
@@ -129,7 +137,8 @@ Schedule::command('payments:settle-cash')
  */
 Schedule::command('payments:sweep-debts')
     ->hourly()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Pitfall #39: every debt account (driver and passenger side) against the sum of its ledger.
@@ -138,7 +147,8 @@ Schedule::command('payments:sweep-debts')
 Schedule::command('payments:reconcile-balances')
     ->dailyAt('03:30')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Night escort (Master Plan: 9 PM–5 AM). Shortly before the window opens, so the live board shows
@@ -151,7 +161,8 @@ Schedule::command('payments:reconcile-balances')
 Schedule::command('escort:arm-tonight')
     ->dailyAt('20:45')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Announcements staff scheduled for later (Z01). Every minute, so "Sat 18:00" means 18:00.
@@ -159,11 +170,13 @@ Schedule::command('escort:arm-tonight')
  */
 Schedule::command('announcements:send-due')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('trips:flush-locations')
     ->everyThirtySeconds()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Sends the outbox events that have not gone out yet (Feature 03 v5).
@@ -178,8 +191,9 @@ Schedule::command('trips:flush-locations')
  * the duplicates ourselves.
  */
 Schedule::command('outbox:publish')
-    ->everyMinute()
-    ->withoutOverlapping();
+    ->everyThirtySeconds()
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Closes runs long past their promised arrival that the driver never closed (Feature 03 v5).
@@ -194,7 +208,8 @@ Schedule::command('outbox:publish')
  */
 Schedule::command('trips:auto-finish')
     ->everyFiveMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * The other end of the same problem: mornings that never STARTED (Feature 03 v5 §240).
@@ -209,7 +224,8 @@ Schedule::command('trips:auto-finish')
  */
 Schedule::command('trips:sweep-delays')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * Closes seat requests whose window has run out (Feature 03 v5 §416), and one-day requests whose day
@@ -226,7 +242,8 @@ Schedule::command('trips:sweep-delays')
  */
 Schedule::command('requests:expire')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * "Your commute leaves in an hour" / "…in 10 minutes", to the driver and every confirmed passenger
@@ -237,7 +254,8 @@ Schedule::command('requests:expire')
  */
 Schedule::command('trips:send-reminders')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * "Your driving licence expires soon" (Feature 03 files §8), once per expiry date, starting the
@@ -248,22 +266,26 @@ Schedule::command('trips:send-reminders')
 Schedule::command('licences:warn-expiring')
     ->dailyAt('10:15')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('registrations:warn-expiring')
     ->dailyAt('10:20')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('registrations:stop-expired')
     ->dailyAt('00:15')
     ->timezone('UTC')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 Schedule::command('licences:stop-expired')
     ->dailyAt('00:10')
     ->timezone('UTC')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * 🔒 Deletes GPS trails past their retention date (ERD §23.4: 90 days).
@@ -279,7 +301,8 @@ Schedule::command('licences:stop-expired')
 Schedule::command('trips:purge-locations')
     ->dailyAt('04:00')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * 🔒 Destroys private files past their `purge_after` date — identity documents, vehicle documents
@@ -293,7 +316,8 @@ Schedule::command('trips:purge-locations')
 Schedule::command('files:purge-expired')
     ->dailyAt('04:30')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * 🔒 Retention for the rows ERD §18 gives a lifetime: login codes (7 days), the inbox and push log
@@ -325,7 +349,8 @@ Schedule::command('model:prune', ['--model' => [
 ]])
     ->dailyAt('04:45')
     ->timezone('Africa/Cairo')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * The nightly backup (database + uploaded files, last 7 days kept). See config/rafeeq.php →
@@ -337,7 +362,8 @@ Schedule::command('rafeeq:backup')
     ->dailyAt('23:55')
     ->timezone('Africa/Cairo')
     ->when(fn (): bool => (bool) config('rafeeq.backup.enabled'))
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->onOneServer();
 
 /*
  * The scheduler's own heartbeat: a file touched every minute, which the System page reads to

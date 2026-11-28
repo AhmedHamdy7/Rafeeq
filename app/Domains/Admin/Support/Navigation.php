@@ -104,6 +104,8 @@ final class Navigation
                 ['key' => 'content', 'route' => 'admin.content', 'icon' => 'file', 'can' => AdminPermission::SettingsManage],
                 ['key' => 'app_versions', 'route' => 'admin.app-versions', 'icon' => 'download', 'can' => AdminPermission::SettingsManage],
                 ['key' => 'system', 'route' => 'admin.system', 'icon' => 'columns', 'can' => AdminPermission::SystemMaintain],
+                ['key' => 'queues', 'route' => 'horizon.index', 'icon' => 'columns', 'can' => AdminPermission::SystemMaintain],
+                ['key' => 'monitoring', 'route' => 'pulse', 'icon' => 'columns', 'can' => AdminPermission::SystemMaintain],
             ],
             'team' => [
                 ['key' => 'team', 'route' => 'admin.team', 'icon' => 'users', 'can' => AdminPermission::AdminManage],

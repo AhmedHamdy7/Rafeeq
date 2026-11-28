@@ -52,6 +52,8 @@ return [
         'content' => 'Content',
         'app_versions' => 'App versions',
         'system' => 'System',
+        'queues' => 'Queues (Horizon)',
+        'monitoring' => 'Monitoring (Pulse)',
         'team' => 'Team and roles',
         'audit' => 'Audit log',
     ],

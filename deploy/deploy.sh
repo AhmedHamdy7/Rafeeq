@@ -55,6 +55,7 @@ main() {
     # queue and the WebSocket server would go on running the previous release.
     # Both work by writing a flag to the cache, so they need no sudo.
     php artisan queue:restart
+    php artisan horizon:terminate 2>/dev/null || true
     php artisan reverb:restart
     # OPcache in PHP-FPM holds compiled files from the old release. The deploy user may
     # run exactly this one command with sudo (see /etc/sudoers.d/rafeeq-deploy).

@@ -52,6 +52,8 @@ return [
         'content' => 'المحتوى',
         'app_versions' => 'إصدارات التطبيق',
         'system' => 'النظام',
+        'queues' => 'الطوابير (Horizon)',
+        'monitoring' => 'المراقبة (Pulse)',
         'team' => 'الفريق والأدوار',
         'audit' => 'سجل التدقيق',
     ],

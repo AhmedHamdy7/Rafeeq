@@ -49,6 +49,15 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
 
     steps:
       - uses: actions/checkout@v4
@@ -74,4 +83,7 @@ jobs:
           DB_HOST: 127.0.0.1
           DB_USERNAME: root
           DB_PASSWORD: ''
+          REDIS_CLIENT: predis
+          CACHE_STORE: redis
+          CACHE_LIMITER: redis_durable
         run: php artisan test --parallel --processes=4
