@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Admin\Enums\AdminRole;
+use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Actions\RecomputeDepartureAction;
@@ -88,9 +89,7 @@ it('lets the skipped day be accepted later without touching the standing request
 
     $full->forceFill(['seats_taken' => 2])->save();
 
-    $waiting = SeatRequest::query()->where('commute_offer_id', $this->commute)->where('status', 'waitlisted')->sole();
-
-    daPost($this->driver, "/api/v1/driver/commutes/{$this->commute}/waitlist/offers", ['seatRequestIds' => [$waiting->id]])->assertOk();
+    app(OfferSeatToWaitlistAction::class)->forTrip($full->refresh(), 1);
 
     $offer = test()->flushHeaders()->withToken($pax)->getJson('/api/v1/seat-offers?status=OPEN')->assertOk()->json('data.0.id');
 

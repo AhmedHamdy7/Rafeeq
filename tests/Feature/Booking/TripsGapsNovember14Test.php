@@ -134,28 +134,6 @@ it('closes an open offer when she leaves the waiting list', function () {
         ->assertJsonPath('data.stillWaiting', false);
 });
 
-it('groups the days a driver offered on resume and accepts them together', function () {
-    $waiter = waitingOn($this->driverToken, $this->commuteId, $this->tripId, '01155667788', 'pax-2');
-
-    asUser($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
-    asUser($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/resume")->assertOk();
-    asUser($this->driverToken)->postJson("/api/v1/driver/commutes/{$this->commuteId}/waitlist/offers", [
-        'seatRequestIds' => [$waiter['requestId']],
-    ])->assertOk();
-
-    $row = asUser($waiter['token'])->getJson('/api/v1/seat-offers?status=OPEN')->assertOk()->json('data.0');
-
-    expect($row['source'])->toBe('driver_resume')
-        ->and($row['offerGroupId'])->not->toBeNull()
-        ->and($row['daysMask'])->toBeInt();
-
-    asUser($waiter['token'])->postJson("/api/v1/seat-offers/groups/{$row['offerGroupId']}/accept")
-        ->assertOk()
-        ->assertJsonPath('meta.offers.0.status', 'ACCEPTED');
-
-    asUser($this->riderToken)->postJson("/api/v1/seat-offers/groups/{$row['offerGroupId']}/accept")->assertNotFound();
-});
-
 it('asks for a seat from alternatives without the points', function () {
     asUser($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/cancel")->assertOk();
 

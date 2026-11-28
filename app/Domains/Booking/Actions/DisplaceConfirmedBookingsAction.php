@@ -54,7 +54,7 @@ use Illuminate\Support\Facades\DB;
  *    wrong here: there is no seat to offer, because the commute itself has stopped. Offering one
  *    would send a "a seat just opened" notice for a journey nobody can take.
  * 3. **It does not restore anything later.** v5: *"Canceled seats never auto-restore."* Resume
- *    offers seats to people the driver chooses — see {@see OfferSeatsToWaitlistMembersAction}.
+ *    offers seats to people the driver chooses — see the driver's own offers.
  */
 final readonly class DisplaceConfirmedBookingsAction
 {

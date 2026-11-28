@@ -65,7 +65,7 @@ it('keeps a grouped offer open for the mornings nobody took', function () {
     $first = patrolWaiting($driver, $commuteId, '01020001001', 'pax-1');
     $second = patrolWaiting($driver, $commuteId, '01020001002', 'pax-2');
 
-    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/commutes/{$commuteId}/waitlist/offers", ['all' => true])->assertOk();
+    offerSeatsOnEveryDay($commuteId);
 
     $firstOffer = SeatOffer::query()->where('seat_request_id', $first['requestId'])->where('scheduled_trip_id', $tripId)->sole();
     $days = SeatOffer::query()->where('seat_request_id', $second['requestId'])->count();
@@ -91,7 +91,7 @@ it('tells a passenger who lost the race exactly that', function () {
     $first = patrolWaiting($driver, $commuteId, '01020001001', 'pax-1');
     $second = patrolWaiting($driver, $commuteId, '01020001002', 'pax-2');
 
-    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/commutes/{$commuteId}/waitlist/offers", ['all' => true])->assertOk();
+    offerSeatsOnEveryDay($commuteId);
 
     $winner = SeatOffer::query()->where('seat_request_id', $first['requestId'])->where('scheduled_trip_id', $tripId)->sole();
     $loser = SeatOffer::query()->where('seat_request_id', $second['requestId'])->where('scheduled_trip_id', $tripId)->sole();

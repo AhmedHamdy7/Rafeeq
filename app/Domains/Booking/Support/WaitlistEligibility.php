@@ -2,13 +2,10 @@
 
 namespace App\Domains\Booking\Support;
 
-use App\Domains\Booking\Actions\AcceptSeatOfferAction;
-use App\Domains\Booking\Actions\OfferSeatsToWaitlistMembersAction;
 use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Shared\Enums\Weekday;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +18,7 @@ use Illuminate\Database\Query\JoinClause;
  *
  *   - a seat frees on one day, so **who is waiting for it?** ({@see OfferSeatToWaitlistAction})
  *   - the driver picks one waiting person on resume, so **which days can she be offered?**
- *     ({@see OfferSeatsToWaitlistMembersAction})
+ *     (the driver's own offers)
  *
  * Written as two queries over one predicate rather than two independent `where` chains. A rule that
  * lived in both places would eventually accept somebody from one direction and refuse her from the
@@ -106,56 +103,6 @@ final class WaitlistEligibility
         }
 
         return in_array(Weekday::of($trip->trip_date), WaitingList::weekdays($request), true);
-    }
-
-    /**
-     * The days this one waiting person could be offered, soonest first.
-     *
-     * Only days that have not started and still have room. A commute that resumes on Wednesday has
-     * Monday and Tuesday in its past; offering those would be offering a lift that has already not
-     * happened.
-     *
-     * 🔴 `seats_taken + seats <= seats_total` is checked here so the driver is not shown an offer
-     * that cannot be honoured — but it is NOT what makes the allocation safe. That happens under
-     * the trip's row lock when somebody accepts ({@see AcceptSeatOfferAction}),
-     * because between this query and her tap the seat can go to anybody.
-     *
-     * @return Builder<ScheduledTrip>
-     */
-    public static function tripsForRequest(SeatRequest $request): Builder
-    {
-        return ScheduledTrip::query()
-            ->where('commute_offer_id', $request->commute_offer_id)
-            ->where('status', ScheduledTripStatus::Scheduled->value)
-            ->where('departure_at', '>', now())
-            ->whereRaw('seats_taken + ? <= seats_total', [$request->seats])
-            ->when(
-                $request->scheduled_trip_id !== null,
-                // A trial asked for one specific day and wants no other.
-                fn (Builder $q) => $q->whereKey($request->scheduled_trip_id),
-            )
-            /*
-             * 🔴 And not the day she said she could not ride (v5 §8), which matters here as well as
-             * in the fan-out: resuming a paused commute offers seats "automatically to available
-             * members", and the driver choosing from her waiting list must not be handed a day the
-             * member has already declared herself out of. Same rule, asked from the other side —
-             * which is the whole reason both questions live in this one class.
-             */
-            ->when(
-                $request->unavailable_on !== null,
-                fn (Builder $q) => $q->where('trip_date', '!=', $request->unavailable_on->toDateString()),
-            )
-            // R-7: none of the days she has paused, and nothing at all for an open-ended pause.
-            ->when(
-                $request->paused_at !== null,
-                fn (Builder $q) => $request->paused_until === null
-                    ? $q->whereRaw('1 = 0')
-                    : $q->where('trip_date', '>', $request->paused_until->toDateString()),
-            )
-            ->orderBy('departure_at')
-            // Standard #42: a tiebreak, so two days departing at the same minute order the same way
-            // every time this runs.
-            ->orderBy('id');
     }
 
     /**

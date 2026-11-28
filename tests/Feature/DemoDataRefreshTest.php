@@ -152,7 +152,8 @@ it('seeds every Driver Requests state and resets them when run again', function 
     );
 
     $inbox = fn (string $state) => $as($state)->getJson('/api/v1/driver/seat-requests')->assertOk()->json('data');
-    $waiting = fn (string $state) => $as($state)->getJson('/api/v1/driver/waitlist')->assertOk()->json();
+    $waiting = fn (string $state) => collect($as($state)->getJson('/api/v1/commutes?status=active')->assertOk()->json('data'))
+        ->flatMap(fn (array $commute) => $as($state)->getJson("/api/v1/driver/commutes/{$commute['id']}/waitlist/by-day")->assertOk()->json('data'));
     $offers = fn (string $state) => $as($state)->getJson('/api/v1/driver/seat-offers')->assertOk()->json('data');
 
     $rows = collect($inbox('REQ-INBOX'));
@@ -164,8 +165,8 @@ it('seeds every Driver Requests state and resets them when run again', function 
         ->and(collect($inbox('REQ-DECIDED'))->pluck('status')->unique()->count())->toBe(11)
         ->and($inbox('REQ-BREAKS-PROMISE')[0]['impact']['canAccept'])->toBeFalse()
         ->and($inbox('REQ-OVER-LIMIT')[0]['impact']['withinLimit'])->toBeFalse()
-        ->and($waiting('WL-DAYS')['meta']['total'])->toBe(3)
-        ->and(collect($waiting('WL-DAYS')['meta']['days'])->pluck('isFull')->contains(true))->toBeTrue()
+        ->and($waiting('WL-DAYS')->flatMap(fn (array $day) => $day['waiting'])->pluck('seatRequestId')->unique()->count())->toBe(3)
+        ->and($waiting('WL-DAYS')->contains(fn (array $day) => $day['seatsTaken'] >= $day['seatsTotal']))->toBeTrue()
         ->and($offers('WL-OFFER-OPEN')[0]['status'])->toBe('OPEN')
         ->and($offers('WL-OFFER-ACCEPTED')[0]['acceptedBy']['publicFirstName'])->toBe('Laila');
 });

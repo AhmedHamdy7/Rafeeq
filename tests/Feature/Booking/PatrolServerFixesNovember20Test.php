@@ -120,7 +120,7 @@ it('names her pending request that a seat offer overlaps', function () {
     ])->assertStatus(201)->json('data.id');
 
     test()->flushHeaders()->withToken($omar)->postJson("/api/v1/driver/seat-requests/{$waitingId}/waitlist")->assertOk();
-    test()->flushHeaders()->withToken($omar)->postJson("/api/v1/driver/commutes/{$omarCommute}/waitlist/offers", ['all' => true])->assertOk();
+    offerSeatsOnEveryDay($omarCommute);
 
     $offers = collect(test()->flushHeaders()->withToken($mariam)->getJson('/api/v1/seat-offers')->assertOk()->json('data'));
 

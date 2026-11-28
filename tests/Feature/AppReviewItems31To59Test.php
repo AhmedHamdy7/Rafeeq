@@ -104,20 +104,6 @@ it('44: puts the commute status on every driver request row and on the single re
     items59As($this->paxToken)->getJson("/api/v1/driver/seat-requests/{$requestId}")->assertNotFound();
 });
 
-it('45: puts the commute status on the driver waiting list rows', function () {
-    $requestId = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
-    items59As($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$requestId}/waitlist")->assertOk();
-
-    pauseCommuteForTest($this->commuteId);
-
-    items59As($this->driverToken)->getJson('/api/v1/driver/waitlist')
-        ->assertOk()
-        ->assertJsonPath('data.0.commuteId', $this->commuteId)
-        ->assertJsonPath('data.0.commuteStatus', 'ACTIVE')
-        ->assertJsonPath('data.0.commuteOperation', 'PAUSED')
-        ->assertJsonPath('data.0.commuteOperationReason', null);
-});
-
 it('48: deletes notifications by id or all, and marks them unread again', function () {
     $one = Notifier::deliverTo($this->pax, NotificationType::BookingCancelled, ['name' => 'Omar', 'date' => '1/12']);
     $two = Notifier::deliverTo($this->pax, NotificationType::BookingCancelled, ['name' => 'Omar', 'date' => '2/12']);

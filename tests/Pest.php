@@ -4,6 +4,8 @@ use App\Domains\Admin\Actions\SyncAdminRolesAction;
 use App\Domains\Admin\Enums\AdminRole;
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Admin\Models\PlatformSetting;
+use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
+use App\Domains\Booking\Enums\SeatOfferScope;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
@@ -879,4 +881,13 @@ function aggregateQueryBudget(string $path): int
         '/api/v1/driver/home' => 74,
         default => AGGREGATE_QUERY_BUDGET,
     };
+}
+
+function offerSeatsOnEveryDay(string $commuteId): string
+{
+    return app(OfferSeatToWaitlistAction::class)->forWeekday(
+        ScheduledTrip::query()->where('commute_offer_id', $commuteId)->where('departure_at', '>', now())->orderBy('trip_date')->get(),
+        SeatOfferScope::OneDate,
+        1,
+    );
 }

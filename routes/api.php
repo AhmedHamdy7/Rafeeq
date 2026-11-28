@@ -825,18 +825,9 @@ Route::prefix('v1')->group(function (): void {
         // C-5: the driver removing ONE passenger — a driver cancellation, with the fee by timing.
         Route::post('driver/bookings/{booking}/cancel', [BookingController::class, 'cancelAsDriver']);
 
-        /*
-         * Her waiting list, and the one place a driver hands out seats herself (Feature 03 v5).
-         *
-         * 🔴 This is v5's named exception to the automatic fan-out. Everywhere else a seat that
-         * frees goes out to everybody waiting and the first acceptance wins; resuming a paused
-         * commute means refilling a whole car for weeks of mornings, and v5 lets her choose — and
-         * favour the passengers she had before. She still only decides WHO may race.
-         */
-        Route::get('driver/waitlist', [WaitlistController::class, 'all']);
+        Route::get('driver/commutes/{commute}/waitlist/by-day', [WaitlistController::class, 'byDay']);
+        Route::delete('driver/waitlist/{seatRequest}', [WaitlistController::class, 'remove']);
         Route::get('driver/seat-offers', [WaitlistController::class, 'offers']);
-        Route::get('driver/commutes/{commute}/waitlist', [WaitlistController::class, 'index']);
-        Route::post('driver/commutes/{commute}/waitlist/offers', [WaitlistController::class, 'offer']);
         Route::delete('driver/seat-offers/{offer}', [WaitlistController::class, 'withdrawOffer']);
 
         /*

@@ -41,43 +41,6 @@ final class DriverSeatOffers
             ->all();
     }
 
-    public static function latestForRequests(Collection $seatRequestIds): array
-    {
-        if ($seatRequestIds->isEmpty()) {
-            return [];
-        }
-
-        $offers = SeatOffer::query()
-            ->whereIn('seat_request_id', $seatRequestIds->all())
-            ->whereIn('scheduled_trip_id', ScheduledTrip::query()
-                ->where('departure_at', '>', now())
-                ->where('status', ScheduledTripStatus::Scheduled->value)
-                ->select('id'))
-            ->with('scheduledTrip')
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
-
-        $accepted = SeatOffer::query()
-            ->whereIn('release_event_id', $offers->pluck('release_event_id')->unique()->all())
-            ->where('status', SeatOfferStatus::Accepted->value)
-            ->pluck('release_event_id')
-            ->flip();
-
-        $latest = [];
-
-        foreach ($offers as $offer) {
-            $latest[$offer->seat_request_id] = [
-                'id' => (string) $offer->getKey(),
-                'tripId' => $offer->scheduled_trip_id,
-                'date' => $offer->scheduledTrip->trip_date->toDateString(),
-                'status' => self::visibleStatus($offer->status, $accepted->has($offer->release_event_id)),
-            ];
-        }
-
-        return $latest;
-    }
-
     private static function round(Collection $offers): array
     {
         $trip = $offers->first()->scheduledTrip;

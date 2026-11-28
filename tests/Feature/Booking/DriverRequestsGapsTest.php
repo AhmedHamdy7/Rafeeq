@@ -165,49 +165,9 @@ it('filters the inbox by status and counts the filtered list', function () {
         ->assertStatus(422);
 });
 
-it('lists the waiting list across commutes with the new row fields and day chips', function () {
-    $second = readyCommute($this->driverToken, Vehicle::sole()->id, ['seatsTotal' => 2], ['departureTime' => '17:30:00', 'promisedArrivalTime' => '18:30:00']);
-    test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$second}/publish")->assertOk();
-    $secondTrip = ScheduledTrip::query()->where('commute_offer_id', $second)->orderBy('trip_date')->firstOrFail();
-
-    $first = driverWaitlistMember($this->driverToken, $this->commuteId, $this->trip->id, '01112223366', 'pax-3');
-    driverWaitlistMember($this->driverToken, $second, $secondTrip->id, '01112223377', 'pax-4');
-
-    SeatRequest::query()->whereKey($first)->update(['unavailable_on' => now('Africa/Cairo')->toDateString()]);
-    $this->trip->forceFill(['seats_taken' => $this->trip->seats_total])->save();
-
-    $response = test()->withToken($this->driverToken)->getJson('/api/v1/driver/waitlist')->assertOk();
-    $row = collect($response->json('data'))->firstWhere('seatRequestId', $first);
-    $chip = collect($response->json('meta.days'))->firstWhere('tripId', $this->trip->id);
-
-    expect($response->json('meta.total'))->toBe(2)
-        ->and($response->json('meta.waitingCount'))->toBe(2)
-        ->and($row['pickup']['label'])->toBe('Ring Road, Rehab exit')
-        ->and($row['dropoff']['label'])->toBe('Mehwar, Sheikh Zayed')
-        ->and($row['availableToday'])->toBeFalse()
-        ->and($row['tripDate'])->toBe($this->trip->trip_date->toDateString())
-        ->and($row['offer'])->toBeNull()
-        ->and($chip['isFull'])->toBeTrue();
-
-    $day = test()->withToken($this->driverToken)
-        ->getJson("/api/v1/driver/waitlist?tripId={$this->trip->id}")
-        ->assertOk();
-
-    expect(collect($day->json('data'))->pluck('seatRequestId')->all())->toBe([$first]);
-});
-
-it('refuses a day chip from another driver', function () {
-    $other = approvedDriver('01099998888', 'dev-2', 2);
-
-    test()->withToken($other)
-        ->getJson("/api/v1/driver/waitlist?tripId={$this->trip->id}")
-        ->assertNotFound();
-});
-
 it('answers empty waiting list and offers for a driver with no commute', function () {
     $newcomer = verifiedPassenger('01112223388', device: 'pax-5');
 
-    test()->withToken($newcomer)->getJson('/api/v1/driver/waitlist')->assertOk()->assertJsonPath('meta.total', 0)->assertJsonPath('meta.days', []);
     test()->withToken($newcomer)->getJson('/api/v1/driver/seat-offers')->assertOk()->assertJsonPath('data', []);
     test()->withToken($newcomer)->getJson('/api/v1/driver/seat-requests')->assertOk()->assertJsonPath('meta.total', 0);
 });
@@ -240,11 +200,6 @@ it('reads a decline as still offered until someone accepts', function () {
 
     expect(collect($round['members'])->pluck('status')->unique()->all())->toBe(['OFFERED'])
         ->and($round['acceptedBy'])->toBeNull();
-
-    $rows = test()->withToken($this->driverToken)->getJson('/api/v1/driver/waitlist')->json('data');
-
-    expect(collect($rows)->firstWhere('seatRequestId', $mona)['offer']['status'])->toBe('OFFERED')
-        ->and(collect($rows)->firstWhere('seatRequestId', $laila)['offer']['date'])->toBe($this->trip->trip_date->toDateString());
 });
 
 it('does not list offers for a day that has left', function () {
@@ -264,11 +219,12 @@ it('uses the moment she joined the list on both shapes', function () {
 
     test()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$id}/waitlist")->assertOk();
 
-    $asDriver = test()->withToken($this->driverToken)->getJson('/api/v1/driver/waitlist')->json('data.0.joinedWaitlistAt');
+    $days = test()->withToken($this->driverToken)->getJson("/api/v1/driver/commutes/{$this->commuteId}/waitlist/by-day")->json('data');
+    $asDriver = collect($days)->flatMap(fn (array $day) => $day['waiting'])->firstWhere('seatRequestId', $id)['joinedAt'];
     $asPassenger = test()->withToken($passenger)->getJson('/api/v1/seat-requests')->json('data.0.joinedWaitlistAt');
-    $answered = SeatRequest::query()->findOrFail($id)->responded_at->toIso8601String();
+    $answered = SeatRequest::query()->findOrFail($id)->responded_at;
 
-    expect($asDriver)->toBe($answered)->and($asPassenger)->toBe($answered);
+    expect($asDriver)->toBe($answered->toDateString())->and($asPassenger)->toBe($answered->toIso8601String());
 });
 
 it('costs each advertised stop for a counteroffer', function () {

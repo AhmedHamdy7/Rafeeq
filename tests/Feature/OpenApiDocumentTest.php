@@ -382,7 +382,8 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/driver/seat-requests/{seatRequest}',
         'GET /v1/driver/seat-requests/{seatRequest}/counteroffer-options',
         'GET /v1/driver/seat-offers',
-        'GET /v1/driver/waitlist',
+        'GET /v1/driver/commutes/{commute}/waitlist/by-day',
+        'DELETE /v1/driver/waitlist/{seatRequest}',
         'POST /v1/driver/seat-requests/{seatRequest}/approve',
         'POST /v1/driver/seat-requests/{seatRequest}/reject',
         'POST /v1/driver/seat-request-groups/{group}/approve',
@@ -423,8 +424,6 @@ it('generates a document describing every /v1 route', function () {
          * Her waiting list, and v5's named exception to the automatic fan-out: on resume the driver
          * chooses who to offer seats to, and may take back an offer nobody has accepted.
          */
-        'GET /v1/driver/commutes/{commute}/waitlist',
-        'POST /v1/driver/commutes/{commute}/waitlist/offers',
         'DELETE /v1/driver/seat-offers/{offer}',
 
         /*
