@@ -113,8 +113,8 @@ it('45: puts the commute status on the driver waiting list rows', function () {
 });
 
 it('48: deletes notifications by id or all, and marks them unread again', function () {
-    $one = Notifier::send($this->pax, NotificationType::BookingCancelled, ['name' => 'Omar', 'date' => '1/12']);
-    $two = Notifier::send($this->pax, NotificationType::BookingCancelled, ['name' => 'Omar', 'date' => '2/12']);
+    $one = Notifier::deliverTo($this->pax, NotificationType::BookingCancelled, ['name' => 'Omar', 'date' => '1/12']);
+    $two = Notifier::deliverTo($this->pax, NotificationType::BookingCancelled, ['name' => 'Omar', 'date' => '2/12']);
     $before = items59As($this->paxToken)->getJson('/api/v1/notifications')->json('meta.unreadCount');
 
     items59As($this->paxToken)->deleteJson('/api/v1/notifications', ['ids' => [$one->id]])

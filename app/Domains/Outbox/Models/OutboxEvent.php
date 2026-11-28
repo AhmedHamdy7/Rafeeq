@@ -29,6 +29,7 @@ class OutboxEvent extends Model
             'type' => OutboxEventType::class,
             'payload' => 'array',
             'occurred_at' => 'datetime',
+            'available_at' => 'datetime',
             'published_at' => 'datetime',
             'attempts' => 'integer',
         ];
@@ -42,6 +43,19 @@ class OutboxEvent extends Model
     public function scopePending(Builder $query): Builder
     {
         return $query->whereNull('published_at')->orderBy('occurred_at')->orderBy('id');
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     */
+    public function scopeDue(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $due) => $due->whereNull('available_at')->orWhere('available_at', '<=', now()));
+    }
+
+    public function isDue(): bool
+    {
+        return $this->available_at === null || ! $this->available_at->isFuture();
     }
 
     /**

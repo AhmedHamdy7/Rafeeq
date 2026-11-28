@@ -121,8 +121,7 @@ it('announces a freed seat on the day’s channel, carrying the id its offers ca
         ->and($event->payload['seatCount'])->toBe(1)
         ->and($event->payload['releaseEventId'])->toBe($offer->release_event_id)
         ->and($event->channel)->toBe("occurrence.{$this->trip->id}")
-        // Recorded, not sent: the row is written with the fact and a separate pass delivers it.
-        ->and($event->published_at)->toBeNull();
+        ->and($event->published_at)->not->toBeNull();
 });
 
 /**
@@ -132,7 +131,7 @@ it('announces a freed seat on the day’s channel, carrying the id its offers ca
 it('announces nothing when nobody is waiting', function () {
     app(OfferSeatToWaitlistAction::class)->forTrip($this->trip, 1);
 
-    expect(OutboxEvent::query()->count())->toBe(0);
+    expect(OutboxEvent::query()->where('type', '!=', OutboxEventType::Notification->value)->count())->toBe(0);
 });
 
 /**
@@ -223,7 +222,7 @@ it('puts no names or numbers in any payload', function () {
     test()->flushHeaders()->withToken($this->riderToken)
         ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
 
-    $events = OutboxEvent::query()->get();
+    $events = OutboxEvent::query()->where('type', '!=', OutboxEventType::Notification->value)->get();
 
     expect($events)->not->toBeEmpty();
 
@@ -249,15 +248,15 @@ it('puts no names or numbers in any payload', function () {
 it('marks an event published once it has gone out', function () {
     Event::fake([OutboxEventPublished::class]);
 
-    OutboxEvent::factory()->count(3)->create();
+    $ids = OutboxEvent::factory()->count(3)->create()->modelKeys();
 
     expect(app(PublishOutboxAction::class)->execute())->toBe(3);
 
     Event::assertDispatchedTimes(OutboxEventPublished::class, 3);
 
     expect(OutboxEvent::query()->pending()->count())->toBe(0)
-        ->and(OutboxEvent::query()->whereNotNull('published_at')->count())->toBe(3)
-        ->and(OutboxEvent::query()->where('attempts', 1)->count())->toBe(3);
+        ->and(OutboxEvent::query()->whereKey($ids)->whereNotNull('published_at')->count())->toBe(3)
+        ->and(OutboxEvent::query()->whereKey($ids)->where('attempts', 1)->count())->toBe(3);
 });
 
 /**

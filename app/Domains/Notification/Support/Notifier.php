@@ -11,6 +11,8 @@ use App\Domains\Notification\Enums\NotificationChannel;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Jobs\DeliverPushNotification;
 use App\Domains\Notification\Models\Notification;
+use App\Domains\Outbox\Enums\OutboxEventType;
+use App\Domains\Outbox\Support\Outbox;
 
 /**
  * 🔒 The one way the platform tells a member something (Chapter 11).
@@ -18,7 +20,8 @@ use App\Domains\Notification\Models\Notification;
  * Every producer — an operator picking up an SOS, a driver approving a seat — calls this and
  * nothing else, so three rules hold everywhere at once:
  *
- * 1. **The inbox row is written in the caller's transaction.** If the approval rolls back, so
+ * 1. **An outbox row is recorded in the caller's transaction** (0.3 of the 2026-11-28 brief); the
+ *    publisher writes the inbox row and queues the push after commit. If the approval rolls back, so
  *    does "your seat is approved". A message about something that did not happen is worse than
  *    no message.
  * 2. **The push goes AFTER commit**, on the queue (`afterCommit`). A phone buzzing for an
@@ -73,10 +76,53 @@ final class Notifier
     }
 
     /**
-     * @param  array<string, string|int>  $params  substituted into the wording
-     * @param  array<string, string>  $data  deep-link payload for the client (ids, never names)
+     * @param  array<string, string|int>  $params
+     * @param  array<string, string>  $data
      */
-    public static function send(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null): ?Notification
+    public static function send(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null, ?string $dedupeKey = null): void
+    {
+        Outbox::record(
+            OutboxEventType::Notification,
+            Outbox::userChannel((string) $user->id),
+            [
+                'userId' => (string) $user->id,
+                'notificationType' => $type->value,
+                'params' => $params,
+                'data' => array_map('strval', $data),
+                'quiet' => $quiet,
+                'wording' => $wording,
+            ],
+            $dedupeKey,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public static function deliver(array $payload): ?Notification
+    {
+        $user = User::query()->find($payload['userId'] ?? null);
+        $type = NotificationType::tryFrom((string) ($payload['notificationType'] ?? ''));
+
+        if ($user === null || $type === null) {
+            return null;
+        }
+
+        return self::deliverTo(
+            $user,
+            $type,
+            (array) ($payload['params'] ?? []),
+            (array) ($payload['data'] ?? []),
+            (bool) ($payload['quiet'] ?? false),
+            isset($payload['wording']) ? (string) $payload['wording'] : null,
+        );
+    }
+
+    /**
+     * @param  array<string, string|int>  $params
+     * @param  array<string, string>  $data
+     */
+    public static function deliverTo(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null): ?Notification
     {
         $category = $type->category();
         $locale = $user->preferred_language ?: config('app.locale');
@@ -91,7 +137,6 @@ final class Notifier
 
         if (NotificationPreferences::allows($user, $category, NotificationChannel::InApp)) {
             $inbox = self::row($user, $type, NotificationChannel::InApp, $title, $body, $data);
-            // In the inbox is delivered: there is nothing further for it to wait on.
             $inbox->forceFill(['sent_at' => now()])->save();
         }
 

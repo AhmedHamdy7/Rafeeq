@@ -139,7 +139,9 @@ it('tells the phone what kind of notification it is, next to the ids', function 
     $user = User::factory()->create();
     Device::factory()->for($user)->create(['push_token' => 'live-token']);
 
-    $inbox = Notifier::send($user, NotificationType::DriverArrived, params: ['name' => 'Omar'], data: ['tripId' => 't1']);
+    Notifier::send($user, NotificationType::DriverArrived, params: ['name' => 'Omar'], data: ['tripId' => 't1']);
+
+    $inbox = Notification::query()->where('user_id', $user->id)->where('channel', 'in_app')->sole();
 
     // The push also names the inbox row it belongs to, so a tap can mark that one read.
     Http::assertSent(function (Request $request) use ($inbox): bool {

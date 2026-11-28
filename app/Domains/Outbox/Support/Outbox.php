@@ -4,6 +4,7 @@ namespace App\Domains\Outbox\Support;
 
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Outbox\Enums\OutboxEventType;
+use App\Domains\Outbox\Jobs\PublishOutboxEvent;
 use App\Domains\Outbox\Models\OutboxEvent;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -49,6 +50,7 @@ final class Outbox
         array $payload,
         ?string $dedupeKey = null,
         ?CarbonImmutable $occurredAt = null,
+        ?CarbonImmutable $availableAt = null,
     ): ?OutboxEvent {
         /*
          * Checked before inserting as well as being enforced by the unique index. The index is
@@ -69,7 +71,16 @@ final class Outbox
             'payload' => $payload,
             'dedupe_key' => $dedupeKey,
             'occurred_at' => $occurredAt ?? CarbonImmutable::now(),
+            'available_at' => $availableAt,
         ])->save();
+
+        $job = PublishOutboxEvent::dispatch($event->id)
+            ->onQueue((string) config('rafeeq.outbox.queue'))
+            ->afterCommit();
+
+        if ($availableAt !== null && $availableAt->isFuture()) {
+            $job->delay($availableAt);
+        }
 
         return $event;
     }

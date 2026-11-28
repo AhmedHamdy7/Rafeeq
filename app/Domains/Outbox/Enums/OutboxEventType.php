@@ -47,4 +47,13 @@ enum OutboxEventType: string
 
     /** A confirmed seat ended. */
     case BookingCancelled = 'booking.cancelled';
+
+    case CardUpdated = 'card.updated';
+
+    case Notification = 'notification';
+
+    public function broadcasts(): bool
+    {
+        return $this !== self::Notification;
+    }
 }

@@ -140,7 +140,7 @@ final class TestingTripsController extends Controller
         $startedAt = now()->startOfSecond();
         $pushTokens = $user->devices()->whereNull('revoked_at')->whereNotNull('push_token')->count();
 
-        $notification = Notifier::send(
+        $notification = Notifier::deliverTo(
             $user,
             $type,
             params: [...['name' => 'Nour', 'date' => now()->format('j/n'), 'days' => '3'], ...($data['params'] ?? [])],

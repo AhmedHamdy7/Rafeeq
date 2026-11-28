@@ -1108,6 +1108,8 @@ return [
          * nothing is read off them afterwards.
          */
         'keep_published_days' => 14,
+
+        'queue' => env('RAFEEQ_OUTBOX_QUEUE', 'high'),
     ],
 
     /*
