@@ -7,8 +7,10 @@ use App\Domains\Booking\Enums\BookingEventType;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
+use App\Domains\Booking\Enums\SeatOfferScope;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
+use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Enums\SwitchReason;
 use App\Domains\Booking\Enums\SwitchScope;
@@ -28,6 +30,8 @@ use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\ScheduleLock;
 use App\Domains\Group\Actions\AddMemberToGroupAction;
+use App\Domains\Group\Enums\GroupMemberStatus;
+use App\Domains\Group\Models\GroupMember;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Outbox\Enums\OutboxEventType;
@@ -37,6 +41,7 @@ use App\Domains\Payment\Support\FeeSettings;
 use App\Domains\Payment\Support\PassengerDebt;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
 use App\Domains\Reliability\Support\ReliabilityLedger;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -170,7 +175,7 @@ final readonly class AcceptSeatOfferAction
 
             $groupedDay = $offer->source === SeatOfferSource::DriverResume && $request?->status === SeatRequestStatus::Approved;
 
-            if ($request === null || ($request->status !== SeatRequestStatus::Waitlisted && ! $groupedDay)) {
+            if ($request === null || ($request->status !== SeatRequestStatus::Waitlisted && ! $groupedDay && ! $this->stillWaitsFor($request, $offer, $trip))) {
                 throw DomainException::of(ErrorCode::SeatOfferClosed, fields: [
                     'status' => [SeatOfferStatus::Ineligible->value],
                 ]);
@@ -249,7 +254,7 @@ final readonly class AcceptSeatOfferAction
                 'responded_at' => now(),
             ])->save();
 
-            WaitingList::leave($request);
+            WaitingList::afterSeatTaken($request, $offer->scope, Weekday::of($trip->trip_date));
 
             $offer->loadMissing('scheduledTrip.commuteOffer');
             $group = $this->addMember->groupFor($trip->commuteOffer);
@@ -267,7 +272,7 @@ final readonly class AcceptSeatOfferAction
             // {@see BuildNavigationItineraryAction} on why a provider call cannot happen here.
             $this->itinerary->bump($trip->getKey());
 
-            $this->addMember->execute($standing ?? $request, $trip->commuteOffer);
+            $this->addMember->withDays($standing ?? $request, $trip->commuteOffer, $this->committedDays($standing ?? $request, $offer, $trip, (string) $group->getKey()));
 
             $released = [];
 
@@ -381,6 +386,10 @@ final readonly class AcceptSeatOfferAction
 
             if ($replaced !== null) {
                 $this->tellDriverReplaced($trip, $request, NotificationType::SeatReplacementAccepted);
+            }
+
+            if ($offer->head_start_until !== null) {
+                $this->tellDriverSwapTaken($trip, $request, $offer);
             }
 
             CardChanges::of((string) $request->passenger_user_id, CardKind::SeatOffer, (string) $offer->getKey())
@@ -651,6 +660,54 @@ final readonly class AcceptSeatOfferAction
                 'name' => $request->passenger?->public_first_name ?? '',
                 'date' => $trip->trip_date->format('j/n'),
             ], ['tripId' => $trip->getKey()]);
+        }
+    }
+
+    private function stillWaitsFor(SeatRequest $request, SeatOffer $offer, ScheduledTrip $trip): bool
+    {
+        if ($request->status !== SeatRequestStatus::Approved) {
+            return false;
+        }
+
+        return in_array(Weekday::of($trip->trip_date), WaitingList::weekdays($request), true)
+            || SeatOffer::query()
+                ->where('release_event_id', $offer->release_event_id)
+                ->where('seat_request_id', $request->getKey())
+                ->where('status', SeatOfferStatus::Accepted->value)
+                ->exists();
+    }
+
+    private function committedDays(SeatRequest $member, SeatOffer $offer, ScheduledTrip $trip, string $groupId): ?int
+    {
+        if ($offer->source === SeatOfferSource::DriverResume || $member->commitment !== SeatRequestCommitment::EveryWeek) {
+            return $member->requested_days_mask;
+        }
+
+        $current = GroupMember::query()
+            ->where('commute_group_id', $groupId)
+            ->where('user_id', $member->passenger_user_id)
+            ->where('status', GroupMemberStatus::Active->value)
+            ->value('committed_days_mask');
+
+        if ($offer->scope === SeatOfferScope::EveryWeekday) {
+            return (int) $current | Weekday::of($trip->trip_date)->bit();
+        }
+
+        return $current === null ? null : (int) $current;
+    }
+
+    private function tellDriverSwapTaken(ScheduledTrip $trip, SeatRequest $request, SeatOffer $offer): void
+    {
+        $driver = $trip->commuteOffer?->driverProfile?->user;
+
+        if ($driver !== null) {
+            Notifier::send($driver, NotificationType::SwapOfferTaken, [
+                'name' => $request->passenger?->public_first_name ?? '',
+            ], [
+                'tripId' => $trip->getKey(),
+                'commuteId' => $trip->commute_offer_id,
+                'seatRequestId' => $request->getKey(),
+            ], dedupeKey: "swap_offer_taken:{$offer->release_event_id}");
         }
     }
 

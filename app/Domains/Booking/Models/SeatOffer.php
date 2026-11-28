@@ -3,9 +3,11 @@
 namespace App\Domains\Booking\Models;
 
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
+use App\Domains\Booking\Enums\SeatOfferScope;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Shared\Enums\Weekday;
 use Database\Factories\SeatOfferFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -25,6 +27,10 @@ class SeatOffer extends Model
     /** @use HasFactory<SeatOfferFactory> */
     use HasFactory, HasUlids;
 
+    protected $attributes = [
+        'scope' => 'one_date',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -32,7 +38,17 @@ class SeatOffer extends Model
             'source' => SeatOfferSource::class,
             'closed_reason' => SeatOfferClosedReason::class,
             'closed_at' => 'datetime',
+            'scope' => SeatOfferScope::class,
+            'weekday' => Weekday::class,
+            'from_date' => 'date',
+            'head_start_until' => 'datetime',
+            'widened_at' => 'datetime',
         ];
+    }
+
+    public function hasHeadStart(): bool
+    {
+        return $this->head_start_until !== null && $this->widened_at === null;
     }
 
     public function scheduledTrip(): BelongsTo

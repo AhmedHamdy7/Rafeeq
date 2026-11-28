@@ -5,7 +5,8 @@ namespace App\Http\Controllers\Api\V1\Booking;
 use App\Domains\Booking\Actions\AcceptSeatOfferAction;
 use App\Domains\Booking\Actions\DeclineSeatOfferAction;
 use App\Domains\Booking\Enums\BookingStatus;
-use App\Domains\Booking\Enums\SeatOfferSource;
+use App\Domains\Booking\Enums\SeatOfferScope;
+use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Enums\SwitchReason;
 use App\Domains\Booking\Enums\SwitchScope;
 use App\Domains\Booking\Models\Booking;
@@ -69,29 +70,7 @@ final class SeatOfferController extends Controller
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::SeatOfferClosed, ErrorCode::RidingSuspendedForDebt)]
     public function acceptGroup(Request $request, string $group, AcceptSeatOfferAction $action): JsonResponse
     {
-        $offers = $this->groupOffers($request, $group);
-        $bookings = [];
-        $results = [];
-
-        foreach ($offers as $offer) {
-            if (! $offer->status->isLive()) {
-                $results[] = ['offerId' => $offer->id, 'status' => strtoupper($offer->status->value), 'bookingId' => null, 'error' => null];
-
-                continue;
-            }
-
-            try {
-                $accepted = $action->execute($offer, null, SwitchReason::Voluntary, false, SwitchScope::ThisDate);
-                $bookings[] = $accepted->booking;
-                $results[] = ['offerId' => $offer->id, 'status' => 'ACCEPTED', 'bookingId' => $accepted->booking->id, 'error' => null];
-            } catch (DomainException $e) {
-                if ($e->errorCode === ErrorCode::RidingSuspendedForDebt) {
-                    throw $e;
-                }
-
-                $results[] = ['offerId' => $offer->id, 'status' => strtoupper((string) ($offer->fresh()?->status->value ?? 'closed')), 'bookingId' => null, 'error' => $e->errorCode->value];
-            }
-        }
+        [$bookings, $results] = $this->acceptAll($this->groupOffers($request, $group), $action);
 
         if ($bookings === []) {
             throw DomainException::of(ErrorCode::SeatOfferClosed, fields: [
@@ -122,6 +101,37 @@ final class SeatOfferController extends Controller
         return ApiResponse::success(SeatOfferResource::collection($fresh));
     }
 
+    /**
+     * @return array{0: list<Booking>, 1: list<array{offerId: string, status: string, bookingId: string|null, error: string|null}>}
+     */
+    private function acceptAll(Collection $offers, AcceptSeatOfferAction $action): array
+    {
+        $bookings = [];
+        $results = [];
+
+        foreach ($offers as $offer) {
+            if (! $offer->status->isLive()) {
+                $results[] = ['offerId' => (string) $offer->id, 'status' => strtoupper($offer->status->value), 'bookingId' => null, 'error' => null];
+
+                continue;
+            }
+
+            try {
+                $accepted = $action->execute($offer, null, SwitchReason::Voluntary, false, SwitchScope::ThisDate);
+                $bookings[] = $accepted->booking;
+                $results[] = ['offerId' => (string) $offer->id, 'status' => 'ACCEPTED', 'bookingId' => (string) $accepted->booking->id, 'error' => null];
+            } catch (DomainException $e) {
+                if ($e->errorCode === ErrorCode::RidingSuspendedForDebt) {
+                    throw $e;
+                }
+
+                $results[] = ['offerId' => (string) $offer->id, 'status' => strtoupper((string) ($e->fields['status'][0] ?? $offer->fresh()?->status->value ?? 'closed')), 'bookingId' => null, 'error' => $e->errorCode->value];
+            }
+        }
+
+        return [$bookings, $results];
+    }
+
     private function ownOffers(Request $request): Builder
     {
         return SeatOffer::query()->whereHas('seatRequest', fn ($query) => $query
@@ -135,7 +145,6 @@ final class SeatOfferController extends Controller
     {
         $offers = $this->ownOffers($request)
             ->where('release_event_id', $group)
-            ->where('source', SeatOfferSource::DriverResume->value)
             ->with('scheduledTrip')
             ->get()
             ->sortBy(fn (SeatOffer $offer): string => (string) $offer->scheduledTrip?->departure_at?->toIso8601String())
@@ -196,6 +205,10 @@ final class SeatOfferController extends Controller
          *
          * A 404-shaped miss for the same reason as the offer: a 403 would confirm the id exists.
          */
+        if ($target->scope === SeatOfferScope::EveryWeekday && ! $request->filled('switchFromBookingId')) {
+            return $this->acceptWeekday($request, $target, $action);
+        }
+
         $switchFrom = null;
 
         if ($request->filled('switchFromBookingId')) {
@@ -247,6 +260,32 @@ final class SeatOfferController extends Controller
      * usually because somebody accepted first, which `error.fields.status` says. Show that rather
      * than treating her tap as having failed.
      */
+    private function acceptWeekday(Request $request, SeatOffer $target, AcceptSeatOfferAction $action): JsonResponse
+    {
+        $offers = $this->ownOffers($request)
+            ->where('release_event_id', $target->release_event_id)
+            ->where('seat_request_id', $target->seat_request_id)
+            ->where('weekday', $target->weekday?->value)
+            ->with('scheduledTrip')
+            ->get()
+            ->sortBy(fn (SeatOffer $offer): string => (string) $offer->scheduledTrip?->departure_at?->toIso8601String())
+            ->values();
+
+        [$bookings, $results] = $this->acceptAll($offers, $action);
+
+        $mine = collect($results)->firstWhere('offerId', (string) $target->id);
+
+        if ($bookings === [] || $mine === null || $mine['bookingId'] === null) {
+            throw DomainException::of(ErrorCode::SeatOfferClosed, fields: [
+                'status' => [strtolower((string) ($mine['status'] ?? SeatOfferStatus::Closed->value))],
+            ]);
+        }
+
+        $booking = collect($bookings)->firstWhere('id', $mine['bookingId']);
+
+        return ApiResponse::success(new BookingResource($booking), meta: ['releasedDates' => [], 'offers' => $results]);
+    }
+
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::SeatOfferClosed)]
     public function decline(Request $request, string $offer, DeclineSeatOfferAction $action): JsonResponse
     {

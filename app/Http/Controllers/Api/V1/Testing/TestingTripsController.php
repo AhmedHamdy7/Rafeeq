@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Testing;
 
+use App\Domains\Booking\Actions\WidenSeatOffersAction;
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Models\Booking;
@@ -90,6 +91,35 @@ final class TestingTripsController extends Controller
             };
 
         SeatOfferClosure::close($target, $status, $reason);
+
+        return ApiResponse::success(new SeatOfferResource($target->fresh()->load(SeatOfferResource::relations())));
+    }
+
+    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ServiceUnavailable)]
+    public function widenOffer(Request $request, string $offer, WidenSeatOffersAction $action): JsonResponse
+    {
+        $user = TestAccounts::assertAllowed($request->user());
+
+        $target = SeatOffer::query()
+            ->whereKey($offer)
+            ->where(fn ($query) => $query
+                ->whereHas('seatRequest', fn ($request) => $request->where('passenger_user_id', $user->id))
+                ->orWhereHas('scheduledTrip.commuteOffer', fn ($commute) => $commute->where('driver_profile_id', $user->id)))
+            ->first()
+            ?? throw DomainException::of(ErrorCode::NotFound);
+
+        $rows = SeatOffer::query()
+            ->where('release_event_id', $target->release_event_id)
+            ->where('seat_request_id', $target->seat_request_id)
+            ->whereNotNull('head_start_until')
+            ->whereNull('widened_at')
+            ->pluck('id');
+
+        SeatOffer::query()->whereIn('id', $rows->all())->update(['head_start_until' => now()]);
+
+        foreach ($rows as $id) {
+            $action->widen((string) $id);
+        }
 
         return ApiResponse::success(new SeatOfferResource($target->fresh()->load(SeatOfferResource::relations())));
     }

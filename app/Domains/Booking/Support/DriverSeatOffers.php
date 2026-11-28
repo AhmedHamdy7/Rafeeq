@@ -31,7 +31,7 @@ final class DriverSeatOffers
             ->get();
 
         return $offers
-            ->groupBy('release_event_id')
+            ->groupBy(fn (SeatOffer $offer): string => $offer->release_event_id.'|'.$offer->scheduled_trip_id)
             ->map(fn (Collection $round): array => self::round($round))
             ->when($statuses !== [], fn (Collection $rounds) => $rounds->filter(
                 fn (array $round): bool => in_array($round['status'], $statuses, true),

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
+use App\Domains\Booking\Enums\SeatOfferScope;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Models\Booking;
@@ -11,6 +12,7 @@ use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\WaitingList;
+use App\Domains\Card\Support\SeatOfferCardState;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -107,8 +109,14 @@ final class SeatOfferResource extends JsonResource
             'source' => $this->source()->value,
             'isPreviousPassenger' => $this->isPreviousPassenger(),
             'commitment' => $seatRequest?->commitment?->value,
-            'offerGroupId' => $this->source() === SeatOfferSource::DriverResume ? $this->release_event_id : null,
-            'daysMask' => $this->source() === SeatOfferSource::DriverResume ? $this->groupDaysMask() : null,
+            'offerGroupId' => $this->release_event_id,
+            'daysMask' => $this->isGrouped() ? $this->groupDaysMask() : null,
+            'scope' => $this->resource->scope->value,
+            'weekday' => $this->resource->weekday?->value,
+            'fromDate' => $this->resource->from_date?->toDateString(),
+            'firstToTake' => ! $this->resource->hasHeadStart(),
+            'headStartUntil' => $this->resource->hasHeadStart() ? $this->resource->head_start_until?->toIso8601String() : null,
+            'card' => SeatOfferCardState::forPassenger($this->status, $this->source(), $this->updated_at)->toArray(),
 
             'closedReason' => $this->closedReason()?->value,
             'passedPointLabel' => $this->closedReason() === SeatOfferClosedReason::CarPassed
@@ -131,6 +139,11 @@ final class SeatOfferResource extends JsonResource
                     collect([$trip->loadMissing('commuteOffer')]),
                 )->first()?->id,
         ];
+    }
+
+    private function isGrouped(): bool
+    {
+        return $this->source() === SeatOfferSource::DriverResume || $this->resource->scope === SeatOfferScope::EveryWeekday;
     }
 
     private function source(): SeatOfferSource

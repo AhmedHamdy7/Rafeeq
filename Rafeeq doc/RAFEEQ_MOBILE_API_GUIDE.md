@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **297 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**296 endpoints live** and tested, across the 47 designed screens:
+**297 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -978,6 +978,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /testing/ratings/reports/{report}/decide` | 4.17 Testing (staging only) |
 | `DELETE /testing/driver/vehicles/{vehicle}` | 4.17 Testing (staging only) |
 | `POST /testing/seat-offers/{offer}/close` | 4.17 Testing (staging only) |
+| `POST /testing/seat-offers/{offer}/widen-now` | 4.17 Testing (staging only) |
 | `POST /testing/undo/{token}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/commute-demands/{demand}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/bookings/{booking}/dispute/decide` | 4.17 Testing (staging only) |
@@ -3231,15 +3232,25 @@ paged with `perPage`, and an unknown status → `422`.
 | `source` | `seat_freed` (a seat came free, everybody waiting was offered it) · `driver_resume` (the driver chose her on resume, COM-33) · `replacement` (the driver offered her a named passenger's seat). |
 | `isPreviousPassenger` | She has held a seat on this commute before. "Previous passenger". |
 | `commitment` | `one_ride` · `every_week`, from her waiting request. |
-| `offerGroupId` | Only on `driver_resume`: every row of one resume offer to her shares it. Draw them as one card. `null` otherwise. |
-| `daysMask` | Only on `driver_resume`: the weekdays of that group, same bits as `requestedDaysMask` (Sat 1, Sun 2, Mon 4, Tue 8, Wed 16, Thu 32, Fri 64). `null` otherwise. |
+| `offerGroupId` | The release this row belongs to: every row of one offer to her shares it (a weekly offer, a resume). Draw rows with the same id as one card and take them with the group calls. |
+| `daysMask` | On `every_weekday` and `driver_resume` rows: the weekdays of that group, same bits as `requestedDaysMask` (Sat 1, Sun 2, Mon 4, Tue 8, Wed 16, Thu 32, Fri 64). `null` otherwise. |
+| `scope` | `one_date` (a seat on this one date, P4.4) · `every_weekday` (this weekday every week from `fromDate`, P4.4c "Thursdays are now part of your weekly seat"). |
+| `weekday` · `fromDate` | On `every_weekday`: the weekday (`sat` … `fri`) and the first date. `null` on `one_date`. |
+| `firstToTake` | `true` when everyone on the waiting list was offered it and the first to take it wins (P4.4b). `false` during a swap's head start: she alone has it for now. |
+| `headStartUntil` | While `firstToTake` is `false`: when it goes to everyone (after `booking.swap_offer_wait_minutes`, 60, or `booking.swap_offer_widen_hours_before`, 12 h, before the ride, whichever is first). `null` otherwise. |
+| `card` | The A-01 card (1.12): `NEEDS_YOU` + `seat_offered` / `seat_back_offered` while `OPEN`. |
 | `closedReason` | `null` while `OPEN` or `ACCEPTED`. Else `car_passed` · `already_booked` · `seat_taken` · `declined` · `withdrawn_by_driver` · `request_withdrawn` · `day_cancelled` · `commute_paused` · `commute_deleted` · `vehicle_replaced` · `replaced_booking_cancelled`. |
 | `passedPointLabel` | Only with `car_passed`: her pickup label, for "{name}'s trip is already past **Rehab Gate 2**". `null` otherwise. |
-| `stillWaiting` | Her waiting request is still `WAITLISTED`, so "You're still on the waiting list for future dates" is true. |
+| `stillWaiting` | She is still on a weekday's waiting list with that request (`waitingWeekdays` not empty), so "You're still on the waiting list for future dates" is true. |
 
-Offers from a resume are **one row per day** (BOOK-16: each day is its own seat), first to accept
-wins **each day**, and there is **no timer** (BOOK-22). She may accept one day with
-`POST /seat-offers/{offer}/accept`, or every open day of the card with the group call below.
+**A freed seat is offered to everyone eligible on that day's waiting list at once, and the first to take it
+wins** (P-19). There is no position, no batch and no timer. A **weekly** offer (`every_weekday`) is **one row
+per date** of that weekday, sharing `offerGroupId`; accepting any one of them (or the group) takes **every** open
+date of that weekday, books her on every future one (the weekday joins her weekly seat) and takes her off that
+weekday's waiting list. A `one_date` seat taken by a weekly rider books that date only, and she stays on the list.
+Each date is won or lost on its own. **A swap's chosen rider gets it alone first** (`firstToTake: false`,
+`headStartUntil`); it goes to everyone when she declines, after 60 min with no answer, or 12 h before the ride.
+Offers from a resume are also one row per day.
 
 🔴 **`TAKEN_BY_OTHER` and `CLOSED` are different and the wording matters.** The first means somebody
 was quicker; the second that the seat stopped existing (the day was cancelled, or the driver filled
@@ -3257,7 +3268,7 @@ One offer, exactly as a row of `GET /seat-offers`, **in any status** — so a pu
 
 #### `POST /seat-offers/groups/{group}/accept` — active, profile complete
 
-`{group}` is an `offerGroupId`. Accepts every **open** day of that resume offer, one day at a time,
+`{group}` is an `offerGroupId`. Accepts every **open** day of that offer (weekly or resume), one day at a time,
 earliest first, each by the ordinary accept rules (first to accept wins that day). Answers the
 bookings it made, plus `meta.offers[]` with one row per day: `{offerId, status, bookingId, error}` —
 `status` `ACCEPTED`, or the offer's status when that day was lost or already ended, with the error
@@ -5969,6 +5980,13 @@ Archived commutes don't block it: they keep no car (`vehicle_id` null) once it i
 `day_cancelled`. Answers the offer as `GET /seat-offers/{offer}`. `404` for somebody else's,
 `409 SEAT_OFFER_CLOSED` if it already ended.
 
+#### `POST /testing/seat-offers/{offer}/widen-now`
+
+No body. Ends a swap's head start now (P-19): the chosen rider's rows of that offer stop being hers alone and
+everyone waiting on that day is offered the seat, exactly as the `swaps:widen-offers` sweep does after 60 min.
+The caller is the rider who holds the offer or the driver of the trip. Answers the offer as
+`GET /seat-offers/{offer}` (`firstToTake: true`). `404` for anybody else's.
+
 #### `POST /testing/undo/{token}/expire`
 
 Ends the caller's undo window at once (1.13): the side effects it held back go out now, and
@@ -6567,7 +6585,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
-| 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. |
+| 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. |
 | 2026-11-28 | 🧱 **Backend brief, step 1 (foundations). Breaking.** 🔴 **BC-9:** `commitment` is `one_ride` · `every_week` everywhere (was `trial` · `recurring`); the group member `role` is `driver` · `every_week` · `one_ride` (was `member` · `trial`); `nextJourney.isTrial` is now `isOneRide`. 🔴 **BC-11:** a trip's `status` is `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (no `PUBLISHED`, no `PAUSED`), with new `intake` (`OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`), `operation` (`RUNNING` · `PAUSED` · `STOPPED`), `operationReason` and `pausedFrom`; `pausedReason` is gone (`commission_unpaid` is now `debt_unpaid`); driver request and waiting-list rows carry `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason` (no `commutePausedReason`); new `409 COMMUTE_NOT_TAKING_REQUESTS`. **New:** the `card` object (1.15) and `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home`; `ETag`/`304` on both (1.14); `Idempotency-Key` on push actions with `422 IDEMPOTENCY_KEY_REUSED` (1.12); Undo with `meta.undo` on a driver's decline, **`POST /undo/{token}`** and `410 UNDO_EXPIRED` (1.13); realtime `card.updated` on `private-user.{userId}` (6.2); staging `POST /testing/undo/{token}/expire`. Inbox rows and pushes now go out through the outbox: written within a second or two after the change commits, never for a change that rolled back. |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |

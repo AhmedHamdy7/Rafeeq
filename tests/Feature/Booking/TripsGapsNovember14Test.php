@@ -98,7 +98,9 @@ it('reads one seat offer by id, with where it came from and why it ended', funct
         ->assertJsonPath('data.source', 'seat_freed')
         ->assertJsonPath('data.isPreviousPassenger', false)
         ->assertJsonPath('data.commitment', 'one_ride')
-        ->assertJsonPath('data.offerGroupId', null)
+        ->assertJsonPath('data.offerGroupId', SeatOffer::query()->findOrFail($offerId)->release_event_id)
+        ->assertJsonPath('data.scope', 'one_date')
+        ->assertJsonPath('data.firstToTake', true)
         ->assertJsonPath('data.closedReason', null)
         ->assertJsonPath('data.stillWaiting', true);
 

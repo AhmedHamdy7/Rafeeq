@@ -2,6 +2,8 @@
 
 namespace App\Domains\Booking\Support;
 
+use App\Domains\Booking\Enums\SeatOfferScope;
+use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Models\WaitlistEntry;
@@ -52,6 +54,21 @@ final class WaitingList
             ->where('seat_request_id', $request->getKey())
             ->when($weekdays !== null, fn (Builder $query) => $query->whereIn('weekday', array_map(fn (Weekday $day): string => $day->value, $weekdays)))
             ->delete();
+    }
+
+    public static function afterSeatTaken(SeatRequest $request, SeatOfferScope $scope, Weekday $weekday): void
+    {
+        if ($request->status !== SeatRequestStatus::Approved
+            || $request->scheduled_trip_id !== null
+            || $request->commitment !== SeatRequestCommitment::EveryWeek) {
+            self::leave($request);
+
+            return;
+        }
+
+        if ($scope === SeatOfferScope::EveryWeekday) {
+            self::leave($request, [$weekday]);
+        }
     }
 
     /**

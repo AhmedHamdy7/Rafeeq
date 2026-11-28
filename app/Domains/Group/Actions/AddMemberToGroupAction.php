@@ -28,6 +28,11 @@ final readonly class AddMemberToGroupAction
 {
     public function execute(SeatRequest $request, CommuteOffer $offer): GroupMember
     {
+        return $this->withDays($request, $offer, $request->requested_days_mask);
+    }
+
+    public function withDays(SeatRequest $request, CommuteOffer $offer, ?int $committedDaysMask): GroupMember
+    {
         $group = $this->groupFor($offer);
 
         $existing = GroupMember::query()
@@ -43,7 +48,7 @@ final readonly class AddMemberToGroupAction
             $existing->forceFill([
                 'role' => $this->roleFor($request)->value,
                 'status' => GroupMemberStatus::Active->value,
-                'committed_days_mask' => $request->requested_days_mask,
+                'committed_days_mask' => $committedDaysMask,
                 'left_at' => null,
                 'notice_given_at' => null,
             ])->save();
@@ -57,7 +62,7 @@ final readonly class AddMemberToGroupAction
             'commute_group_id' => $group->id,
             'user_id' => $request->passenger_user_id,
             'role' => $this->roleFor($request)->value,
-            'committed_days_mask' => $request->requested_days_mask,
+            'committed_days_mask' => $committedDaysMask,
         ]);
 
         $member->status = GroupMemberStatus::Active->value;

@@ -49,6 +49,7 @@ it('registers every scheduled command the platform depends on', function (string
     // Rolls the scheduled-trip horizon forward. Without it a recurring commute
     // stops being bookable roughly a month after it was published.
     'commutes:generate-trips',
+    'swaps:widen-offers',
 
     /*
      * The membership side of the same roll. Without it, three things rot quietly:

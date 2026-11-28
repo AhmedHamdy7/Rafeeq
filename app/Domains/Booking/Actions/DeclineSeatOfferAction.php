@@ -36,6 +36,8 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class DeclineSeatOfferAction
 {
+    public function __construct(private OfferSeatToWaitlistAction $offerSeat) {}
+
     public function execute(SeatOffer $offer): SeatOffer
     {
         return DB::transaction(function () use ($offer): SeatOffer {
@@ -69,11 +71,15 @@ final readonly class DeclineSeatOfferAction
                 $this->tellDriver($offer);
             }
 
-            CardChanges::of(
+            $changes = CardChanges::of(
                 (string) SeatRequest::query()->whereKey($offer->seat_request_id)->value('passenger_user_id'),
                 CardKind::SeatOffer,
                 (string) $offer->getKey(),
-            )->flush();
+            );
+
+            $this->offerSeat->widen($offer, $changes);
+
+            $changes->flush();
 
             return $offer;
         });
