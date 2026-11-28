@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **292 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-28 · **294 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**292 endpoints live** and tested, across the 47 designed screens:
+**294 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -262,6 +262,63 @@ These are enforced on the server. You do not need to hide anything — we do not
 | **Meeting point is fuzzed until the booking is confirmed** | `meetingPoint.isExact: false` means the coordinates are rounded to ~110m. Show the area, not a pin on a door. |
 | **Plate number only on a confirmed booking** | `vehicle.plateNumber` is `null` otherwise. Colour and model are always there — that is what identifies the car at a gate. |
 | **No GPS trail endpoint exists** | You can read the car's *current* position during a run. The history is kept for disputes, read by support, and deleted after 90 days. |
+
+### 1.12 Idempotency-Key on push actions
+
+Every POST a push button can call takes an optional **`Idempotency-Key`** header (≤ 100 characters,
+a UUID per tap): `POST /seat-offers/{offer}/accept` and `/decline`, `POST /seat-offers/groups/{group}/accept`
+and `/decline`, `POST /seat-requests/{seatRequest}/counteroffer/accept`, `POST /change-proposals/{proposal}/respond`,
+`POST /driver/seat-requests/{seatRequest}/approve` and `POST /trips/{trip}/start`.
+
+- The same key with the same body returns **the first answer again, byte for byte** (also a refusal), with
+  the header `Idempotent-Replayed: true`. A retry or a double tap never makes a second booking.
+- The same key with a **different body** answers `422 IDEMPOTENCY_KEY_REUSED`.
+- Keys are per signed-in member and kept 24 hours. Without the header nothing changes.
+- A tap after the state moved answers the normal refusal (`SEAT_OFFER_CLOSED`, …); show it as a local
+  notification ("Someone was quicker").
+
+### 1.13 Undo
+
+An action that can be undone answers **`meta.undo: { token, until }`**. Today: the driver declining a
+request (`POST /driver/seat-requests/{seatRequest}/reject`). Later steps add accept, suggest, swap and
+cancel a day.
+
+- The change is saved at once. Everything the other person would be told or charged (push, inbox row,
+  `card.updated`, seat offers, fees) waits until `until` (now + the `ui.undo_seconds` setting, 10 s).
+- `POST /undo/{token}` inside the window reverts it and **nothing is ever sent**. After `until`, or once
+  something depends on it (she withdrew, …), it answers **`410 UNDO_EXPIRED`**. `404` for somebody
+  else's token. Answers `{ action, undoneAt }`.
+- Show the snackbar until `until`; never hold the request back on the phone, the result must survive the
+  app being closed.
+
+### 1.14 Cheap revalidation (ETag) on Home
+
+`GET /home` and `GET /driver/home` answer an **`ETag`** header (`Cache-Control: private, no-cache`). Send it
+back as **`If-None-Match`** when the tab is shown again: an unchanged Home answers **`304`** with no body,
+and the server runs none of the Home queries. The tag changes on any change to your cards, any new inbox
+row, at midnight Cairo, and at the next time-driven change (a departure, a deadline, at most every
+5 minutes for the parts that depend on other people's trips).
+
+### 1.15 The card: five tags and the step line
+
+Every card the app draws (Home's `upNext.homeCard` today; requests, bookings, offers and Activity rows in
+later steps) carries the same **`card`** object, decided by the server:
+
+```json
+"card": { "tag": "NEEDS_YOU", "reason": "pickup_suggested", "steps": ["requested", "booked", "ride_day", "done"],
+          "stepIndex": 0, "stepLabel": "your_answer", "priority": 20, "updatedAt": "2026-10-17T15:40:00+00:00" }
+```
+
+| Field | Meaning |
+|---|---|
+| `tag` | Only five: `WAITING` · `NEEDS_YOU` · `BOOKED` · `LIVE` · `DONE`. The reason never becomes a tag. |
+| `reason` | A closed list that picks the title. Passenger: `waiting_for_driver` · `accepted` · `declined` · `no_answer` · `closed_by_you` · `pickup_suggested` · `seat_offered` · `on_waiting_list` · `booked` · `today` · `driver_on_the_way` · `driver_waiting` · `on_board` · `arrived` · `driver_running_late` · `driver_cancelled` · `cancelled_by_you` · `missed` · `checking_dispute` · `time_change` · `seat_swapped_out` · `trip_pausing` · `seat_back_offered` · `trip_deleted` · `new_car` · `unpaid_reported`. Driver: `request_new` · `request_waiting_rider` · `request_auto_booked` · `request_expired` · `waitlist_waiting` · `waitlist_offered` · `rider_booked` · `rider_cant_come` · `drive_next` · `drive_today` · `drive_live` · `drive_done` · `fee_due` · `fee_overdue` · `fee_paid` · `paper_ending` · `paper_expired` · `photo_retake` · `verification_unfinished` · `verification_checking` · `setup_unfinished` · `open_no_request` · `trip_pausing` · `trip_paused` · `rating_received` · `riders_need_trip`. |
+| `steps` | Always `requested · booked · ride_day · done`, except the driver's waiting-for-the-rider card: `asked · suggested · her_answer · booked`. |
+| `stepIndex` · `stepLabel` | The current step (0–3) and, when the moment differs, the label that replaces its name: `requested` · `your_answer` · `waiting_list` · `seat_opened` · `booked` · `ride_day` · `running_late` · `missed` · `checking` · `cancelled` · `declined` · `closed` · `no_answer` · `ends` · `last_ride` · `your_seat` · `done` (and `asked` · `suggested` · `her_answer`). `null` means the step's own name. |
+| `priority` | Home's order; lower comes first. |
+
+Realtime: when a card changes you get **`card.updated { kind, id }`** on `private-user.{userId}` (6.2);
+refetch only that section (or Home, with its ETag).
 
 ---
 
@@ -864,6 +921,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /groups/{group}/members` | 4.10 Groups |
 | `GET /driver/home` | 4.11 Home aggregates |
 | `GET /home` | 4.11 Home aggregates |
+| `POST /undo/{token}` | 1.13 Undo |
 | `GET /ratings/pending` | 4.13 Ratings |
 | `GET /ratings/about-me` | 4.13 Ratings |
 | `POST /ratings/{rating}/report` | 4.13 Ratings |
@@ -913,6 +971,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /testing/ratings/reports/{report}/decide` | 4.17 Testing (staging only) |
 | `DELETE /testing/driver/vehicles/{vehicle}` | 4.17 Testing (staging only) |
 | `POST /testing/seat-offers/{offer}/close` | 4.17 Testing (staging only) |
+| `POST /testing/undo/{token}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/commute-demands/{demand}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/bookings/{booking}/dispute/decide` | 4.17 Testing (staging only) |
 | `POST /testing/incidents/{incident}/decide` | 4.17 Testing (staging only) |
@@ -2262,7 +2321,7 @@ confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) — **show it first** 
 |---|---|
 | `id`, `status` | `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (BC-11, 2026-11-28). `PUBLISHED` and `PAUSED` are gone: a published trip is `ACTIVE`, and whether it takes riders or drives is in `intake` and `operation`. |
 | `intake` | Can new riders ask? `OPEN` · `PAUSED_FOR_FEE` (the YuGo fee is overdue: new requests answer `409 COMMUTE_NOT_TAKING_REQUESTS`, booked drives go on) · `PAUSED_FOR_PAUSE` (a pause is scheduled from `pausedFrom`; drives go on until then). Search, demand matching and `POST /commutes/{commute}/seat-requests` only take an `ACTIVE` · `OPEN` · `RUNNING` trip. |
-| `operation` · `operationReason` · `pausedFrom` | Do drives happen? `RUNNING` · `PAUSED` (by the driver, from `pausedFrom`, a Cairo date; `operationReason` is `null`) · `STOPPED` with `operationReason` `licence_expired` · `vehicle_suspended` · `driver_suspended` · `account_suspended` · `by_staff` · `gender_review` · `debt_unpaid`. A request on a `PAUSED` or `STOPPED` trip answers `409 COMMUTE_PAUSED`. |
+| `operation` · `operationReason` · `pausedFrom` | Do drives happen? `RUNNING` · `PAUSED` (by the driver, from `pausedFrom`, a Cairo date; `operationReason` is `null`) · `STOPPED` with `operationReason` `licence_expired` · `vehicle_suspended` · `driver_suspended` · `account_suspended` · `by_staff` · `gender_review` · `debt_unpaid`. A trip that does not drive is hidden from search, so a new request on it answers `404`; the driver's answers on it (`/approve`, `/waitlist`, `/counteroffer`) answer `409 COMMUTE_PAUSED`. |
 | `commuteType` | `recurring` · `one_time`. |
 | `direction` | `going` · `return`. |
 | `returnOfCommuteId`, `goingCommute` | On a Return made with `POST .../return`: the Going commute's id, and `{id, status, promisedArrivalLocal (HH:MM), daysMask}`. `null` on a Going or unlinked Return, and once either side is deleted. |
@@ -2806,7 +2865,9 @@ just say she is no longer free then), `BOOKING_DEADLINE_PASSED` (the day has lef
 
 #### `POST /driver/seat-requests/{seatRequest}/reject` — active, profile complete
 
-**Request:** `responseNote` (optional).
+**Request:** `note` (optional). **Answers** the request, plus **`meta.undo: {token, until}`** (1.13): the
+passenger is told nothing until `until`, and `POST /undo/{token}` before then puts the request back as it
+was (`PENDING`, or `WAITLISTED` with its place).
 
 #### `POST /driver/seat-requests/{seatRequest}/waitlist` — active, profile complete
 
@@ -4465,6 +4526,8 @@ they explain.
 | `greetingName` | Their public first name. |
 | `verification` | `{level, of, percentage, isComplete}` — the same numbers as the Verification Centre, so the banner cannot disagree with the screen behind it. 🔴 **`null` for a passenger-only account** (PROF-12, F2-8): passengers never verify, so hide the banner. It appears once the account has the driver capability. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, so Home is one request. |
+| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel}` (`{originLabel, destinationLabel}` on a `demand`); `stack` is `null` until P-20. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
+| `needsYouCount` | How many of her cards are `NEEDS_YOU`. |
 | `suspension` | `null` unless the account is on hold; then the same object as `GET /auth/me` → `user.suspension`, with **`activeTripId`**. A banned member (`permanent: true`) reaches Home only while a run of hers is under way: `activeTripId` is that trip, the Live trip keeps working, and once it ends Home answers `403 ACCOUNT_SUSPENDED` and the app opens the hold screen. Also on `GET /driver/home`. |
 | `ratingPrompt` | `null`, or `{bookingId, tripId, driverName, tripDate, pickupLocal, pickupLabel, reason, unusualKind}` (owner decision 2026-11-16). `pickupLocal` is her agreed pickup on that day, commute wall clock, `HH:mm`; `pickupLabel` her meeting point's label or `null`. `unusualKind` (only with `reason: unusual`, otherwise `null`): `dispute` · `report` · `late` · `ended_early`, the first that applies in that order. `reason`: `first_ride` (her first finished ride with that driver), `weekly` (at most once a week per driver, counted from the last prompt, dismissal or rating with that driver; a rating counts from the departure of the ride she rated, not the moment she pressed submit. A booked next commute never holds it back), `unusual` (the driver was more than 5 minutes late at her pickup, she left early, or a dispute or report was opened; asked at once). It stays until she rates that booking or calls **`POST /bookings/{booking}/rating-prompt/dismiss`** → `{dismissed: true}`; a dismissed booking never comes back. |
 | `nextJourney` | The journey the card is about, or **`null`** (F3P-01). Contains the full booking (4.7) plus `originLabel`, `destinationLabel`, `departureAt`, `departureLocal`, `departsInMinutes`, `isToday`, `attendance`, `noShow` (the same object and rules as on the booking, 4.7: `null` unless the driver marked her a no-show), `isOneRide`, `driver` (5.1), `vehicle`, and the state fields below. **Which journey**, the first that exists: ① the one **happening now** (run started, or departure passed and the driver has not started — today only); ② one that **ended and she has not seen** — cancelled by the driver, expired, she left for a driver delay, or completed and not yet rated — until you send `POST /bookings/{booking}/seen`, for up to 7 days; ③ the **soonest upcoming confirmed** one — a `PENDING` request is never on the card (TRIP-01); ④ a **completed ride still waiting for her stars**, inside the rating window, only when nothing is upcoming. A ride she cancelled herself is not shown. |
@@ -4506,6 +4569,8 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | Field | Meaning |
 |---|---|
 | `greetingName` | |
+| `upNext` | **The one card Home shows (D-01)**, or `null`: `{label, seeAllCount, homeCard}`, the same wrapper as `GET /home`. `label` is the section heading: `now` · `today` · `needs_you` · `up_next` · `waiting` · `paused`. `homeCard.kind` is `drive` (a drive, or a trip that is a draft, paused or pausing), `seat_request` (then `homeCard.request` is the row of `pendingRequests.items`) or `account` (fee, papers, verification). Order: `drive_live` → `drive_today` → `fee_overdue` · `request_new` · `photo_retake` · `fee_due` (due within 48 h) · `paper_ending` · `setup_unfinished` · `verification_unfinished` · `trip_pausing` → `drive_next` → `verification_checking` · `open_no_request` · `trip_paused`. |
+| `needsYouCount` | How many of his cards are `NEEDS_YOU`. Also `0` on the empty payload. |
 | `verification` | `{overall, completed, of, licenceExpiresAt, actionItem, suspensionReason}` — the checklist of 4.4 without `items`. `null` for an account that is not a driver. |
 | `expiredRun` | The run that expired today, or `null`: `{tripId, commuteId, originLabel, destinationLabel, departureAt, departureLocal, expiredAt, expiredLocal}`. Goes away by itself at the end of that local day. |
 | `nextRun` | The soonest run that has not finished, on **any** day, or `null`. A run not started after its departure stays here, on its own local day, until the sweep expires it. |
@@ -5756,6 +5821,12 @@ Archived commutes don't block it: they keep no car (`vehicle_id` null) once it i
 `day_cancelled`. Answers the offer as `GET /seat-offers/{offer}`. `404` for somebody else's,
 `409 SEAT_OFFER_CLOSED` if it already ended.
 
+#### `POST /testing/undo/{token}/expire`
+
+Ends the caller's undo window at once (1.13): the side effects it held back go out now, and
+`POST /undo/{token}` answers `410 UNDO_EXPIRED` from then on. Answers `{token, expired: true, released}`
+(`released` = how many held messages were let go). `404` for somebody else's token.
+
 #### `POST /testing/commute-demands/{demand}/expire`
 
 No body. Moves the caller's **active** saved ride request's `expiresAt` into the past and runs the
@@ -6238,6 +6309,13 @@ approval, a pickup arrival, a change proposal, an SOS — reaches you through `G
 proven by automated assertions against the real `POST /broadcasting/auth` path, but only the chat
 events in 6.3 have been sent through a running Reverb. Coordinate with us before you build against them.
 
+#### `card.updated` — `private-user.{userId}`
+
+`{ kind, id }` (`kind` as in `homeCard.kind`: `booking` · `seat_request` · `seat_offer` · …) whenever one of
+your cards changes state (1.15). Sent after the change commits (a rolled-back change sends nothing), within a
+second or two, and held back during an undo window. Deduplicate on the message `id` as for every event here.
+Refetch that card's section, or Home with its ETag.
+
 ### 6.3 Chat — `private-user.{userId}`
 
 Subscribe once after sign-in, using `user.id` from `GET /auth/me`. Every event reaches only the person
@@ -6335,6 +6413,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-28 | 🧱 **Backend brief, step 1 (foundations). Breaking.** 🔴 **BC-9:** `commitment` is `one_ride` · `every_week` everywhere (was `trial` · `recurring`); the group member `role` is `driver` · `every_week` · `one_ride` (was `member` · `trial`); `nextJourney.isTrial` is now `isOneRide`. 🔴 **BC-11:** a trip's `status` is `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (no `PUBLISHED`, no `PAUSED`), with new `intake` (`OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`), `operation` (`RUNNING` · `PAUSED` · `STOPPED`), `operationReason` and `pausedFrom`; `pausedReason` is gone (`commission_unpaid` is now `debt_unpaid`); driver request and waiting-list rows carry `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason` (no `commutePausedReason`); new `409 COMMUTE_NOT_TAKING_REQUESTS`. **New:** the `card` object (1.15) and `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home`; `ETag`/`304` on both (1.14); `Idempotency-Key` on push actions with `422 IDEMPOTENCY_KEY_REUSED` (1.12); Undo with `meta.undo` on a driver's decline, **`POST /undo/{token}`** and `410 UNDO_EXPIRED` (1.13); realtime `card.updated` on `private-user.{userId}` (6.2); staging `POST /testing/undo/{token}/expire`. Inbox rows and pushes now go out through the outbox: written within a second or two after the change commits, never for a change that rolled back. |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |
 | 2026-11-26 | 🗺️ **The server sends the road again** (Google Maps cost, Ask 1). `polyline` is a Google encoded polyline on `GET /commutes/{commute}/route-preview`, `routePolyline` on the driver's commute, `route.polyline` on `GET /commutes/{commute}/public` and `counteroffer-options`, `polyline` on `navigation-route` (the day's road) and `driver/seat-requests/{id}/route-preview` (with her points), and new `polyline` on `pickup-preview` / `dropoff-preview` (start → her points → end). Draw it and skip your own Routes call; it is `null` when the server has no road younger than 30 days or Google did not answer, and then the app asks Google as before. Roads are fetched again every 7 days (`commutes:refresh-roads`, daily 02:30 Cairo); distance, duration and price stay as published. Search results and match cards still carry no road. |

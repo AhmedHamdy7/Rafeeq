@@ -224,7 +224,7 @@ WHERE generated_until < CURDATE() + INTERVAL 7 DAY;
 -- مش جاية له.
 SELECT COUNT(*) FROM group_members gm
 JOIN commute_groups cg ON cg.id = gm.commute_group_id
-WHERE gm.status = 'active' AND gm.role = 'member'
+WHERE gm.status = 'active' AND gm.role = 'every_week'
   AND NOT EXISTS (
       SELECT 1 FROM bookings b
       JOIN scheduled_trips st ON st.id = b.scheduled_trip_id
@@ -248,3 +248,93 @@ SELECT event_type, COUNT(*) FROM security_events
 WHERE risk_level = 'high' AND created_at > NOW() - INTERVAL 1 DAY
 GROUP BY event_type;
 ```
+
+---
+
+## 6. Phase 1 of the 2026-11-28 brief: Redis, Horizon, Pulse, the outbox publisher
+
+> Steps for the VPS (production `/var/www/rafeeq` and staging `/var/www/rafeeq-staging`). Nothing here
+> was run on a server; do them by hand, staging first.
+
+### أ. Redis: two instances, not one
+
+| Instance | Port | `maxmemory-policy` | Persistence | Holds |
+|---|---|---|---|---|
+| queue + locks + rate limits | 6379 | `noeviction` | `appendonly yes` | Horizon jobs, `Cache::lock`, `withoutOverlapping`/`onOneServer` mutexes, rate-limit counters (`CACHE_LIMITER=redis_durable`) |
+| cache | 6380 | `allkeys-lru` | none | the cache store (`CACHE_STORE=redis`), ETag boundaries, route caches in memory |
+
+Cache pressure must never evict a job or a lock, which is why one instance per policy (a policy is
+per instance, not per database number).
+
+```bash
+sudo apt install redis-server php8.4-redis
+sudo cp /etc/redis/redis.conf /etc/redis/redis-cache.conf
+# redis.conf: port 6379, maxmemory 256mb, maxmemory-policy noeviction, appendonly yes
+# redis-cache.conf: port 6380, maxmemory 512mb, maxmemory-policy allkeys-lru, appendonly no, save ""
+sudo systemctl enable --now redis-server
+sudo systemctl enable --now redis-server@cache   # or a second unit pointing at redis-cache.conf
+```
+
+`.env` on both servers (see `.env.production.example`):
+
+```dotenv
+QUEUE_CONNECTION=redis
+CACHE_STORE=redis
+CACHE_LIMITER=redis_durable
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_CACHE_HOST=127.0.0.1
+REDIS_CACHE_PORT=6380
+RAFEEQ_OUTBOX_QUEUE=high
+DB_READ_REPLICA=false
+```
+
+`REDIS_CLIENT` can stay unset: `phpredis` when the extension is installed, `predis` otherwise (it is
+in `composer.json`). Staging and production must not share a Redis instance unless their
+`REDIS_PREFIX` and `CACHE_PREFIX` differ.
+
+### ب. Horizon replaces `queue:work`
+
+```bash
+sudo cp deploy/systemd/rafeeq-horizon.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl disable --now rafeeq-queue
+sudo systemctl enable --now rafeeq-horizon
+```
+
+Two supervisors (`config/horizon.php`): `outbox` works only the `high` queue (the live publisher,
+`PublishOutboxEvent`), `workers` takes `high` then `default`. The deploy script already runs
+`php artisan horizon:terminate` so Horizon restarts on the new release. Drain the old `jobs` table
+once before switching (`php artisan queue:work --stop-when-empty`).
+
+Dashboard: `/admin/horizon` and `/admin/pulse`, for staff with the `system.maintain` permission
+(same sign-in, MFA and idle rules as the rest of the dashboard). Pulse writes to the `pulse_*` tables
+(`php artisan migrate`), and its slow-query threshold is `PULSE_SLOW_QUERIES_THRESHOLD`.
+
+### ج. The scheduler
+
+Every scheduled command now runs `withoutOverlapping()->onOneServer()`; `onOneServer` needs a shared
+lock store, which is the Redis `default` connection above. `outbox:publish` runs every 30 seconds as
+the backstop for the live publisher.
+
+### د. The read connection
+
+Aggregates (`/home`, `/driver/home`) read through the `read` connection. With `DB_READ_REPLICA=false`
+(the default) it is the primary's own connection. When a replica exists, set
+`DB_READ_REPLICA=true` and `DB_READ_HOST`/`DB_READ_PORT`/`DB_READ_USERNAME`/`DB_READ_PASSWORD`.
+
+### هـ. `model:prune`
+
+`IdempotencyKey` (24 h) and `UndoToken` (1 h) are on the explicit prune list in `routes/console.php`
+with the others. Nothing extra to configure.
+
+### و. After deploying phase 1
+
+```bash
+php artisan migrate --force
+php artisan horizon:terminate
+```
+
+The migrations rename the commitment values (`trial` → `one_ride`, `recurring` → `every_week`,
+group role `member` → `every_week`) and split the trip status into `status`, `intake` and
+`operation` (BC-11). Both are reversible (`migrate:rollback`).

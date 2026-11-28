@@ -1,0 +1,127 @@
+# Backend changes (2026-11-28 brief): progress
+
+The brief lives in the app repo: `docs/api/backend-changes/README.md`, `2026-11-28-passenger.md` and
+`2026-11-28-driver.md`. This file records, per build step, what was built, every decision taken where the
+brief was unclear, deviations, and what is left for later steps. Each step appends its own section.
+
+## Phase 1 · Foundations
+
+Branch `feat/new-design`. Built 2026-11-28.
+
+### Status per item
+
+| Item | Status | Where | Proof (tests) |
+|---|---|---|---|
+| 0.2 Redis (two stores), Horizon, `read` connection, Pulse | **Done in code; not deployed** | `config/database.php` (`read`, `cache` Redis connection on its own host/port), `config/cache.php` (`redis`, `redis_durable`, `limiter`), `config/horizon.php` (`outbox` supervisor on `high`, `workers` on `high,default`), `config/pulse.php`, `App\Providers\HorizonServiceProvider`, `ReadConnection`, `DEPLOYMENT.md` §6, `.github/workflows/tests.yml` (Redis service; the suite runs with `CACHE_STORE=redis`) | `tests/TestCase.php` isolates Redis per parallel process; `tests/Feature/Auth` green on Redis locally; CI runs the whole suite on Redis |
+| 0.3 Outbox pipeline (`available_at`, live publisher, 30 s backstop, `OutboxEventType`, one path for everything a user is told) | **Done** | `PublishOutboxEvent` job, `PublishOutboxEventAction` (claims with `FOR UPDATE SKIP LOCKED`), `Outbox::record()` dispatches after commit on `high` (delayed to `available_at`), `Notifier::send()` records a `notification` outbox row; the publisher writes the inbox row and queues the push | `tests/Feature/Outbox/OutboxPipelineTest.php` |
+| A-01 card resolvers | **Done (resolvers)**; cards on request/booking/offer/proposal/Activity payloads come with their items in later steps | `app/Domains/Card` (enums, `Card`, `SeatRequestCardState`, `BookingCardState`, `SeatOfferCardState`, `ChangeProposalCardState`, `DriveCardState`, `DriverAccountCardState`) | `tests/Unit/Domains/Card/CardStateResolversTest.php` |
+| A-02 Home priority | **Done** | `HomePriority`, `PassengerHomeCards`, `DriverHomeCards`; `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home` | `tests/Unit/Domains/Card/HomePriorityTest.php` (P3.3–P6.6, H1–H16); `/home` and `/driver/home` cards covered in `tests/Feature/Card/HomeEtagTest.php` and the aggregate tests |
+| A-03 idempotency | **Done** for the push-callable POSTs that exist today | `Idempotent` middleware (`idempotent`), `idempotency_keys`, prune 24 h | `tests/Feature/Card/IdempotencyTest.php` |
+| A-04 undo | **Done** (mechanism + driver decline) | `undo_tokens`, `Undo::run()`, `UndoWindow`, `UndoAction`, `POST /undo/{token}`, `RevertSeatRequestRejectAction`, `POST /testing/undo/{token}/expire`, prune 1 h | `tests/Feature/Card/UndoTest.php` |
+| A-11 ETag/304 | **Done** for `/home` and `/driver/home` | `user_state_versions`, `UserState::bump()` (one sorted UPDATE), `AggregateEtag` middleware, `NextBoundary` | `tests/Feature/Card/HomeEtagTest.php`, `tests/Feature/Card/UserStateConcurrencyTest.php` |
+| A-12 `card.updated` | **Done** | `OutboxEventType::CardUpdated`, `CardChanges` (wired into request, approve, counteroffer, decline counteroffer, reject, waitlist, withdraw, the expiry sweep, waiting-list offers, accept/decline offer, cancel booking) | `tests/Feature/Card/HomeEtagTest.php` (rollback broadcasts nothing; commit broadcasts once) |
+| `GeoQueryEngine::walkingRoute()` + walk estimate | **Done** | Google Routes `WALK` (no traffic, no departure time), straight-line fallback, `RouteCache` keyed by origin geohash-8 + stop key, `geo.walk_cache_days`; `WalkEstimate` (Haversine × `geo.walk_detour_factor_percent` ÷ `geo.walk_meters_per_minute`); `Geohash` | `tests/Feature/Geo/WalkingRouteTest.php` |
+| BC-9 `one_ride` · `every_week` | **Done** | enum, data migration (reversible), group member role, `isOneRide`, admin labels, seeders, tests, guide | whole suite; migration checked forward and back on a scratch database |
+| BC-11 `status` · `intake` · `operation` | **Done (state model)**; pause/delete behaviour is phase 4 | `CommuteOfferStatus`, `CommuteIntake`, `CommuteOperation`, `CommuteOperationReason`, reversible migration, `takingRequests()` / `driving()` scopes, every reader moved | `tests/Feature/Commute/CommuteStatesTest.php`, `SearchHardFiltersTest`, `ScheduledTripGenerationTest`, `DebtCycleTest`; migration checked forward and back |
+| Quality gates | **Partial**: the helpers and both gates exist and run in CI; the two pre-brief aggregates are above the 12-query budget, held by a ratchet | `tests/Support/QueryBudget.php`, `aggregateQueryBudget()` in `tests/Pest.php`, `tests/Feature/Card/AggregateBudgetTest.php` | the same file |
+| Settings, errors, `/testing/*` | **Done** for phase 1 | settings `ui.undo_seconds`, `geo.walk_meters_per_minute`, `geo.walk_detour_factor_percent`, `geo.walk_cache_days` (groups added: `verification`, `driver`, `attendance`, `geo`, `search`, `ui`); errors `UNDO_EXPIRED`, `IDEMPOTENCY_KEY_REUSED`, `COMMUTE_NOT_TAKING_REQUESTS`; `POST /testing/undo/{token}/expire` | `SettingsTest`, `ConventionsTest`, `OpenApiDocumentTest`, `UndoTest` |
+| Mobile API guide | **Done** | §1.12–1.15, 4.7 decline, 4.11 Home, 4.17 testing call, 6.2 `card.updated`, BC-9/BC-11 fields, change log | `MobileApiGuideTest` |
+
+### Decisions taken where the brief was unclear
+
+1. **`OutboxEventType` "extended to every event in these files".** One case, `notification`, whose payload names
+   the `NotificationType` (already a closed enum of every push type), plus `card.updated`. A case per push type would
+   be a second enum of ~80 values kept in step with `NotificationType` by hand. Notification rows are never
+   broadcast (`OutboxEventType::broadcasts()`); their payload holds the wording parameters, which may include a
+   first name, exactly as the inbox row does.
+2. **`dedupeKey` on every event.** `Notifier::send()` takes an optional `dedupeKey`; new code (and the decline)
+   passes a stable one. The existing ~85 producers keep `null` (no dedupe) until their item is rebuilt in a later
+   step; adding keys to them blindly could silence legitimate repeats.
+3. **Delayed publish.** A row held by an undo window is dispatched with `delay(available_at)`; the row stays the
+   source of truth and the 30-second sweep sends it if Redis loses the job ("nothing lives only in Redis"). 0.3
+   rule 5 allows delayed jobs for the undo only.
+4. **The `card.updated` dedupe key is `card:{userId}:{kind}:{id}:{state_version}`.** The brief's
+   `{kind}:{id}:{state_version}` collides when the driver and the passenger share a card and their versions happen
+   to be equal.
+5. **Order of writes for A-11.** The version bump is one `UPDATE … WHERE user_id IN (…) ORDER BY user_id`; it runs
+   before the `card.updated` rows are inserted (the dedupe key needs the new version). Those inserts lock no user
+   rows, so the bump is still the last contended write. Version rows are created with the user (`User::created`)
+   and backfilled by the migration.
+6. **What bumps the ETag version, beyond card changes.** Every successful authenticated write bumps the caller
+   (`BumpUserStateOnWrite`; location batches excepted, they change no card), and every inbox row bumps its recipient (the bell badge is on Home). The parts of
+   `/home` that depend on other people's trips (top matches, alternatives) are covered by a boundary at most
+   `rafeeq.home.etag_max_age_seconds` (300, an ops knob in config, not a product setting) ahead.
+7. **`nextBoundaryAt` without running the aggregate.** The boundary computed with a body is cached per
+   (surface, user, version, Cairo date) until it passes; a `304` reads only the version and that cache entry.
+   A cold cache simply builds the body, so correctness never depends on Redis.
+8. **Undo response.** `meta.undo: {token, until}` (the envelope's `data` stays the resource). Revert bumps both
+   people's versions but records no `card.updated` (the brief: nothing is ever sent for an undone action).
+   A request that moved on since (withdrawn, …) answers `410 UNDO_EXPIRED`.
+9. **Idempotency replay** stores the response body as text (`response_json` is `LONGTEXT`), so a replay is byte for
+   byte; MySQL's `JSON` type reorders keys. 5xx answers are rolled back and not stored; 4xx answers are stored
+   and replayed. The middleware owns the transaction, so the key row and the action commit together.
+10. **Push-callable POSTs that exist today**: seat-offer accept/decline (single and group), counteroffer accept,
+    change-proposal respond, driver approve, trip start. Counteroffer *keep*, attendance (P-22's new route), skip
+    and group approve are new endpoints of later steps and take the middleware when built.
+11. **A-01 values the board-less spec leaves open.** Driver closed requests (declined by him, withdrawn by her) use
+    `DONE` + `request_expired` with `stepLabel` `declined` / `closed`; a watched route on Home uses `WAITING` +
+    `waiting_for_driver` with priority 50; the A-02 examples' `"steps": []` are read as elided (A-01 says
+    `steps` is always the four).
+12. **A-02 order details.** An answer not yet seen (accepted, declined, no answer, closed) ranks right after
+    "needs you" so it is shown before the next booked ride. Unseen answers need P-16's `seen_at`, so in phase 1
+    `/home` lists only open requests and offers. `seeAllCount` counts every card of the See all list, the shown one
+    included. `label` is `today` when the chosen card is live or today. Driver `homeCard.kind` is `drive`,
+    `seat_request` or `account`; `fee_due` shows when the fee is due within 48 h; `paper_ending` reuses the
+    checklist's existing `expiring` state; H1 (no trip) is `upNext: null` (D-02's card covers it).
+13. **BC-11 mapping.** `commission_unpaid` (today the second-Friday suspension) becomes `intake = paused_for_fee`
+    **and** `operation = stopped (debt_unpaid)`; paying sets `intake` back to `open` where the debt suspension is
+    lifted (`SuspendForDebtAction::liftIfPaid`), and the driver resumes the drives herself, as today. A rider asking
+    on a trip that does not drive gets `404` (search hides it, and a driver on hold must stay hidden); one asking
+    while `intake` is not `open` gets `409 COMMUTE_NOT_TAKING_REQUESTS` (also for `paused_for_pause`).
+    Approving, waitlisting and counteroffering on a trip that does not drive keep `409 COMMUTE_PAUSED`.
+    Pausing still displaces riders at once and stamps `paused_from = today` (phase 4 changes the behaviour);
+    pausing a paused trip still answers `COMMUTE_INVALID_TRANSITION` (D-29 introduces `COMMUTE_NOT_PAUSABLE`).
+    `status`, `intake` and `operation` come back UPPER_CASE (guide 1.9); `operationReason` lower case.
+    `commuteStatus` on request rows is now upper case too.
+14. **BC-9 reaches the group member role** (`member` → `every_week`, `trial` → `one_ride`): it is the same fact as
+    the commitment and the guide shows it; `commuteType` (`recurring` · `one_time`) is a different concept and stays.
+15. **Walking route cache key.** `walkingRoute($from, $to, $stopKey)`: the brief keys by "stop id", so callers pass a
+    stop key (a `commute_locations.id`, or a rounded point for a custom pickup). A Google failure falls back to the
+    estimate and is not cached.
+16. **EXPLAIN gate.** It fails on a full scan of a growing table **that no index could serve** (`type = ALL` and
+    `possible_keys` null). On test-sized tables MySQL legitimately prefers a scan even when an index exists, so
+    failing on every `ALL` would be noise.
+17. **Read connection.** Without a replica (`DB_READ_REPLICA=false`) `read` resolves to the primary's own
+    connection object, so reads see their own transaction and tests keep one transaction. `/home`'s one write
+    (stamping unseen outcomes) names the primary explicitly.
+18. **Pulse and Horizon** live at `/admin/pulse` and `/admin/horizon` behind the dashboard's sign-in, MFA and idle
+    rules, for staff with `system.maintain`; both are in the dashboard menu under Configuration.
+
+### Deviations
+
+- **Aggregate query budget.** Part 0.4 says 12. With the realistic data of 0.4, `GET /home` runs 39 queries and
+  `GET /driver/home` 74 (the driver's include an N+1 in `LinkedDay` per day of `laterThisWeek`). Both aggregates
+  predate the brief and are rewritten by BC-14 / D-01 / P-33 in step 5. `aggregateQueryBudget()` holds them at
+  today's counts (a ratchet: any new query fails CI) and every other aggregate at 12. Step 5 must bring both under
+  12 and delete the two exceptions.
+- **Local test environment.** The owner's local `.env` sets `RAFEEQ_RATE_LIMITS=off` and `RAFEEQ_DEV_OTP_CODE`,
+  which leak into `php artisan test` (phpunit.xml does not override them) and fail 7 auth tests on any branch. CI
+  uses `.env.example` and is not affected. The suite was run with `RAFEEQ_RATE_LIMITS=on RAFEEQ_DEV_OTP_CODE=`.
+
+### Left for later steps
+
+- A-01 `card` on `GET /seat-requests`, `/bookings`, seat offers, change proposals and Activity rows (with P-16,
+  P-35, A-07); the `stack` of P-20; `watching`, `recentSearches` on `/home` (P-03, P-08).
+- `dedupeKey`s for the existing producers as each is rebuilt; routing the remaining direct side effects through the
+  outbox when their items are rebuilt (fees, reliability events, seat fan-out under an undo window: D-14, D-15,
+  D-18, D-29).
+- More undoable actions: accept (D-15), suggest (D-16), swap (D-18), cancel a day (D-29), passenger snackbars.
+- `card.updated` from the remaining Actions and sweeps as their items are rebuilt (each Action ends with one
+  `CardChanges::flush()`).
+- ETag on `/rides/overview` and `/driver/drives` when they exist (step 5).
+- `COMMUTE_NOT_PAUSABLE`, pause from a date, `paused_riders` (D-29, step 4); `awaiting_verification` publishing
+  (D-05, step 5).
+- Settings listed in the README for later items (attendance, booking deadlines, swaps, …) are added with their
+  items; only phase-1 keys exist now. The six new settings groups are registered; empty ones are hidden by the
+  dashboard until they have keys.
+- Deploy: Redis (two instances), Horizon service, `.env` keys, see `DEPLOYMENT.md` §6. Not done on any server.
