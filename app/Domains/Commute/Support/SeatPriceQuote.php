@@ -66,26 +66,18 @@ final readonly class SeatPriceQuote
     ): self {
         $divisor = max($approvedSeats ?? 0, $minSeatDivisor, 1);
 
-        // metres × piastres-per-km = piastres × 1/1000, i.e. milli-piastres, with no division yet.
         $baseMilli = max(0, $routeDistanceMeters) * max(0, $kmRatePiastres);
 
-        $shareMilli = intdiv($baseMilli, $divisor);
+        $step = max(1, $roundingStepPiastres) * self::MILLI;
 
-        $seatPiastres = self::seatPriceForShare(
-            $shareMilli,
-            $commissionRatePercent,
-            $minCommissionPiastres,
-            $roundingStepPiastres,
-        );
+        $seatPiastres = intdiv(intdiv(intdiv($baseMilli, $divisor) + $step - 1, $step) * $step, self::MILLI);
 
-        // Half-up to the piastre. Never above the seat price: the seat is a whole number of
-        // piastres at least as large as the exact share, so rounding the share cannot pass it.
-        $sharePiastres = intdiv($shareMilli + intdiv(self::MILLI, 2), self::MILLI);
+        [$commissionPiastres, $sharePiastres] = self::split($seatPiastres, $commissionRatePercent, $minCommissionPiastres);
 
         return new self(
             seatPricePiastres: $seatPiastres,
             driverSharePiastres: $sharePiastres,
-            commissionPiastres: $seatPiastres - $sharePiastres,
+            commissionPiastres: $commissionPiastres,
             routeDistanceMeters: max(0, $routeDistanceMeters),
             tier: $tier,
             kmRatePiastres: $kmRatePiastres,
@@ -98,30 +90,14 @@ final readonly class SeatPriceQuote
     }
 
     /**
-     * Steps 3 and 4 alone: the seat price for an exact share, in piastres.
-     *
-     * Public because PAY-43's own examples start from a share ("share 79 → 87"), not from a route,
-     * and testing them through a made-up route length would test the made-up length.
-     *
-     * @param  int  $shareMillipiastres  the driver's exact share per seat, in 1/1000 piastre
+     * @return array{0: int, 1: int}
      */
-    public static function seatPriceForShare(
-        int $shareMillipiastres,
-        int $commissionRatePercent,
-        int $minCommissionPiastres,
-        int $roundingStepPiastres,
-    ): int {
-        $share = max(0, $shareMillipiastres);
-        $minimum = max(0, $minCommissionPiastres) * self::MILLI;
-        $step = max(1, $roundingStepPiastres) * self::MILLI;
+    public static function split(int $seatPiastres, int $commissionRatePercent, int $minCommissionPiastres): array
+    {
+        $seat = max(0, $seatPiastres);
+        $commission = min($seat, max(intdiv($seat * max(0, $commissionRatePercent) + 50, 100), max(0, $minCommissionPiastres)));
 
-        $commission = max(intdiv($share * max(0, $commissionRatePercent), 100), $minimum);
-
-        $exact = $share + $commission;
-
-        $seat = intdiv($exact + $step - 1, $step) * $step;
-
-        return intdiv($seat, self::MILLI);
+        return [$commission, $seat - $commission];
     }
 
     /**

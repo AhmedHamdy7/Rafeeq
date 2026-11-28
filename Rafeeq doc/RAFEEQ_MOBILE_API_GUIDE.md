@@ -2103,13 +2103,15 @@ Replaces the old `price-suggestion` slider.
 | Field | Meaning |
 |---|---|
 | `seatPricePiastres` | What a passenger pays for one seat. |
-| `driverSharePiastres` | What the driver keeps of each seat ("Seat EGP 110 · You keep EGP 100"). The difference is RAFEEQ's; **never show a percentage**. |
+| `driverSharePiastres` · `keepPiastres` | What the driver keeps of each seat ("Each seat EGP 85 · you keep EGP 68"). Both carry the same number. |
+| `feePiastres` | The YuGo fee taken out of each seat (D-03): `seatPricePiastres − keepPiastres`. |
+| `commission` | `{percent, minPiastres}` the price was computed with ("YuGo fee 20%"). |
 | `distanceKm` | The road length the price was computed from, one decimal. |
 | `tier` · `approvedSeats` | The car review the price depends on. |
 
-**Rounding (item 32, 2026-11-24):** seat = share + commission (rate × share, at least 8 EGP), and only a fraction is
-rounded **up** to the next whole pound: 110 stays 110, 126.5 → 127, 146.67 → 147. The driver's share is never
-rounded up; the extra piastres are RAFEEQ's. It replaced the nearest-5-EGP rule. Each day keeps the price it was
+**The formula (D-03, 2026-11-28):** the **seat price** comes from the road (km rate × km ÷ seats, at least 3), rounded
+**up** to the next whole pound. The fee is taken out of it: `fee = max(round(rate × seat), minimum)` (20%, EGP 8) and
+`keep = seat − fee`. EGP 85 → fee 17, keep 68. The passenger pays the seat price and nothing on top. Each day keeps the price it was
 generated with: a rate or rounding change reaches **only days generated after it** (up to 30 days ahead), so a
 commute's existing days keep their old price until the horizon reaches new ones.
 

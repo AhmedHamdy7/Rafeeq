@@ -499,6 +499,9 @@ final class CommuteController extends Controller
             'seatPricePiastres' => $quote->seatPricePiastres,
             // What you keep of each seat, in piastres. The difference is RAFEEQ's commission.
             'driverSharePiastres' => $quote->driverSharePiastres,
+            'keepPiastres' => $quote->driverSharePiastres,
+            'feePiastres' => $quote->commissionPiastres,
+            'commission' => ['percent' => $quote->commissionRatePercent, 'minPiastres' => $quote->minCommissionPiastres],
             // The route length the price was computed from.
             'distanceKm' => round($quote->routeDistanceMeters / 1000, 1),
             // The car's review, which the price depends on.

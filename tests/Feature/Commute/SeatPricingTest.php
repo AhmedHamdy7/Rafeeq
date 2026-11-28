@@ -32,65 +32,44 @@ function quoteFor(int $metres, int $approvedSeats, VehicleTier $tier = VehicleTi
 }
 
 /** A share in piastres, as the milli-piastres `seatPriceForShare` takes. */
-function seatForShare(int $sharePiastres): int
-{
-    return SeatPriceQuote::seatPriceForShare(
-        $sharePiastres * 1000,
-        PricingSettings::commissionRatePercent(),
-        PricingSettings::minCommissionPiastres(),
-        PricingSettings::roundingStepPiastres(),
-    );
-}
-
 /*
 |--------------------------------------------------------------------------
-| The partners' worked examples (P-2)
+| D-03: the seat price comes from the route; the fee is taken out of it
 |--------------------------------------------------------------------------
 */
 
-it('prices 3 seats on 40 km Standard at 110, the driver keeping 100', function () {
+it('splits an EGP 85 seat at 20% into a fee of 17 and a share of 68', function () {
+    expect(SeatPriceQuote::split(8_500, 20, 800))->toBe([1_700, 6_800]);
+});
+
+it('takes the EGP 8 minimum when 20% is less', function () {
+    expect(SeatPriceQuote::split(3_000, 20, 800))->toBe([800, 2_200])
+        ->and(SeatPriceQuote::split(500, 20, 800))->toBe([500, 0]);
+});
+
+it('prices 3 seats on 40 km Standard at 100: fee 20, share 80', function () {
     $quote = quoteFor(40_000, 3);
 
-    expect($quote->seatPricePiastres)->toBe(11_000)
-        ->and($quote->driverSharePiastres)->toBe(10_000)
-        ->and($quote->commissionPiastres)->toBe(1_000);
+    expect($quote->seatPricePiastres)->toBe(10_000)
+        ->and($quote->commissionPiastres)->toBe(2_000)
+        ->and($quote->driverSharePiastres)->toBe(8_000);
 });
 
-it('prices 4 seats on 40 km Standard at 83: 75 + 8, already a whole pound', function () {
-    $quote = quoteFor(40_000, 4);
-
-    expect($quote->seatPricePiastres)->toBe(8_300)
-        ->and($quote->driverSharePiastres)->toBe(7_500)
-        ->and($quote->commissionPiastres)->toBe(800);
-});
-
-it('prices 3 seats on 8 km at 28: the minimum commission carries a short trip', function () {
-    $quote = quoteFor(8_000, 3);
-
-    expect($quote->seatPricePiastres)->toBe(2_800)
-        ->and($quote->driverSharePiastres)->toBe(2_000)
-        ->and($quote->commissionPiastres)->toBe(800);
-});
-
-it('keeps a whole-pound seat as it is: share 79 + 8 = 87', function () {
-    expect(seatForShare(7_900))->toBe(8_700);
-});
-
-it('rounds a fraction up to the next pound: 125 + 12.5 = 137.5 → 138', function () {
-    expect(seatForShare(12_500))->toBe(13_800);
-});
-
-it('rounds 115 + 11.5 = 126.5 up to 127', function () {
-    expect(seatForShare(11_500))->toBe(12_700);
-});
-
-it('prices 3 seats on 40 km Comfort at 147: 400 ÷ 3 = 133.33 + 13.33 = 146.67, rounded up', function () {
+it('prices 3 seats on 40 km Comfort at 134: 400 ÷ 3 = 133.33 rounded up, fee 26.80', function () {
     $quote = quoteFor(40_000, 3, VehicleTier::Comfort);
 
-    expect($quote->seatPricePiastres)->toBe(14_700)
-        ->and($quote->driverSharePiastres)->toBe(13_333)
-        ->and($quote->commissionPiastres)->toBe(1_367)
+    expect($quote->seatPricePiastres)->toBe(13_400)
+        ->and($quote->commissionPiastres)->toBe(2_680)
+        ->and($quote->driverSharePiastres)->toBe(10_720)
         ->and($quote->kmRatePiastres)->toBe(1_000);
+});
+
+it('prices 3 seats on 8 km at 20: the minimum fee carries a short trip', function () {
+    $quote = quoteFor(8_000, 3);
+
+    expect($quote->seatPricePiastres)->toBe(2_000)
+        ->and($quote->commissionPiastres)->toBe(800)
+        ->and($quote->driverSharePiastres)->toBe(1_200);
 });
 
 /*
@@ -112,7 +91,7 @@ it('always adds up: seat = share + commission, and the commission is never under
     $quote = quoteFor($metres, $seats, $tier);
 
     expect($quote->seatPricePiastres)->toBe($quote->driverSharePiastres + $quote->commissionPiastres)
-        ->and($quote->commissionPiastres)->toBeGreaterThanOrEqual(PricingSettings::minCommissionPiastres())
+        ->and($quote->commissionPiastres)->toBe(min($quote->seatPricePiastres, max(intdiv($quote->seatPricePiastres * PricingSettings::commissionRatePercent() + 50, 100), PricingSettings::minCommissionPiastres())))
         ->and($quote->seatPricePiastres % PricingSettings::roundingStepPiastres())->toBe(0);
 })->with([
     [1_000, 3, VehicleTier::Standard],
@@ -123,33 +102,26 @@ it('always adds up: seat = share + commission, and the commission is never under
 ]);
 
 /** Every number is an admin setting (ADM-06): the launch moves the commission to 15% (PAY-41). */
-it('follows the commission setting', function () {
+it('follows the commission setting without changing the seat price', function () {
     setPlatformSetting('pricing.commission_rate_percent', 15);
 
     $quote = quoteFor(40_000, 3);
 
-    // 100 + 15 = 115, already a whole pound.
-    expect($quote->seatPricePiastres)->toBe(11_500)
-        ->and($quote->driverSharePiastres)->toBe(10_000)
+    expect($quote->seatPricePiastres)->toBe(10_000)
+        ->and($quote->commissionPiastres)->toBe(1_500)
+        ->and($quote->driverSharePiastres)->toBe(8_500)
         ->and($quote->commissionRatePercent)->toBe(15);
 });
 
 it('follows the km rate settings', function () {
     setPlatformSetting('pricing.km_rate_standard_piastres', 900);
 
-    // 40 × 9 ÷ 3 = 120, + 12 = 132.
-    expect(quoteFor(40_000, 3)->seatPricePiastres)->toBe(13_200);
-});
-
-it('prices the owner example: 40 km × 7.5 ÷ 3 = 100, + 20% = 120', function () {
-    setPlatformSetting('pricing.commission_rate_percent', 20);
-
     expect(quoteFor(40_000, 3)->seatPricePiastres)->toBe(12_000);
 });
 
 it('gives the dashboard a live example at any rate', function () {
-    expect(SeatPricing::exampleAtRate(15))->toBe(['share' => 11_500, 'commission' => 1_800, 'seat' => 13_300])
-        ->and(SeatPricing::exampleAtRate(10))->toBe(['share' => 11_500, 'commission' => 1_200, 'seat' => 12_700]);
+    expect(SeatPricing::exampleAtRate(20))->toBe(['share' => 6_800, 'commission' => 1_700, 'seat' => 8_500])
+        ->and(SeatPricing::exampleAtRate(10))->toBe(['share' => 7_650, 'commission' => 850, 'seat' => 8_500]);
 });
 
 /*
@@ -197,7 +169,7 @@ it('freezes the price and its inputs on every generated day', function () {
         ->and($trip->pricing_km_rate_piastres)->toBe(750)
         ->and($trip->pricing_approved_seats)->toBe(3)
         ->and($trip->pricing_seat_divisor)->toBe(3)
-        ->and($trip->pricing_commission_rate_percent)->toBe(10)
+        ->and($trip->pricing_commission_rate_percent)->toBe(20)
         ->and($trip->pricing_min_commission_piastres)->toBe(800)
         ->and($trip->pricing_rounding_step_piastres)->toBe(100)
         // And the commute caches the current price for the driver's own screen.
@@ -207,7 +179,7 @@ it('freezes the price and its inputs on every generated day', function () {
     // An admin moves the rate. The day that already exists does not move.
     setPlatformSetting('pricing.commission_rate_percent', 15);
 
-    expect($trip->refresh()->pricing_commission_rate_percent)->toBe(10)
+    expect($trip->refresh()->pricing_commission_rate_percent)->toBe(20)
         ->and($trip->seat_price_piastres)->toBe($expected->seatPricePiastres);
 });
 

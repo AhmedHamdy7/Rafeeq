@@ -207,17 +207,16 @@ it('snapshots the seats and the automatic price so a later change cannot move a 
     $trip = ScheduledTrip::orderBy('trip_date')->first();
 
     expect($trip->seats_total)->toBe(3)
-        ->and($trip->seat_price_piastres)->toBe(11_000)
-        ->and($trip->driver_share_piastres)->toBe(10_000)
-        ->and($trip->commission_piastres)->toBe(1_000);
+        ->and($trip->seat_price_piastres)->toBe(10_000)
+        ->and($trip->driver_share_piastres)->toBe(8_000)
+        ->and($trip->commission_piastres)->toBe(2_000);
 
     // P-5, PAY-44: the launch moves the commission to 15%; the day already generated does not move.
     setPlatformSetting('pricing.commission_rate_percent', 15);
 
-    expect($trip->refresh()->seat_price_piastres)->toBe(11_000)
-        ->and($trip->pricing_commission_rate_percent)->toBe(10);
+    expect($trip->refresh()->commission_piastres)->toBe(2_000)
+        ->and($trip->pricing_commission_rate_percent)->toBe(20);
 
-    // …and the next days generated are priced at the new rate: 100 + 15 = 115.
     $later = publishedOffer(['seats_total' => 3]);
     scheduleFor($later, ['days_mask' => 127]);
 
@@ -225,7 +224,9 @@ it('snapshots the seats and the automatic price so a later change cannot move a 
 
     $new = ScheduledTrip::query()->where('commute_offer_id', $later->id)->orderBy('trip_date')->first();
 
-    expect($new->seat_price_piastres)->toBe(11_500)
+    expect($new->seat_price_piastres)->toBe(10_000)
+        ->and($new->commission_piastres)->toBe(1_500)
+        ->and($new->driver_share_piastres)->toBe(8_500)
         ->and($new->pricing_commission_rate_percent)->toBe(15);
 });
 

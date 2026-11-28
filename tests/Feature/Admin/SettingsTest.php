@@ -155,7 +155,7 @@ it('will not change a locked setting', function (string $key) {
 it('lets staff change the commission, and the next quote uses it', function () {
     actingAsAdmin(adminWithRole(AdminRole::SuperAdmin));
 
-    expect(PricingSettings::commissionRatePercent())->toBe(10);
+    expect(PricingSettings::commissionRatePercent())->toBe(20);
 
     changeSetting('pricing.commission_rate_percent', '15')->assertHasNoErrors();
 

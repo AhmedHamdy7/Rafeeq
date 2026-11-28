@@ -29,24 +29,15 @@ final class SeatPricing
         );
     }
 
-    public const int EXAMPLE_SHARE_PIASTRES = 11_500;
+    public const int EXAMPLE_SEAT_PIASTRES = 8_500;
 
     /**
      * @return array{share: int, commission: int, seat: int}
      */
     public static function exampleAtRate(int $commissionRatePercent): array
     {
-        $seat = SeatPriceQuote::seatPriceForShare(
-            self::EXAMPLE_SHARE_PIASTRES * 1000,
-            $commissionRatePercent,
-            PricingSettings::minCommissionPiastres(),
-            PricingSettings::roundingStepPiastres(),
-        );
+        [$commission, $share] = SeatPriceQuote::split(self::EXAMPLE_SEAT_PIASTRES, $commissionRatePercent, PricingSettings::minCommissionPiastres());
 
-        return [
-            'share' => self::EXAMPLE_SHARE_PIASTRES,
-            'commission' => $seat - self::EXAMPLE_SHARE_PIASTRES,
-            'seat' => $seat,
-        ];
+        return ['share' => $share, 'commission' => $commission, 'seat' => self::EXAMPLE_SEAT_PIASTRES];
     }
 }

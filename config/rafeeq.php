@@ -1016,8 +1016,7 @@ return [
         // PAY-42, PROF-26: 10 EGP a kilometre for a car with the Comfort badge.
         'km_rate_comfort_piastres' => 1_000,
 
-        // PAY-41: 10% in the beta, 15% at the public launch. Whole percents.
-        'commission_rate_percent' => 10,
+        'commission_rate_percent' => 20,
 
         // PAY-48: RAFEEQ takes at least 8 EGP a seat, so a short trip still earns something.
         'min_commission_piastres' => 800,
