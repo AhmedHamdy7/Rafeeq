@@ -416,6 +416,14 @@ return [
         'title' => ':title',
         'body' => ':body',
     ],
+    'campaign_service' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
+    'campaign_marketing' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
     'support_reply' => [
         'title' => 'دعم يوجو ردّ عليك',
         'body' => ':name من دعم يوجو ردّ على رسالتك.',

@@ -481,6 +481,15 @@ enum NotificationType: string
     /** Staff answered in the member's support chat. Push and inbox; `data.conversationId`. */
     case SupportReply = 'support_reply';
 
+    /**
+     * A campaign from the dashboard's Campaigns page: title and body written by staff, push (when
+     * the campaign says so) and inbox; `data.campaignId` and optionally `data.link`. Two types so
+     * each obeys its own switch — service follows Trip, marketing follows Marketing (off by default).
+     */
+    case CampaignService = 'campaign_service';
+
+    case CampaignMarketing = 'campaign_marketing';
+
     case LiveTripAutoShared = 'live_trip_auto_shared';
 
     case LiveTripAutoShareFailed = 'live_trip_auto_share_failed';
@@ -595,6 +604,8 @@ enum NotificationType: string
             self::AppUpdate => NotificationCategory::Trip,
             // An answer she asked for. Safety, so it cannot be switched off: she wrote first.
             self::SupportReply => NotificationCategory::Safety,
+            self::CampaignService => NotificationCategory::Trip,
+            self::CampaignMarketing => NotificationCategory::Marketing,
         };
     }
 }

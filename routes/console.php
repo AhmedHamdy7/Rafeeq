@@ -340,6 +340,15 @@ Schedule::command('rafeeq:backup')
     ->withoutOverlapping();
 
 /*
+ * Notification campaigns (the dashboard's Campaigns page): one-offs at their time, recurring ones
+ * on their days, trigger ones to members who newly match — 09:00–21:00 Cairo for the automatic
+ * kinds. Every send is claimed once, so overlapping or retried runs cannot double-send.
+ */
+Schedule::command('campaigns:run')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+/*
  * The scheduler's own heartbeat: a file touched every minute, which the System page reads to
  * show whether the scheduler is running at all. A file rather than the cache, so clearing the
  * cache cannot make a healthy scheduler look stopped.

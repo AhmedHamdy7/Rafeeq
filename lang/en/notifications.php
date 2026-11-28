@@ -490,6 +490,14 @@ return [
         'title' => ':title',
         'body' => ':body',
     ],
+    'campaign_service' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
+    'campaign_marketing' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
     'support_reply' => [
         'title' => 'YuGo support replied',
         'body' => ':name from YuGo support replied to your message.',

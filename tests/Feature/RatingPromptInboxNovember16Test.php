@@ -141,7 +141,8 @@ it('gives every notification a body that stands without its title, in English an
 
         expect($placeholders($ar[$key]['body']))->toBe($placeholders($en[$key]['body']), "{$key}: Arabic and English bodies differ");
 
-        if (! in_array($type, [NotificationType::Announcement, NotificationType::StaffMessage], true)) {
+        // Staff write the title and the body of these themselves.
+        if (! in_array($type, [NotificationType::Announcement, NotificationType::StaffMessage, NotificationType::CampaignService, NotificationType::CampaignMarketing], true)) {
             expect(array_diff($placeholders($en[$key]['title']), $placeholders($en[$key]['body'])))
                 ->toBe([], "{$key}: the body leaves out what the title names");
         }
