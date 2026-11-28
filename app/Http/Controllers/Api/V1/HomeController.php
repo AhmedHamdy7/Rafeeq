@@ -627,7 +627,7 @@ final class HomeController extends Controller
              * booking, because a trial is a property of the arrangement rather than of
              * the day: one trial ride, then a decision.
              */
-            'isTrial' => $booking->seatRequest?->commitment === SeatRequestCommitment::Trial,
+            'isOneRide' => $booking->seatRequest?->commitment === SeatRequestCommitment::OneRide,
 
             'driver' => [
                 ...PersonSummary::for($driver->user, $request->user(), asDriver: true),

@@ -251,7 +251,7 @@ it('shows her the waiting list with the previous-passenger label', function () {
         // 🔴 The label v5 asks for, so she can prioritise the women she was already carrying.
         ->and($card['isPreviousPassenger'])->toBeTrue()
         ->and($card['displacedReason'])->toBe('commute_paused')
-        ->and($card['commitment'])->toBe('trial')
+        ->and($card['commitment'])->toBe('one_ride')
         // A bare boolean, never whose commute or when. See WaitlistMemberResource.
         ->and($card['hasOtherConfirmedCommute'])->toBeFalse()
         // 🔒 And the privacy line has not moved: a public first name, not a full one.

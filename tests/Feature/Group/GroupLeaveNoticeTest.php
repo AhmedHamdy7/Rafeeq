@@ -39,7 +39,7 @@ beforeEach(function () {
     $this->paxToken = verifiedPassenger('01112223344', device: 'pax-1');
 
     $requestId = requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 
@@ -245,7 +245,7 @@ it('lets somebody who left come back as a new member', function () {
     $driverToken = signIn(phone: '01012345678', devicePublicId: 'driver-1-again')['session']['accessToken'];
 
     $requestId = requestSeat($token, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 
@@ -255,5 +255,5 @@ it('lets somebody who left come back as a new member', function () {
         ->assertJsonPath('data.membership.status', 'ACTIVE');
 
     // One membership, reactivated — not a second row.
-    expect(GroupMember::query()->where('role', 'member')->count())->toBe(1);
+    expect(GroupMember::query()->where('role', 'every_week')->count())->toBe(1);
 });

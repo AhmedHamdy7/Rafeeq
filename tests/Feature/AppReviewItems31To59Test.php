@@ -55,7 +55,7 @@ function pauseCommuteForTest(string $commuteId, CommutePausedReason $reason = Co
 function recurringMember(string $driverToken, string $paxToken, string $commuteId): string
 {
     $requestId = requestSeat($paxToken, $commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 
@@ -238,7 +238,7 @@ it('54: puts her commitment, days and drop-off time on the driver\'s bookings', 
         ->assertOk()
         ->json('data.0');
 
-    expect($row['commitment'])->toBe('recurring')
+    expect($row['commitment'])->toBe('every_week')
         ->and($row['requestedDaysMask'])->toBe(DaysMask::weekdaysSunToThu()->value)
         ->and($row['commuteGroupId'])->not->toBeNull()
         ->and($row['tripDate'])->toBe($this->trip->trip_date->toDateString())

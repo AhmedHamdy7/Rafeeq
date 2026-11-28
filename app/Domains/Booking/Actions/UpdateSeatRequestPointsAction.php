@@ -87,7 +87,7 @@ final readonly class UpdateSeatRequestPointsAction
 
     private function assertDaysFit(SeatRequest $request, CommuteOffer $offer, int $days): void
     {
-        if ($request->commitment !== SeatRequestCommitment::Recurring) {
+        if ($request->commitment !== SeatRequestCommitment::EveryWeek) {
             throw DomainException::of(ErrorCode::ValidationFailed, fields: [
                 'requestedDaysMask' => [__('validation.prohibited', ['attribute' => 'requestedDaysMask'])],
             ]);

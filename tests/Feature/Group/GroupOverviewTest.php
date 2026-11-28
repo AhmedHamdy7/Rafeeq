@@ -103,7 +103,7 @@ it('shows members as public first names and trust levels only', function () {
     expect($members)->toHaveCount(2)
         // The driver first: they are the one person always there.
         ->and($members[0]['role'])->toBe('driver')
-        ->and($members[1]['role'])->toBe('trial');
+        ->and($members[1]['role'])->toBe('one_ride');
 
     foreach ($members as $member) {
         expect($member['person'])->toHaveKeys(['publicFirstName', 'trustLevel'])

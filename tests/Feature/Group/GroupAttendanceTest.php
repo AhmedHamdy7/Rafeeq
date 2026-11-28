@@ -220,5 +220,5 @@ it('carries the promised arrival and her membership on the booking (TRIPS-20, TR
     expect($booking['trip'])->toHaveKeys(['promisedArrivalAt', 'promisedArrivalLocal'])
         ->and($booking['membership'])->not->toBeNull()
         ->and($booking['membership'])->toHaveKeys(['committedDaysMask', 'commitment', 'status'])
-        ->and($booking['membership']['commitment'])->toBeIn(['trial', 'recurring']);
+        ->and($booking['membership']['commitment'])->toBeIn(['one_ride', 'every_week']);
 });

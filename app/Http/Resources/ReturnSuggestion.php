@@ -41,13 +41,13 @@ final class ReturnSuggestion
         }
 
         $returnMask = (int) ($return->schedule?->days_mask ?? 0);
-        $isTrial = $request->commitment === SeatRequestCommitment::Trial;
+        $isOneRide = $request->commitment === SeatRequestCommitment::OneRide;
         $trialTripId = null;
         $seatsTrip = null;
         /** @var list<int> $bits */
         $bits = [];
 
-        if ($isTrial) {
+        if ($isOneRide) {
             $date = $request->scheduledTrip?->trip_date?->toDateString();
 
             $trialTripId = $date === null ? null : ScheduledTrip::query()

@@ -24,7 +24,7 @@ class GroupMemberFactory extends Factory
         return [
             'commute_group_id' => CommuteGroup::factory(),
             'user_id' => User::factory(),
-            'role' => GroupMemberRole::Member,
+            'role' => GroupMemberRole::EveryWeek,
             'status' => GroupMemberStatus::Active,
             'joined_at' => now(),
         ];
@@ -37,6 +37,6 @@ class GroupMemberFactory extends Factory
 
     public function trial(): static
     {
-        return $this->state(fn (array $attributes) => ['role' => GroupMemberRole::Trial]);
+        return $this->state(fn (array $attributes) => ['role' => GroupMemberRole::OneRide]);
     }
 }

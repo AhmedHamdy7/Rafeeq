@@ -38,6 +38,6 @@ it('distinguishes driver, member and trial roles', function () {
     $trial = GroupMember::factory()->for($group, 'commuteGroup')->trial()->create();
 
     expect($driver->role)->toBe(GroupMemberRole::Driver)
-        ->and($trial->role)->toBe(GroupMemberRole::Trial)
+        ->and($trial->role)->toBe(GroupMemberRole::OneRide)
         ->and($group->activeMembers)->toHaveCount(2);
 });

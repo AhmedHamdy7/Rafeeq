@@ -30,7 +30,7 @@ beforeEach(function () {
     // A recurring member accrues a booking per travelling day — the shape that made
     // these lists grow without bound.
     $requestId = requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 

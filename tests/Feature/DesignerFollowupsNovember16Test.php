@@ -103,7 +103,7 @@ it('F6: refuses a booking that cannot be rated, and an unusual prompt with no ki
 it('F3: lists her next days in one group, her own cancels included when asked', function () {
     $paxToken = verifiedPassenger('01112223344');
     $requestId = requestSeat($paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
     approveSeat($this->driverToken, $requestId);

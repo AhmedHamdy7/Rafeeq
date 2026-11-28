@@ -363,7 +363,7 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
             'commute_offer_id' => $offer->id,
             'scheduled_trip_id' => $trip->id,
             'status' => SeatRequestStatus::Pending,
-            'commitment' => SeatRequestCommitment::Trial,
+            'commitment' => SeatRequestCommitment::OneRide,
         ]);
 
         $offer->forceFill([
@@ -401,7 +401,7 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
             'passenger_user_id' => $rider->id,
             'commute_offer_id' => $offer->id,
             'scheduled_trip_id' => $trip?->id,
-            'commitment' => $trip === null ? SeatRequestCommitment::Recurring : SeatRequestCommitment::Trial,
+            'commitment' => $trip === null ? SeatRequestCommitment::EveryWeek : SeatRequestCommitment::OneRide,
             'requested_days_mask' => $trip === null ? DaysMask::fromBits(127)->value : null,
         ]);
     }

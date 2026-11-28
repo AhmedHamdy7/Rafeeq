@@ -68,7 +68,7 @@ final class RequestEligibility
     private static function finishedTrial(Builder $query): void
     {
         $query
-            ->where('seat_requests.commitment', SeatRequestCommitment::Trial->value)
+            ->where('seat_requests.commitment', SeatRequestCommitment::OneRide->value)
             ->where('seat_requests.status', SeatRequestStatus::Approved->value)
             ->whereExists(fn (QueryBuilder $bookings) => $bookings
                 ->from('bookings')

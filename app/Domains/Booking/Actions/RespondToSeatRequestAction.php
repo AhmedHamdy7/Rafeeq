@@ -217,7 +217,7 @@ final readonly class RespondToSeatRequestAction
             ])
             ->whereNotNull('scheduled_trip_id')
             ->where(fn ($query) => $query
-                ->where('commitment', SeatRequestCommitment::Trial->value)
+                ->where('commitment', SeatRequestCommitment::OneRide->value)
                 ->orWhere('status', SeatRequestStatus::Waitlisted->value))
             ->whereIn('scheduled_trip_id', ScheduledTrip::query()
                 ->where('trip_date', '<', $today)

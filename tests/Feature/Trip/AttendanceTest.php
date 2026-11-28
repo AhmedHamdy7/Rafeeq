@@ -148,7 +148,7 @@ it('confirms a passenger with no position at all', function () {
 
 it('records a strong corroboration when the driver is at the meeting point', function () {
     // A booking with an agreed point of its own, since a gate pickup has none.
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     $pickupId = test()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())
@@ -172,7 +172,7 @@ it('records a strong corroboration when the driver is at the meeting point', fun
 });
 
 it('records a weak corroboration when the driver is nowhere near, and confirms anyway', function () {
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     $pickupId = test()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())

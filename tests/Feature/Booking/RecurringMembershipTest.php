@@ -59,7 +59,7 @@ function committedTripCount(string $commuteId, int $daysMask): int
 function requestRecurringSeat(string $token, string $commuteId, int $daysMask)
 {
     return requestSeat($token, $commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => $daysMask,
     ]);
 }
@@ -96,12 +96,12 @@ it('makes them a member rather than a trial rider', function () {
     test()->withToken($this->driverToken)
         ->postJson("/api/v1/driver/seat-requests/{$requestId}/approve")
         ->assertStatus(201)
-        ->assertJsonPath('data.membership.role', 'member')
+        ->assertJsonPath('data.membership.role', 'every_week')
         ->assertJsonPath('data.membership.committedDaysMask', $this->daysMask);
 
     // One trial ride is not a commitment to a week; a recurring request is, and the
     // group's regulars are exactly this distinction.
-    expect(GroupMember::query()->where('role', GroupMemberRole::Member->value)->count())->toBe(1);
+    expect(GroupMember::query()->where('role', GroupMemberRole::EveryWeek->value)->count())->toBe(1);
 });
 
 /**
@@ -162,7 +162,7 @@ it('refuses the approval outright when not one day can be seated', function () {
     // Rolled back entirely: no membership in a group with no rides in it, and the
     // request stays open for a day when a seat does free up.
     expect(Booking::count())->toBe(0)
-        ->and(GroupMember::query()->where('user_id', '!=', null)->where('role', 'member')->count())->toBe(0);
+        ->and(GroupMember::query()->where('user_id', '!=', null)->where('role', 'every_week')->count())->toBe(0);
 });
 
 /**
@@ -257,7 +257,7 @@ it('stops extending a member whose account is on hold, and keeps the days alread
 
     $atJoining = Booking::count();
 
-    GroupMember::query()->where('role', GroupMemberRole::Member->value)->sole()
+    GroupMember::query()->where('role', GroupMemberRole::EveryWeek->value)->sole()
         ->user->forceFill(['account_status' => 'suspended'])->save();
 
     $this->travel(14)->days();

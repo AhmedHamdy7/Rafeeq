@@ -29,7 +29,7 @@ class SeatRequestFactory extends Factory
         return [
             'passenger_user_id' => User::factory()->woman(),
             'commute_offer_id' => CommuteOffer::factory()->published(),
-            'commitment' => SeatRequestCommitment::Trial,
+            'commitment' => SeatRequestCommitment::OneRide,
             'seats' => 1,
             'meeting_preference' => MeetingPreference::Gate,
 

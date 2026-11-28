@@ -218,7 +218,7 @@ final readonly class RequestSeatAction
     private function tripFor(CommuteOffer $offer, array $input, SeatRequestCommitment $commitment): ?ScheduledTrip
     {
         if (! isset($input['scheduledTripId'])) {
-            if ($commitment === SeatRequestCommitment::Trial) {
+            if ($commitment === SeatRequestCommitment::OneRide) {
                 // A trial with no day is not a request anybody can answer.
                 throw DomainException::of(ErrorCode::ValidationFailed, fields: [
                     'scheduledTripId' => [__('validation.required', ['attribute' => 'scheduledTripId'])],

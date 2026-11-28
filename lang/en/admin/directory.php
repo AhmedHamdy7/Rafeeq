@@ -99,8 +99,8 @@ return [
     ],
     'commitment' => 'Kind',
     'commitments' => [
-        'trial' => 'Trial',
-        'recurring' => 'Recurring',
+        'one_ride' => 'One ride',
+        'every_week' => 'Every week',
     ],
     'change' => 'What changes',
     'answers' => 'Answers',

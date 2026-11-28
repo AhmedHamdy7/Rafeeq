@@ -33,7 +33,7 @@ beforeEach(function () {
 
     // A recurring member, so there are several days for an absence to cover.
     $requestId = requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 

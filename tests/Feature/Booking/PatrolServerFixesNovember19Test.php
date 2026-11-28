@@ -50,7 +50,7 @@ function patrolWaiting(string $driverToken, string $commuteId, string $phone, st
 {
     $token = verifiedPassenger($phone, device: $device);
     $requestId = requestSeat($token, $commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 
@@ -121,7 +121,7 @@ it('lists her upcoming days after a recurring approval', function () {
     $driver = approvedDriver('01020001009', 'driver');
     [$commuteId] = patrolTrip($driver);
     $passenger = verifiedPassenger('01020001003');
-    $requestId = requestSeat($passenger, $commuteId, ['commitment' => 'recurring', 'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value])
+    $requestId = requestSeat($passenger, $commuteId, ['commitment' => 'every_week', 'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value])
         ->assertStatus(201)->json('data.id');
 
     test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/seat-requests/{$requestId}/approve")->assertSuccessful();
@@ -144,7 +144,7 @@ it('lists her days right after a recurring approval on a one-weekday commute thr
     test()->flushHeaders()->withToken($driver)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
 
     $passenger = verifiedPassenger('01020001003');
-    $requestId = requestSeat($passenger, $commuteId, ['commitment' => 'recurring', 'requestedDaysMask' => $mask])
+    $requestId = requestSeat($passenger, $commuteId, ['commitment' => 'every_week', 'requestedDaysMask' => $mask])
         ->assertStatus(201)->json('data.id');
 
     $approved = test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/seat-requests/{$requestId}/approve")->assertSuccessful();

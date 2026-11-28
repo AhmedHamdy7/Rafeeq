@@ -248,7 +248,7 @@ it('gives Omar and Ahmed a full driver and passenger account with trips ahead', 
 
         // Passenger: seats on several days ahead, and every status in History.
         $upcoming = $this->getJson('/api/v1/my-bookings?scope=upcoming&perPage=50')->assertOk()->json('data');
-        $recurring = collect($upcoming)->filter(fn (array $b) => ($b['membership']['commitment'] ?? null) === 'recurring');
+        $recurring = collect($upcoming)->filter(fn (array $b) => ($b['membership']['commitment'] ?? null) === 'every_week');
 
         expect(count($upcoming))->toBeGreaterThanOrEqual(5)
             ->and($recurring->count())->toBeGreaterThanOrEqual(5);

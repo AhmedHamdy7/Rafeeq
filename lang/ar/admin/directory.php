@@ -99,8 +99,8 @@ return [
     ],
     'commitment' => 'النوع',
     'commitments' => [
-        'trial' => 'تجربة',
-        'recurring' => 'دايم',
+        'one_ride' => 'مشوار واحد',
+        'every_week' => 'كل أسبوع',
     ],
     'change' => 'إيه اللي بيتغير',
     'answers' => 'الردود',

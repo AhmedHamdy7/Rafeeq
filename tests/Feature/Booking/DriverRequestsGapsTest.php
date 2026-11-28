@@ -88,7 +88,7 @@ it('uses the next requested weekday for a recurring request', function () {
     $wanted = ScheduledTrip::query()->orderBy('trip_date')->skip(1)->firstOrFail();
 
     requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => 1 << (($wanted->trip_date->dayOfWeek + 1) % 7),
     ])->assertStatus(201);
 

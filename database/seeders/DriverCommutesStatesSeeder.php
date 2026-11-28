@@ -670,7 +670,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
             ->first() ?? $this->ask($offer, $rider, [
                 'status' => SeatRequestStatus::Approved,
                 'scheduled_trip_id' => $day->id,
-                'commitment' => SeatRequestCommitment::Trial,
+                'commitment' => SeatRequestCommitment::OneRide,
                 'requested_pickup_point' => $pickup,
                 'requested_pickup_lat' => $pickup->lat,
                 'requested_pickup_lng' => $pickup->lng,
@@ -733,7 +733,7 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
             'waitlist_position' => $position,
             'responded_at' => now()->subDays($position),
             'scheduled_trip_id' => $day?->id,
-            'commitment' => $day === null ? SeatRequestCommitment::Recurring : SeatRequestCommitment::Trial,
+            'commitment' => $day === null ? SeatRequestCommitment::EveryWeek : SeatRequestCommitment::OneRide,
             'requested_days_mask' => $day === null ? 127 : null,
         ]);
     }

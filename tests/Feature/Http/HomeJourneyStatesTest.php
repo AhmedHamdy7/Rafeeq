@@ -705,7 +705,7 @@ it('suggests when the driver should leave, close to departure only', function ()
 it('shows one card for a commute the driver deleted, and seeing it clears every day of it', function () {
     $recurringToken = verifiedPassenger('01223338888', device: 'pax-9');
 
-    $requestId = requestSeat($recurringToken, $this->commuteId, ['commitment' => 'recurring', 'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value])
+    $requestId = requestSeat($recurringToken, $this->commuteId, ['commitment' => 'every_week', 'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value])
         ->assertStatus(201)->json('data.id');
 
     asHomeDriver($this->driverToken, 'POST', "/api/v1/driver/seat-requests/{$requestId}/approve")->assertStatus(201);

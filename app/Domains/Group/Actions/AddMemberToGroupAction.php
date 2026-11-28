@@ -109,9 +109,9 @@ final readonly class AddMemberToGroupAction
 
     private function roleFor(SeatRequest $request): GroupMemberRole
     {
-        return $request->commitment === SeatRequestCommitment::Trial
-            ? GroupMemberRole::Trial
-            : GroupMemberRole::Member;
+        return $request->commitment === SeatRequestCommitment::OneRide
+            ? GroupMemberRole::OneRide
+            : GroupMemberRole::EveryWeek;
     }
 
     /**

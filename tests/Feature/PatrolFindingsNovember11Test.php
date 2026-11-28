@@ -81,7 +81,7 @@ it('B-3: accepts a recurring request after the trial day has ended', function ()
     patrolAs($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/complete")->assertOk();
 
     $recurring = patrolAs($this->paxToken)->postJson("/api/v1/commutes/{$this->commuteId}/seat-requests", [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
         'seats' => 1,
         'meetingPreference' => 'gate',
@@ -92,12 +92,12 @@ it('B-3: accepts a recurring request after the trial day has ended', function ()
     ])->assertStatus(201);
 
     expect($recurring->json('data.status'))->toBe('PENDING')
-        ->and(SeatRequest::query()->where('commitment', 'trial')->sole()->status)->toBe(SeatRequestStatus::Ended);
+        ->and(SeatRequest::query()->where('commitment', 'one_ride')->sole()->status)->toBe(SeatRequestStatus::Ended);
 });
 
 it('B-3: still refuses a second request while the trial day is ahead', function () {
     requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(409)->assertJsonPath('error.code', 'BOOKING_ALREADY_REQUESTED');
 });
@@ -178,7 +178,7 @@ it('B-13: suspends her once a fee riding on her next booking stays unpaid for 14
         ->and(Booking::query()->findOrFail($nextBooking)->status)->not->toBe(BookingStatus::Confirmed);
 
     requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertJsonPath('error.code', 'RIDING_SUSPENDED_FOR_DEBT');
 });

@@ -59,7 +59,7 @@ it('asks after a ride even with her next commute booked with the same driver', f
     $trips = ScheduledTrip::query()->where('commute_offer_id', $commuteId)->orderBy('trip_date')->get();
 
     approveSeat($driver, requestSeat($pax, $commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id'));
     $bookingId = Booking::query()->where('scheduled_trip_id', $trips[0]->id)->value('id');
@@ -83,7 +83,7 @@ it('waits a week after she rated the same driver, and asks once the rated ride i
     $trips = ScheduledTrip::query()->where('commute_offer_id', $commuteId)->orderBy('trip_date')->get();
 
     approveSeat($driver, requestSeat($pax, $commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id'));
     $first = Booking::query()->where('scheduled_trip_id', $trips[0]->id)->value('id');

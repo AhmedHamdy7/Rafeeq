@@ -30,7 +30,7 @@ it('closes a seat request as expired or ended', function (string $status) {
     $rider = verifiedPassenger('01112223344', device: 'pax-1');
 
     $requestId = requestSeat($rider, $commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 

@@ -354,7 +354,7 @@ final readonly class ApproveSeatRequestAction
                     $request->requested_dropoff_label,
                 );
             } catch (DomainException $refused) {
-                if ($request->commitment === SeatRequestCommitment::Trial) {
+                if ($request->commitment === SeatRequestCommitment::OneRide) {
                     throw $refused;
                 }
 
@@ -383,7 +383,7 @@ final readonly class ApproveSeatRequestAction
                 'status' => SeatRequestStatus::Waitlisted->value,
                 'waitlist_position' => ++$position,
                 'scheduled_trip_id' => $day->getKey(),
-                'commitment' => SeatRequestCommitment::Trial->value,
+                'commitment' => SeatRequestCommitment::OneRide->value,
                 'requested_days_mask' => null,
                 'responded_at' => now(),
                 'expires_at' => null,
@@ -393,7 +393,7 @@ final readonly class ApproveSeatRequestAction
 
     private function candidateTripIds(SeatRequest $request): array
     {
-        if ($request->commitment === SeatRequestCommitment::Trial) {
+        if ($request->commitment === SeatRequestCommitment::OneRide) {
             // A trial names its day. It was validated when the request was made,
             // so a missing one here is a request that should never have existed.
             return $request->scheduled_trip_id === null
@@ -459,7 +459,7 @@ final readonly class ApproveSeatRequestAction
              */
             SameTimeBookings::assertNone($trip, $request->passenger_user_id);
         } catch (DomainException $refused) {
-            if ($request->commitment === SeatRequestCommitment::Trial) {
+            if ($request->commitment === SeatRequestCommitment::OneRide) {
                 // One day was asked for and it cannot be seated. There is nothing
                 // to skip on to, so the driver gets the real reason.
                 throw $refused;

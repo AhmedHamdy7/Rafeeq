@@ -176,7 +176,7 @@ it('takes a recurring request as an application when every day it asks for is fu
     ScheduledTrip::query()->where('commute_offer_id', $this->commuteId)->update(['seats_taken' => 3]);
 
     requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'scheduledTripId' => null,
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)
@@ -188,7 +188,7 @@ it('keeps a recurring request a seat request while any day it asks for has room'
     ScheduledTrip::query()->whereKey($this->tripId)->update(['seats_taken' => 3]);
 
     requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'scheduledTripId' => null,
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)
@@ -206,7 +206,7 @@ it('approves a request into a confirmed booking with the money frozen', function
     // A trial asked for one day, so exactly one booking and nothing skipped.
     expect($approval['seatedDays'])->toBe(1)
         ->and($approval['skippedDays'])->toBe([])
-        ->and($approval['membership']['role'])->toBe('trial');
+        ->and($approval['membership']['role'])->toBe('one_ride');
 
     $booking = $approval['bookings'][0];
     $trip = ScheduledTrip::query()->whereKey($this->tripId)->sole();
@@ -290,7 +290,7 @@ it('creates the group on first approval, with the driver in it', function () {
         // A group whose driver is not in it would leave every member list missing
         // the one person who is always there.
         ->and($members->pluck('role')->map->value->all())
-        ->toEqualCanonicalizing(['driver', 'trial']);
+        ->toEqualCanonicalizing(['driver', 'one_ride']);
 });
 
 it('joins a trial rider as a trial, not as a committed member', function () {
@@ -300,7 +300,7 @@ it('joins a trial rider as a trial, not as a committed member', function () {
     test()->withToken($this->driverToken)
         ->postJson("/api/v1/driver/seat-requests/{$requestId}/approve")->assertStatus(201);
 
-    $member = GroupMember::query()->where('role', GroupMemberRole::Trial->value)->sole();
+    $member = GroupMember::query()->where('role', GroupMemberRole::OneRide->value)->sole();
 
     // One trial ride is not a commitment to a week, and the distinction is what
     // lets the group show its real regulars.
@@ -415,7 +415,7 @@ it('closes a one-day request once its day has passed', function () {
 
 it('leaves a recurring request open when one of its days passes', function () {
     requestSeat($this->paxToken, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'scheduledTripId' => $this->tripId,
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201);

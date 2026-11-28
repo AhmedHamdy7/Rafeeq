@@ -59,7 +59,7 @@ final readonly class ExtendRecurringBookingsAction
             ->where('status', GroupMemberStatus::Active->value)
             // A driver has no booking on their own commute, and a trial rider
             // committed to one day, not a pattern.
-            ->where('role', GroupMemberRole::Member->value)
+            ->where('role', GroupMemberRole::EveryWeek->value)
             ->whereNotNull('committed_days_mask')
             /*
              * A suspended member keeps the days already booked — the restricted-account

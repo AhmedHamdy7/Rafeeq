@@ -4,6 +4,6 @@ namespace App\Domains\Booking\Enums;
 
 enum SeatRequestCommitment: string
 {
-    case Trial = 'trial';
-    case Recurring = 'recurring';
+    case OneRide = 'one_ride';
+    case EveryWeek = 'every_week';
 }

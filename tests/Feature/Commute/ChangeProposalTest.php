@@ -554,7 +554,7 @@ it('runs v5’s scenario D end to end', function () {
 it('applies an all-future change when a recurring rider accepts once for all her days', function () {
     $token = verifiedPassenger('01112223355', device: 'pax-9');
     $requestId = requestSeat($token, $this->commuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
     test()->flushHeaders()->withToken($this->driverToken)

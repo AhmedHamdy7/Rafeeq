@@ -79,9 +79,9 @@ it('codes a cancelled day', function () {
 
 it('says whether a booking came from a trial or a recurring request', function () {
     expect(asUser($this->riderToken)->getJson("/api/v1/bookings/{$this->bookingId}")->json('data.commitment'))
-        ->toBe('trial')
+        ->toBe('one_ride')
         ->and(asUser($this->riderToken)->getJson('/api/v1/my-bookings')->json('data.0.commitment'))
-        ->toBe('trial');
+        ->toBe('one_ride');
 });
 
 it('reads one seat offer by id, with where it came from and why it ended', function () {
@@ -97,7 +97,7 @@ it('reads one seat offer by id, with where it came from and why it ended', funct
         ->assertJsonPath('data.status', 'OPEN')
         ->assertJsonPath('data.source', 'seat_freed')
         ->assertJsonPath('data.isPreviousPassenger', false)
-        ->assertJsonPath('data.commitment', 'trial')
+        ->assertJsonPath('data.commitment', 'one_ride')
         ->assertJsonPath('data.offerGroupId', null)
         ->assertJsonPath('data.closedReason', null)
         ->assertJsonPath('data.stillWaiting', true);
@@ -160,7 +160,7 @@ it('asks for a seat from alternatives without the points', function () {
     $nextTrip = ScheduledTrip::query()->whereKeyNot($this->tripId)->orderBy('trip_date')->firstOrFail()->id;
 
     $requestId = asUser($this->riderToken)->postJson("/api/v1/commutes/{$this->commuteId}/seat-requests", [
-        'commitment' => 'trial',
+        'commitment' => 'one_ride',
         'scheduledTripId' => $nextTrip,
         'seats' => 1,
         'paymentType' => 'cash',
@@ -179,7 +179,7 @@ it('refuses an alternative for somebody else’s booking', function () {
     $other = verifiedPassenger('01155667788', device: 'pax-2');
 
     asUser($other)->postJson("/api/v1/commutes/{$this->commuteId}/seat-requests", [
-        'commitment' => 'trial',
+        'commitment' => 'one_ride',
         'scheduledTripId' => $this->tripId,
         'paymentType' => 'cash',
         'agreedToRules' => true,

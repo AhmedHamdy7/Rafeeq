@@ -288,8 +288,8 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
 
         // Three regulars on every day ahead, with one day made full by a fourth.
         foreach ([$riders[0], $riders[1], $riders[2]] as $rider) {
-            $request = $this->ask($weekday, $rider, ['status' => SeatRequestStatus::Approved, 'commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value, 'responded_at' => now()->subDays(20)]);
-            $this->member($group, $rider, GroupMemberRole::Member, DaysMask::weekdaysSunToThu()->value);
+            $request = $this->ask($weekday, $rider, ['status' => SeatRequestStatus::Approved, 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value, 'responded_at' => now()->subDays(20)]);
+            $this->member($group, $rider, GroupMemberRole::EveryWeek, DaysMask::weekdaysSunToThu()->value);
 
             foreach ($days as $day) {
                 $this->seat($rider, $day, $group, $request);
@@ -300,7 +300,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
 
         if ($fullDay !== null) {
             $request = $this->ask($weekday, $riders[3], ['status' => SeatRequestStatus::Approved, 'scheduled_trip_id' => $fullDay->id, 'responded_at' => now()->subDay()]);
-            $this->member($group, $riders[3], GroupMemberRole::Trial, null);
+            $this->member($group, $riders[3], GroupMemberRole::OneRide, null);
             $this->seat($riders[3], $fullDay, $group, $request);
 
             // A full day's request is an application to join the waiting list (R-1).
@@ -308,24 +308,24 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
         }
 
         // The inbox: a recurring request and a one-day trial.
-        $this->ask($weekday, $riders[5], ['commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value, 'intro_message' => 'أهلاً! بشتغل في القرية الذكية وساكنة في الرحاب.']);
+        $this->ask($weekday, $riders[5], ['commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value, 'intro_message' => 'أهلاً! بشتغل في القرية الذكية وساكنة في الرحاب.']);
         $this->ask($weekday, $riders[6], ['scheduled_trip_id' => $days->get(3)?->id, 'intro_message' => 'ممكن أجرب يوم الأول؟']);
 
         // What he already answered: a counteroffer waiting on her, a place on the list, a no.
         $this->counteroffered($weekday, $riders[7], $tester);
-        $this->ask($weekday, $riders[8], ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 1, 'responded_at' => now()->subDays(2), 'commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
+        $this->ask($weekday, $riders[8], ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 1, 'responded_at' => now()->subDays(2), 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
         $this->ask($weekday, $riders[9], ['status' => SeatRequestStatus::Rejected, 'responded_at' => now()->subDays(3), 'responded_by' => $tester->id, 'response_note' => 'العربية مش هتعدي على نقطتك.']);
 
         // The weekend commute: one regular, and one request to answer.
         $weekendGroup = $this->groupOf($weekend);
-        $regular = $this->ask($weekend, $riders[0], ['status' => SeatRequestStatus::Approved, 'commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => self::WEEKEND_MASK, 'responded_at' => now()->subDays(10)]);
-        $this->member($weekendGroup, $riders[0], GroupMemberRole::Member, self::WEEKEND_MASK);
+        $regular = $this->ask($weekend, $riders[0], ['status' => SeatRequestStatus::Approved, 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => self::WEEKEND_MASK, 'responded_at' => now()->subDays(10)]);
+        $this->member($weekendGroup, $riders[0], GroupMemberRole::EveryWeek, self::WEEKEND_MASK);
 
         foreach ($this->upcoming($weekend) as $day) {
             $this->seat($riders[0], $day, $weekendGroup, $regular);
         }
 
-        $this->ask($weekend, $riders[1], ['commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => self::WEEKEND_MASK]);
+        $this->ask($weekend, $riders[1], ['commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => self::WEEKEND_MASK]);
 
         $this->pastRuns($tester, $weekday, $group, $riders);
     }
@@ -382,8 +382,8 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
         if ($mona !== null) {
             // Her regular commute: a seat on every day ahead, as a member of the group.
             $group = $this->groupOf($mona);
-            $request = $this->ask($mona, $tester, ['status' => SeatRequestStatus::Approved, 'commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value, 'responded_at' => now()->subDays(25)]);
-            $this->member($group, $tester, GroupMemberRole::Member, DaysMask::weekdaysSunToThu()->value);
+            $request = $this->ask($mona, $tester, ['status' => SeatRequestStatus::Approved, 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value, 'responded_at' => now()->subDays(25)]);
+            $this->member($group, $tester, GroupMemberRole::EveryWeek, DaysMask::weekdaysSunToThu()->value);
 
             foreach ($this->upcoming($mona) as $day) {
                 $this->seat($tester, $day, $group, $request);
@@ -399,7 +399,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
             if ($day !== null) {
                 $group = $this->groupOf($otherTestersWeekend);
                 $request = $this->ask($otherTestersWeekend, $tester, ['status' => SeatRequestStatus::Approved, 'scheduled_trip_id' => $day->id, 'responded_at' => now()]);
-                $this->member($group, $tester, GroupMemberRole::Trial, null);
+                $this->member($group, $tester, GroupMemberRole::OneRide, null);
                 $this->seat($tester, $day, $group, $request);
             }
         }
@@ -425,7 +425,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
         }
 
         if ($salma !== null) {
-            $this->ask($salma, $tester, ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 2, 'responded_at' => now()->subDays(4), 'commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
+            $this->ask($salma, $tester, ['status' => SeatRequestStatus::Waitlisted, 'waitlist_position' => 2, 'responded_at' => now()->subDays(4), 'commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
         }
 
         if ($yasmin !== null) {
@@ -712,7 +712,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
 
     private function counteroffered(CommuteOffer $offer, User $rider, User $driver): SeatRequest
     {
-        $request = $this->ask($offer, $rider, ['commitment' => SeatRequestCommitment::Recurring, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
+        $request = $this->ask($offer, $rider, ['commitment' => SeatRequestCommitment::EveryWeek, 'requested_days_mask' => DaysMask::weekdaysSunToThu()->value]);
 
         if ($request->status === SeatRequestStatus::Pending) {
             $lat = (float) $request->requested_pickup_lat + 0.003;

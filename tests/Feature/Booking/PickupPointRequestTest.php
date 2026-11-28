@@ -130,7 +130,7 @@ it('fuzzes the proposed point until it is approved', function () {
 it('writes the agreed point onto the upcoming booking', function () {
     approveSeat($this->driverToken, $this->requestId);
 
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     test()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())
@@ -152,7 +152,7 @@ it('writes the agreed point onto the upcoming booking', function () {
 it('lets an existing member propose against their membership, not a seat request', function () {
     approveSeat($this->driverToken, $this->requestId);
 
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     test()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())
@@ -264,7 +264,7 @@ it('refuses a proposal once the seat request has been answered', function () {
 it('tells the driver whose request it is, on which commute, and from where to where', function () {
     approveSeat($this->driverToken, $this->requestId);
 
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     test()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())
@@ -392,7 +392,7 @@ it('refuses keep-current on a request the driver has not countered', function ()
 it('shows the approved point and her label as the meeting point on her booking', function () {
     approveSeat($this->driverToken, $this->requestId);
 
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     test()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())
@@ -417,7 +417,7 @@ it('shows the approved point and her label as the meeting point on her booking',
 
 it('expires an unanswered pickup change when the morning it was for departs, and keeps her old point', function () {
     approveSeat($this->driverToken, $this->requestId);
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     $pickup = test()->flushHeaders()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())
@@ -463,7 +463,7 @@ it('expires a pickup change on demand for tests, once', function () {
 
 it('expires several open pickup changes in one sweep', function () {
     approveSeat($this->driverToken, $this->requestId);
-    $member = GroupMember::query()->where('role', 'trial')->sole();
+    $member = GroupMember::query()->where('role', 'one_ride')->sole();
 
     test()->flushHeaders()->withToken($this->paxToken)
         ->postJson("/api/v1/groups/{$member->commute_group_id}/pickup-request", onTheWay())->assertStatus(201);

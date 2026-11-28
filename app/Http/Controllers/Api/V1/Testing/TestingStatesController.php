@@ -172,7 +172,7 @@ final class TestingStatesController extends Controller
         }
 
         $oneDay = $target->scheduled_trip_id !== null
-            && ($target->commitment === SeatRequestCommitment::Trial || $target->status === SeatRequestStatus::Waitlisted);
+            && ($target->commitment === SeatRequestCommitment::OneRide || $target->status === SeatRequestStatus::Waitlisted);
 
         if (! $oneDay) {
             throw DomainException::of(ErrorCode::ValidationFailed, fields: [

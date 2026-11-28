@@ -115,7 +115,7 @@ it('names her pending request that a seat offer overlaps', function () {
     $pendingId = requestSeat($mariam, $ahmedCommute, ['scheduledTripId' => $ahmedTrip])->assertStatus(201)->json('data.id');
 
     $waitingId = requestSeat($mariam, $omarCommute, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 

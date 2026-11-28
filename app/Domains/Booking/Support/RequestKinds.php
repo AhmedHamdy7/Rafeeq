@@ -63,7 +63,7 @@ final class RequestKinds
         int $seats,
         string $passengerUserId,
     ): SeatRequestKind {
-        if ($commitment === SeatRequestCommitment::Trial) {
+        if ($commitment === SeatRequestCommitment::OneRide) {
             if ($trip === null) {
                 return SeatRequestKind::SeatRequest;
             }
@@ -206,7 +206,7 @@ final class RequestKinds
             ->where('kind', SeatRequestKind::SeatRequest->value)
             // One-day requests only: a recurring one is about a pattern, and one full day of it
             // is a day approval skips, not a reason to stop asking for the rest.
-            ->where('commitment', SeatRequestCommitment::Trial->value)
+            ->where('commitment', SeatRequestCommitment::OneRide->value)
             ->where('requested_during_ride', false)
             ->update(['kind' => SeatRequestKind::WaitlistApplication->value]);
     }
@@ -222,7 +222,7 @@ final class RequestKinds
      */
     private static function clashesWith(SeatRequest $request, Collection $confirmed): bool
     {
-        if ($request->commitment === SeatRequestCommitment::Trial) {
+        if ($request->commitment === SeatRequestCommitment::OneRide) {
             $asked = ScheduledTrip::query()->with('commuteOffer')->find($request->scheduled_trip_id);
 
             return $asked !== null && $confirmed->contains(

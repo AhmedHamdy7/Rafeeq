@@ -170,7 +170,7 @@ final class PassengerStanding
             return false;
         }
 
-        if ($request->commitment === SeatRequestCommitment::Recurring) {
+        if ($request->commitment === SeatRequestCommitment::EveryWeek) {
             return $request->requested_days_mask === null
                 || DaysMask::fromBits((int) $request->requested_days_mask)->includesDate($trip->trip_date);
         }

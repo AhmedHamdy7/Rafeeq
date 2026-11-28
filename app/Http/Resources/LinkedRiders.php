@@ -30,8 +30,8 @@ final class LinkedRiders
     public static function forSeatRequest(SeatRequest $request): ?string
     {
         $offerId = (string) $request->commute_offer_id;
-        $date = $request->commitment === SeatRequestCommitment::Trial ? self::dateOf($request->scheduled_trip_id) : null;
-        $mask = $request->commitment === SeatRequestCommitment::Trial ? null : $request->requested_days_mask;
+        $date = $request->commitment === SeatRequestCommitment::OneRide ? self::dateOf($request->scheduled_trip_id) : null;
+        $mask = $request->commitment === SeatRequestCommitment::OneRide ? null : $request->requested_days_mask;
 
         return self::status((string) $request->passenger_user_id, $offerId, $date, $mask === null ? null : (int) $mask);
     }
@@ -72,7 +72,7 @@ final class LinkedRiders
 
         $day = $booking->scheduledTrip;
         $request = $booking->seatRequest;
-        $recurring = $request !== null && $request->commitment !== SeatRequestCommitment::Trial;
+        $recurring = $request !== null && $request->commitment !== SeatRequestCommitment::OneRide;
         $mask = $recurring
             ? (int) ($request->requested_days_mask ?? $day->commuteOffer->schedule()->value('days_mask') ?? 0)
             : null;
@@ -123,7 +123,7 @@ final class LinkedRiders
         $tripIds = $trips->pluck('id')->map(fn ($id): string => (string) $id)->all();
 
         foreach ($requests as $open) {
-            if ($open->commitment === SeatRequestCommitment::Trial) {
+            if ($open->commitment === SeatRequestCommitment::OneRide) {
                 if (in_array((string) $open->scheduled_trip_id, $tripIds, true)) {
                     return self::PENDING;
                 }

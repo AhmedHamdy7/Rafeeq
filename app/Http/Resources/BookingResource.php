@@ -359,7 +359,7 @@ final class BookingResource extends JsonResource
             return $commitment->value;
         }
 
-        return $this->membershipSummary()['commitment'] ?? SeatRequestCommitment::Trial->value;
+        return $this->membershipSummary()['commitment'] ?? SeatRequestCommitment::OneRide->value;
     }
 
     private function replacementOffer(): ?array
@@ -546,7 +546,7 @@ final class BookingResource extends JsonResource
         return [
             'committedDaysMask' => $member->committed_days_mask,
             // `trial` (her first days, R-5) or `recurring`.
-            'commitment' => $member->role === GroupMemberRole::Trial ? 'trial' : 'recurring',
+            'commitment' => $member->role === GroupMemberRole::OneRide ? SeatRequestCommitment::OneRide->value : SeatRequestCommitment::EveryWeek->value,
             'status' => strtoupper($member->status->value),
         ];
     }

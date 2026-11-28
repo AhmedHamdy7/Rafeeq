@@ -244,7 +244,7 @@ Sunday–Thursday (the Egyptian working week) = `62`. Any field named `*Mask` us
 ### 1.9 Enums come back UPPER_CASE
 
 Status-like values are returned upper case (`CONFIRMED`, `PASSENGER_NO_SHOW`, `IN_PROGRESS`) and
-accepted either way on input. Type-like values stay lower case (`cash`, `trial`, `women_only`).
+accepted either way on input. Type-like values stay lower case (`cash`, `one_ride`, `women_only`).
 The OpenAPI document enumerates the exact set per field — do not infer it from an example.
 
 ### 1.10 Rate limits
@@ -411,7 +411,7 @@ custom meeting point, and so your screen can grey out a point the driver would r
    → 200  anonymous reviews, month-dated (4.13)
 
 10 POST /commutes/{commute}/seat-requests
-   { commitment: "trial"|"recurring", scheduledTripId?, requestedDaysMask?, seats,
+   { commitment: "one_ride"|"every_week", scheduledTripId?, requestedDaysMask?, seats,
      meetingPreference, introMessage, paymentType, agreedToRules: true }
    → 201  the request, status PENDING
 ```
@@ -2568,8 +2568,8 @@ deserves to see *why* one ranked above the other:
 
 #### `POST /commutes/{commute}/seat-requests` — active, profile complete
 
-**Request:** `commitment` (`trial`/`recurring`), `scheduledTripId` (**required for a trial**),
-`requestedDaysMask` (**required for recurring**), `seats` (1–4), **`pickup` (required)**,
+**Request:** `commitment` (`one_ride`/`every_week`), `scheduledTripId` (**required for `one_ride`**),
+`requestedDaysMask` (**required for `every_week`**), `seats` (1–4), **`pickup` (required)**,
 **`dropoff` (required)**, `meetingPreference` (`gate`/`street`/`landmark`/`custom`; **optional** — left out, it is `landmark` when `pickup.suggestionId` is a driver's suggested point and `custom` for her own pin),
 `customPickupPlaceId`, `introMessage` (max 500), `paymentType` (`cash`/`online`), `agreedToRules`
 (**must be true**), `alternativeForBookingId` (optional).
@@ -3027,7 +3027,7 @@ paged with `perPage`, and an unknown status → `422`.
 | `dropoff.estimatedLocal` | `HH:MM`, the promised arrival (`promisedArrivalLocal` as a clock). |
 | `source` | `seat_freed` (a seat came free, everybody waiting was offered it) · `driver_resume` (the driver chose her on resume, COM-33) · `replacement` (the driver offered her a named passenger's seat). |
 | `isPreviousPassenger` | She has held a seat on this commute before. "Previous passenger". |
-| `commitment` | `trial` · `recurring`, from her waiting request. |
+| `commitment` | `one_ride` · `every_week`, from her waiting request. |
 | `offerGroupId` | Only on `driver_resume`: every row of one resume offer to her shares it. Draw them as one card. `null` otherwise. |
 | `daysMask` | Only on `driver_resume`: the weekdays of that group, same bits as `requestedDaysMask` (Sat 1, Sun 2, Mon 4, Tue 8, Wed 16, Thu 32, Fri 64). `null` otherwise. |
 | `closedReason` | `null` while `OPEN` or `ACCEPTED`. Else `car_passed` · `already_booked` · `seat_taken` · `declined` · `withdrawn_by_driver` · `request_withdrawn` · `day_cancelled` · `commute_paused` · `commute_deleted` · `vehicle_replaced` · `replaced_booking_cancelled`. |
@@ -3230,7 +3230,7 @@ else's commute.
 | Field | Means |
 |---|---|
 | `seatRequestId` · `commuteId` · `tripId` | `tripId` is set only for a trial, which wants one specific day. |
-| `commitment` | `trial` or `recurring` — **show it.** A recurring member is being invited back into the group; a trial to one morning. |
+| `commitment` | `one_ride` or `every_week` — **show it.** A recurring member is being invited back into the group; a trial to one morning. |
 | `requestedDaysMask` · `seats` | |
 | `waitlistPosition` · `joinedWaitlistAt` | Position is an estimate, as everywhere else. `joinedWaitlistAt` is when she was added to the list, as on the seat-request shape: when the driver approved her, or when the platform or her own pause put her back. |
 | `tripDate` | The day, for a trial. `null` on a recurring row. |
@@ -3363,7 +3363,7 @@ arrive-by day (`TRAFFIC_AWARE` with a departure time); nothing a map draws depen
 
 **Since 2026-11-04 (TRIPS-20, TRIPS-21):** each booking's `trip` carries **`promisedArrivalAt`** (UTC)
 and **`promisedArrivalLocal`** (`HH:MM`), both `null` on a day with no promise; and each booking
-carries **`membership`** — `{ committedDaysMask, commitment: "trial" | "recurring", status }` of
+carries **`membership`** — `{ committedDaysMask, commitment: "one_ride" | "every_week", status }` of
 her group membership on that commute, or `null` on a seat with no group (or after she left). Group
 the Upcoming tab by `commuteGroupId` and draw "Every Sun, Tue, Thu" from `committedDaysMask`.
 
@@ -3395,7 +3395,7 @@ Every seat the caller has approved. The largest list in the API. Optional filter
 `tripId`, and `status` as a comma-separated list. Adds `passenger` (first name only) and
 `replacementOffer` (`null` or `{offerId, seatRequestId, passengerFirstName, status, offeredAt, closedAt}`).
 
-Every row also has (items 35, 54; 2026-11-24): `commitment` (`trial` · `recurring`), **`requestedDaysMask`** (the
+Every row also has (items 35, 54; 2026-11-24): `commitment` (`one_ride` · `every_week`), **`requestedDaysMask`** (the
 weekdays she rides; her request's mask, else her membership's `committedDaysMask`, else `null`), `pickupEtaAt` /
 `pickupEtaLocal`, **`dropoffEtaAt` / `dropoffEtaLocal`** (when the car should reach her drop-off that day, from the
 day's itinerary, else from the route; `null` when neither can say), `commuteGroupId` and `tripDate`.
@@ -3578,7 +3578,7 @@ What a decision moves:
 | `dropoff` | `{lat, lng, label, source, suggestionId, estimatedArrivalAt, estimatedArrivalLocal, promisedArrivalLocal}` — `promisedArrivalLocal` is the driver's promised arrival at the end of his route that day. |
 | `counteroffer` | **Present only once the driver has proposed one**: `{pickup, dropoff, note, at, answeredAt}`. Only the end he moved is set; the other is `null`. |
 | `commute` | **Her own view only** (DISCOVER-13), for the pending-request (F3P-51) and counteroffer (B09) screens: `{originLabel, destinationLabel, tripId, tripDate, departureAt, departureLocal, seatPricePiastres, driver, vehicle}`. The day is the one she asked for, or — recurring — the commute's next day on her weekdays. `driver` is a `person`; 🔒 no plate. Absent in the driver's inbox. |
-| `commitment` | `trial` · `recurring`. |
+| `commitment` | `one_ride` · `every_week`. |
 | `requestedDaysMask` | For recurring. |
 | `seats` | 1–4. |
 | `meetingPreference` | `gate` · `street` · `landmark` · `custom`. |
@@ -3631,7 +3631,7 @@ What a decision moves:
 | `cancelledNote` | 🔒 The text the person typed, **only to the person who wrote it**: the driver sees his own note on `removed_by_driver` and `active_trip_cancelled`; the passenger sees her own on `passenger_cancelled` · `left_group` · `absence_planned`. Absent for everybody else. Support reads it on the dashboard. |
 | `tripCancelReason` | Only with `active_trip_cancelled`: the category the driver picked on `cancel-active` — `breakdown` · `accident` · `emergency` · `other`. `null` otherwise. Never his note. |
 | `wasAboard` | Only with `active_trip_cancelled`: `true` when she was in the car (the booking ends `ENDED_EARLY`), `false` when she was never collected (`CANCELLED_BY_DRIVER`). `null` otherwise. |
-| `commitment` | `trial` · `recurring`, from the request that made the booking. Never `null`, also after she left the group. On every booking, so `nextJourney` too. |
+| `commitment` | `one_ride` · `every_week`, from the request that made the booking. Never `null`, also after she left the group. On every booking, so `nextJourney` too. |
 | `otherPartyUserId` | 🔒 **The other person's user id — the driver's to the passenger, the passenger's to the driver — only once the journey is over** (`COMPLETED` · `ENDED_EARLY` · `NO_SHOW` · `EXITED_DUE_TO_DRIVER_DELAY`); `null` before. It is what the trip summary's **Block** sends (`POST /safety/blocked-users`). Before the trip there is no reason for either of you to hold a handle on the other, so don't cache it from anywhere else. |
 | `pickupEta` / `pickupEtaLocal` | "Pickup around 7:55" (DISCOVER-14): when the car should reach her pickup that day. Once the day's itinerary is built it is the departure plus the legs up to her stop — **the same time her wait grace starts from**, and frozen with the itinerary at the 12h lock; before that, an estimate along the route. Present wherever `trip` is. |
 | `myRating` | **Your own** rating of this journey — the same shape `POST /bookings/{booking}/rating` answers with (`id`, `stars`, `comment`, `tags`, `kind`, `isVisible`, `editableUntil`, …) — or `null` if you have not rated (HISTORY-4). 🔒 Never the other person's, and `null` says nothing about whether they rated. Show **Edit** only while `editableUntil` is set. On `GET /my-bookings` and `GET /bookings/{booking}`. |
@@ -4374,7 +4374,7 @@ home. There is no access level at which somebody outside the group can read it.
 
 | Field | Meaning |
 |---|---|
-| `role` | `driver` · `member` · `trial`. |
+| `role` | `driver` · `every_week` · `one_ride`. |
 | `status` | `active` · `notice_given` · `left` · `removed`. |
 | `committedDaysMask` | Which days this member travels. |
 | `joinedAt` / `leftAt` | |
@@ -4465,7 +4465,7 @@ they explain.
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, so Home is one request. |
 | `suspension` | `null` unless the account is on hold; then the same object as `GET /auth/me` → `user.suspension`, with **`activeTripId`**. A banned member (`permanent: true`) reaches Home only while a run of hers is under way: `activeTripId` is that trip, the Live trip keeps working, and once it ends Home answers `403 ACCOUNT_SUSPENDED` and the app opens the hold screen. Also on `GET /driver/home`. |
 | `ratingPrompt` | `null`, or `{bookingId, tripId, driverName, tripDate, pickupLocal, pickupLabel, reason, unusualKind}` (owner decision 2026-11-16). `pickupLocal` is her agreed pickup on that day, commute wall clock, `HH:mm`; `pickupLabel` her meeting point's label or `null`. `unusualKind` (only with `reason: unusual`, otherwise `null`): `dispute` · `report` · `late` · `ended_early`, the first that applies in that order. `reason`: `first_ride` (her first finished ride with that driver), `weekly` (at most once a week per driver, counted from the last prompt, dismissal or rating with that driver; a rating counts from the departure of the ride she rated, not the moment she pressed submit. A booked next commute never holds it back), `unusual` (the driver was more than 5 minutes late at her pickup, she left early, or a dispute or report was opened; asked at once). It stays until she rates that booking or calls **`POST /bookings/{booking}/rating-prompt/dismiss`** → `{dismissed: true}`; a dismissed booking never comes back. |
-| `nextJourney` | The journey the card is about, or **`null`** (F3P-01). Contains the full booking (4.7) plus `originLabel`, `destinationLabel`, `departureAt`, `departureLocal`, `departsInMinutes`, `isToday`, `attendance`, `noShow` (the same object and rules as on the booking, 4.7: `null` unless the driver marked her a no-show), `isTrial`, `driver` (5.1), `vehicle`, and the state fields below. **Which journey**, the first that exists: ① the one **happening now** (run started, or departure passed and the driver has not started — today only); ② one that **ended and she has not seen** — cancelled by the driver, expired, she left for a driver delay, or completed and not yet rated — until you send `POST /bookings/{booking}/seen`, for up to 7 days; ③ the **soonest upcoming confirmed** one — a `PENDING` request is never on the card (TRIP-01); ④ a **completed ride still waiting for her stars**, inside the rating window, only when nothing is upcoming. A ride she cancelled herself is not shown. |
+| `nextJourney` | The journey the card is about, or **`null`** (F3P-01). Contains the full booking (4.7) plus `originLabel`, `destinationLabel`, `departureAt`, `departureLocal`, `departsInMinutes`, `isToday`, `attendance`, `noShow` (the same object and rules as on the booking, 4.7: `null` unless the driver marked her a no-show), `isOneRide`, `driver` (5.1), `vehicle`, and the state fields below. **Which journey**, the first that exists: ① the one **happening now** (run started, or departure passed and the driver has not started — today only); ② one that **ended and she has not seen** — cancelled by the driver, expired, she left for a driver delay, or completed and not yet rated — until you send `POST /bookings/{booking}/seen`, for up to 7 days; ③ the **soonest upcoming confirmed** one — a `PENDING` request is never on the card (TRIP-01); ④ a **completed ride still waiting for her stars**, inside the rating window, only when nothing is upcoming. A ride she cancelled herself is not shown. |
 | `nextJourney.phase` | **The state the card switches on**, decided by the server: `scheduled` (F3P-02/03) · `driver_en_route` (F3P-04, the run has started) · `driver_arrived` (F3P-05, the driver's GPS-checked "I've arrived" for her) · `on_board` (F3P-06, she is checked in and not yet dropped off) · `driver_delayed` (F3P-07: 5 min after departure with the run not started, or the run started but the driver has not arrived 5 min after her pickup time, or the car passed her stop) · `cancelled_by_driver` (F3P-08) · `expired` (F3P-09, the driver never started and the day was closed) · `exited` (F3P-10, she pressed Leave Without Fee) · `completed` (F3P-11). `status` and `trip.status` are unchanged — switch on `phase`, not on them. |
 | `nextJourney.tripSessionId` | The run's **session** id, once the driver has started it; `null` before. Not the trip id. Use it for `GET /safety/live-shares?tripSessionId=`, SOS and the `private-trip.{tripSessionId}` channel. |
 | `nextJourney.daysMask` | The days she rides — her requested days, or the commute's days. Sat 1 … Fri 64. |
@@ -6030,7 +6030,7 @@ No body → the proposal as the driver's list shows it, now `status: "EXPIRED"`.
 
 `{ "status": "CLOSED_DATE_PASSED" | "EXPIRED" | "ENDED" }` → `{ id, status, scheduledTripId }`. The passenger or the commute's driver. `409 SEAT_REQUEST_NOT_PENDING` when it is no longer open.
 
-- `CLOSED_DATE_PASSED` closes a one-day request (a `trial`, or a waiting-list place on one day) as if its day passed with no answer, the same way the nightly job does. `422` for a recurring request.
+- `CLOSED_DATE_PASSED` closes a one-day request (a `one_ride` request, or a waiting-list place on one day) as if its day passed with no answer, the same way the nightly job does. `422` for a recurring request.
 - `EXPIRED` and `ENDED` close any open request (one-day or recurring) with that status, and take it off the waiting list. `endedAt` is set. Use them for the generic "This request ended" card.
 
 #### `PATCH /testing/account/fields`

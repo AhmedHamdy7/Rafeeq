@@ -128,7 +128,7 @@ it('leads with the journey that leaves soonest', function () {
         ->and($card['vehicle']['model'])->not->toBeEmpty()
         ->and($card['attendance'])->toHaveKeys(['coming', 'away', 'awaiting', 'total'])
         // A trial ride, because that is what the helper asks for.
-        ->and($card['isTrial'])->toBeTrue();
+        ->and($card['isOneRide'])->toBeTrue();
 });
 
 /**

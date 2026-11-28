@@ -42,7 +42,7 @@ final class DriverRequestsStatesSeeder extends DriverHomeStatesSeeder
 
     private const int GENEROUS_PROMISE_MINUTES = 180;
 
-    private const array ALL_DAYS_MASK = ['requested_days_mask' => 127, 'commitment' => SeatRequestCommitment::Recurring];
+    private const array ALL_DAYS_MASK = ['requested_days_mask' => 127, 'commitment' => SeatRequestCommitment::EveryWeek];
 
     public function applyRequestStates(?string $only = null): array
     {

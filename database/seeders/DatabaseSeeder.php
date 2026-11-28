@@ -556,7 +556,7 @@ class DatabaseSeeder extends Seeder
             'passenger_user_id' => $mariam->id,
             'commute_offer_id' => $offer->id,
             'scheduled_trip_id' => $trip->id,
-            'commitment' => SeatRequestCommitment::Trial,
+            'commitment' => SeatRequestCommitment::OneRide,
             'seats' => 1,
             'meeting_preference' => MeetingPreference::Gate,
             'intro_message' => 'أهلاً نور! بتنقل يوميًا نفس الطريق وحابة أجرب مجموعتك.',
@@ -614,7 +614,7 @@ class DatabaseSeeder extends Seeder
         GroupMember::create([
             'commute_group_id' => $group->id,
             'user_id' => $mariam->id,
-            'role' => GroupMemberRole::Trial,
+            'role' => GroupMemberRole::OneRide,
             'status' => GroupMemberStatus::Active,
             'joined_at' => now(),
         ]);

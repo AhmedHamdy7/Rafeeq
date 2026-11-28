@@ -519,7 +519,7 @@ function signIn(string $phone = '01012345678', string $devicePublicId = 'device-
 function requestSeat(string $token, string $commuteId, array $overrides = [])
 {
     return test()->withToken($token)->postJson("/api/v1/commutes/{$commuteId}/seat-requests", array_merge([
-        'commitment' => 'trial',
+        'commitment' => 'one_ride',
         'scheduledTripId' => $overrides['scheduledTripId'] ?? null,
         'seats' => 1,
         'meetingPreference' => 'gate',

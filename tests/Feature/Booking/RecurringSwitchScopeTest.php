@@ -44,7 +44,7 @@ beforeEach(function () {
      * recurring commitment is exactly what "all future weekdays" exists to move.
      */
     $requestId = requestSeat($this->paxToken, $this->oldCommuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 
@@ -353,7 +353,7 @@ it('releases only her own mornings', function () {
 
     // Her own recurring commitment on the same commute, booked the same way.
     $otherRequest = requestSeat($otherPax, $this->oldCommuteId, [
-        'commitment' => 'recurring',
+        'commitment' => 'every_week',
         'requestedDaysMask' => DaysMask::weekdaysSunToThu()->value,
     ])->assertStatus(201)->json('data.id');
 
