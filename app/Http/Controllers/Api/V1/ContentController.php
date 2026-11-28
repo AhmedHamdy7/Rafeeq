@@ -6,6 +6,7 @@ use App\Domains\Admin\Models\ContentPage;
 use App\Domains\Admin\Support\SettingsCatalogue;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use App\Domains\SupportChat\Support\SupportHours;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Resources\ContentPageResource;
@@ -43,7 +44,8 @@ final class ContentController extends Controller
             'email' => self::support('email'),
             'workingHours' => self::localised('working_hours'),
             'responseTime' => self::localised('response_time'),
-            'chat' => null,
+            // The support chat (GET /support/chat): whether someone is answering now, and the hours.
+            'chat' => SupportHours::availability(),
         ]);
     }
 

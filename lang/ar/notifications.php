@@ -416,6 +416,10 @@ return [
         'title' => ':title',
         'body' => ':body',
     ],
+    'support_reply' => [
+        'title' => 'دعم يوجو ردّ عليك',
+        'body' => ':name من دعم يوجو ردّ على رسالتك.',
+    ],
     'app_update' => [
         'title' => 'نزل إصدار جديد من يوجو :version',
         'body' => 'حدّث التطبيق للإصدار :version علشان توصلك آخر التحسينات.',

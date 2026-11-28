@@ -30,6 +30,7 @@ use App\Domains\Safety\Support\LogContactMessenger;
 use App\Domains\Safety\Support\SafetySettings;
 use App\Domains\Safety\Support\SilentNumberMessenger;
 use App\Domains\Shared\Support\RateLimits;
+use App\Domains\SupportChat\Models\SupportConversation;
 use App\Domains\Verification\Contracts\VirusScanner;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
@@ -265,6 +266,11 @@ class AppServiceProvider extends ServiceProvider
 
                 'liveTrips' => $admin?->can(AdminPermission::TripView->value)
                     ? LiveTripBoard::count()
+                    : 0,
+
+                // Support conversations with a member message nobody on the team has read yet.
+                'waitingSupportChats' => $admin?->can(AdminPermission::TicketView->value)
+                    ? SupportConversation::query()->where('status', 'open')->whereNotNull('staff_unread_since')->count()
                     : 0,
 
                 'openSafetyCases' => $mayReadSafety

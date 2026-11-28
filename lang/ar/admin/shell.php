@@ -47,6 +47,7 @@ return [
         'settlements' => 'التسويات الأسبوعية',
         'ledger' => 'دفتر الحسابات',
         'announcements' => 'الإعلانات',
+        'support_chat' => 'شات الدعم',
         'support' => 'حالات الدعم',
         'settings' => 'الإعدادات',
         'content' => 'المحتوى',

@@ -47,6 +47,7 @@ return [
         'settlements' => 'Weekly settlements',
         'ledger' => 'Ledger',
         'announcements' => 'Announcements',
+        'support_chat' => 'Support chat',
         'support' => 'Support cases',
         'settings' => 'Settings',
         'content' => 'Content',

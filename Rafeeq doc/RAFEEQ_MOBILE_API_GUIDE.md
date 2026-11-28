@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **292 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-28 · **295 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**292 endpoints live** and tested, across the 47 designed screens:
+**295 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -960,6 +960,9 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /content/{key}` | 4.18 Content |
 | `GET /support/contact` | 4.18 Content |
 | `GET /app/version` | 4.19 App version |
+| `GET /support/chat` | 4.20 Support chat |
+| `POST /support/chat/messages` | 4.20 Support chat |
+| `POST /support/chat/read` | 4.20 Support chat |
 | `GET /notifications` | 4.14 Notifications |
 | `PATCH /notifications/read` | 4.14 Notifications |
 | `DELETE /notifications` | 4.14 Notifications |
@@ -5235,6 +5238,7 @@ hold must still be able to read the notice that says so.
 | `chat_message` | the other side | the thread | `bookingId` for a booking thread, or `seatRequestId` + `commuteId` for a request thread (4.15) |
 | `announcement` | everyone, passengers or drivers — written by staff, **inbox only, never a push** | the screen in `data.link` if present (`home`, `driver_home`, `trips`, `payments`, `profile`, `help`), else the inbox | `announcementId`, `link` (optional) |
 | `staff_message` | one member, written by staff (**safety** — cannot be switched off), **inbox only** | the inbox | *no ids* |
+| `support_reply` | the member, when staff answer in her support chat (**safety** — cannot be switched off), **push and inbox** | the support chat (4.20) | `conversationId` |
 | `app_update` | members whose phone on that store has an older app version (or an unknown one) — once per version, when staff tick "notify users" (**trip** switch), **push and inbox** | the store: `data.storeUrl` (or call `GET /app/version`, 4.19) | `platform`, `version`, `storeUrl`, `minimumVersion`, `forceUpdate` |
 | `live_trip_auto_shared` · `live_trip_auto_share_failed` | her, when auto-share ran as her trip left (**safety**) | Shared links | `tripId`, `tripSessionId`, `sentTo` (contact ids, comma-separated; not on `_failed`), `failedTo` (contact ids, comma-separated, may be empty) |
 | `rating_due` · `rating_due_riders` · `rating_reminder` | passenger / driver | rate (4.13) | `bookingId` or `tripId` (+ `riderCount` on `rating_due_riders`). `rating_due` goes to each passenger at her drop-off (or at completion if still aboard), never on a `NO_SHOW`. `rating_due_riders` goes to the driver once when the run completes, if anybody rode. |
@@ -6093,10 +6097,49 @@ The texts staff write on the dashboard's **Content** page. **Public**: no token 
 { "email": "sahla.aao007@gmail.com",
   "workingHours": { "en": "Sun–Thu, 9:00–18:00", "ar": "…" },
   "responseTime": { "en": "We reply within a day", "ar": "…" },
-  "chat": null }
+  "chat": { "open": true, "opensAt": "09:00", "closesAt": "21:00",
+            "nextOpenAt": "2026-11-28T07:00:00+00:00", "timezone": "Africa/Cairo" } }
 ```
 
-Any field may be `null` (a language inside may be `null` too): hide that line. `chat` is `null`: there is no member support chat yet.
+Any field except `chat` may be `null` (a language inside may be `null` too): hide that line. `chat` is the support chat's hours (4.20): show "We're online" or "Back at 09:00" on the button that opens it.
+
+## 4.20 Support chat
+
+The member writes to YuGo support from the app; staff answer from the dashboard's **Support chat**
+page. Signed-in (token), and **open to a suspended or banned member** too. One conversation at a
+time: when staff close it, her next message starts a new one.
+
+`GET /support/chat?before={messageId}` — her conversation (the open one, else the last closed one as
+history), the newest 30 messages **oldest first**, and the hours. Page back with `before` = the id of
+the oldest message you have, while `hasMore` is `true`.
+
+```json
+{
+  "conversation": { "id": "01J…", "status": "open", "closedAt": null, "unread": 1 },
+  "messages": [
+    { "id": "01J…", "sender": "member", "mine": true, "staffName": null,
+      "body": "My driver didn't come today.", "readAt": "2026-11-28T09:02:11+00:00",
+      "sentAt": "2026-11-28T09:01:40+00:00" },
+    { "id": "01J…", "sender": "staff", "mine": false, "staffName": "Mona",
+      "body": "Sorry about that — checking now.", "readAt": null,
+      "sentAt": "2026-11-28T09:03:05+00:00" }
+  ],
+  "hasMore": false,
+  "availability": { "open": true, "opensAt": "09:00", "closesAt": "21:00",
+                    "nextOpenAt": "2026-11-28T09:05:00+00:00", "timezone": "Africa/Cairo" }
+}
+```
+
+- `conversation` is `null` until she writes for the first time: show an empty chat with the hours.
+- `sender`: `member` (hers) · `staff` (with `staffName`, a first name only) · `system` (the out-of-hours auto-reply — show it centred, not as a person).
+- `readAt`: on her messages, when staff read them ("Seen"); on staff messages, when she read them.
+- `unread`: staff and system messages she has not read — the badge on the chat button.
+
+`POST /support/chat/messages` `{ "body": "…" }` (1–2000 characters) → **201** with the message, same shape as above. Opens a conversation when she has none open. Outside the hours the message is still taken, and a `system` auto-reply follows (once per quiet spell), on the socket and in `GET`. `429 TOO_MANY_REQUESTS` past 30 messages a minute.
+
+`POST /support/chat/read` → `{ "read": 2 }` — call when the chat screen is open; it marks every staff and system message as read.
+
+Replies arrive live as **`support.message`** on `private-user.{userId}` (6.2), and as a **`support_reply`** notification (4.14) when the app is closed.
 
 ## 4.19 App version (update prompts)
 
@@ -6248,6 +6291,7 @@ they are for, on the same channel and envelope as `offer.closed`. There is no ch
 | `chat.event` | Both people on the booking | `{bookingId, seatRequestId: null, event: {event, at}}`. A ride moment just happened (`driver_arrived`, `picked_up`, `ride_completed`). The same item that `meta.events` will now return. |
 | `account.banned` | The member just banned | `{caseNumber, permanent: true, activeTripId}`. Open the hold screen now, or when `activeTripId` is not `null`, once that run ends. The Pusher frame's `event` is exactly `account.banned` (no dot, no class name) and its `data` is the envelope, as a JSON string to decode. |
 | `trip.pickup_eta` | Each confirmed passenger of the run, while her pickup is still ahead | `{tripId, tripSessionId, bookingId, pickupEtaAt, stopsBeforeYou}`. Sent after each batch of positions that moves the car (at most one every few seconds per run). The same `pickupEtaAt` and `stopsBeforeYou` as `GET /trips/{trip}/location`. `pickupEtaAt` is `null` and `stopsBeforeYou` is `0` once the driver is at her pickup. |
+| `support.message` | The member, when staff reply in her support chat (or the out-of-hours auto-reply) | `{conversationId, message}` — `message` has the same fields as `GET /support/chat` `messages`. Append it, and call `POST /support/chat/read` if the chat is on screen. |
 | `chat.typing` | The other person in the thread | `{bookingId, seatRequestId}`. They are typing. Sent straight to the socket, not through the queue. Show the typing bubble for that thread, and hide it after 5 seconds with no new `chat.typing` or when their `chat.message` arrives. |
 
 ```json
@@ -6333,6 +6377,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-28 | 💬 **Support chat** (4.20). New **`GET /support/chat`**, **`POST /support/chat/messages`**, **`POST /support/chat/read`**: the member writes to YuGo support, staff answer from the dashboard; open to suspended and banned members too. Replies arrive live as **`support.message`** on `private-user.{userId}` and as the new **`support_reply`** notification (safety, push and inbox). Outside support hours a `system` auto-reply says when someone will answer. `GET /support/contact` → `chat` is no longer `null`: it carries the hours (`open`, `opensAt`, `closesAt`, `nextOpenAt`). |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |
 | 2026-11-26 | 🗺️ **The server sends the road again** (Google Maps cost, Ask 1). `polyline` is a Google encoded polyline on `GET /commutes/{commute}/route-preview`, `routePolyline` on the driver's commute, `route.polyline` on `GET /commutes/{commute}/public` and `counteroffer-options`, `polyline` on `navigation-route` (the day's road) and `driver/seat-requests/{id}/route-preview` (with her points), and new `polyline` on `pickup-preview` / `dropoff-preview` (start → her points → end). Draw it and skip your own Routes call; it is `null` when the server has no road younger than 30 days or Google did not answer, and then the app asks Google as before. Roads are fetched again every 7 days (`commutes:refresh-roads`, daily 02:30 Cairo); distance, duration and price stay as published. Search results and match cards still carry no road. |

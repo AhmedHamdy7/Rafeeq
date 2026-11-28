@@ -47,6 +47,7 @@ use App\Livewire\Admin\SosDetail;
 use App\Livewire\Admin\Statistics;
 use App\Livewire\Admin\Support;
 use App\Livewire\Admin\SupportCase;
+use App\Livewire\Admin\SupportChat;
 use App\Livewire\Admin\System;
 use App\Livewire\Admin\Team;
 use App\Livewire\Admin\VerificationQueue;
@@ -171,6 +172,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('content', Content::class)->name('content');
         Route::get('system', System::class)->name('system');
         Route::get('app-versions', AppVersions::class)->name('app-versions');
+        Route::get('support-chat', SupportChat::class)->name('support-chat');
 
         Route::get('account', Account::class)->name('account');
 

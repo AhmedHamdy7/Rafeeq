@@ -478,6 +478,9 @@ enum NotificationType: string
      */
     case AppUpdate = 'app_update';
 
+    /** Staff answered in the member's support chat. Push and inbox; `data.conversationId`. */
+    case SupportReply = 'support_reply';
+
     case LiveTripAutoShared = 'live_trip_auto_shared';
 
     case LiveTripAutoShareFailed = 'live_trip_auto_share_failed';
@@ -590,6 +593,8 @@ enum NotificationType: string
             self::Announcement => NotificationCategory::Trip,
             // Like service news: an out-of-date app is what stops her trips working.
             self::AppUpdate => NotificationCategory::Trip,
+            // An answer she asked for. Safety, so it cannot be switched off: she wrote first.
+            self::SupportReply => NotificationCategory::Safety,
         };
     }
 }

@@ -46,6 +46,7 @@ use App\Http\Controllers\Api\V1\Search\MatchOpenedController;
 use App\Http\Controllers\Api\V1\Search\RecentSearchController;
 use App\Http\Controllers\Api\V1\Search\SavedSearchController;
 use App\Http\Controllers\Api\V1\Search\SearchController;
+use App\Http\Controllers\Api\V1\SupportChatController;
 use App\Http\Controllers\Api\V1\Testing\TestingCasesController;
 use App\Http\Controllers\Api\V1\Testing\TestingController;
 use App\Http\Controllers\Api\V1\Testing\TestingDataController;
@@ -526,6 +527,14 @@ Route::prefix('v1')->group(function (): void {
          */
         // Content staff write on the dashboard (help, support contact, terms, guidelines).
         Route::get('support/contact', [ContentController::class, 'supportContact']);
+
+        /*
+         * Support chat: the member writes, staff answer from the dashboard. Signed-in tier, not
+         * active: a suspended or banned member is exactly who most needs to reach support.
+         */
+        Route::get('support/chat', [SupportChatController::class, 'show']);
+        Route::post('support/chat/messages', [SupportChatController::class, 'send'])->middleware('throttle:30,1');
+        Route::post('support/chat/read', [SupportChatController::class, 'read']);
 
         /*
          * Notifications (Phase 12, Chapter 11). Signed-in tier, not active: a member whose

@@ -132,6 +132,10 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/support/contact',
         // App versions page: update prompts, public.
         'GET /v1/app/version',
+        // Support chat: the member writes, staff answer from the dashboard.
+        'GET /v1/support/chat',
+        'POST /v1/support/chat/messages',
+        'POST /v1/support/chat/read',
 
         /*
          * Her own reliability standing and every event behind it (Feature 03 v5). No parameter for

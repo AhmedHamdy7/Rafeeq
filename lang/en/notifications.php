@@ -490,6 +490,10 @@ return [
         'title' => ':title',
         'body' => ':body',
     ],
+    'support_reply' => [
+        'title' => 'YuGo support replied',
+        'body' => ':name from YuGo support replied to your message.',
+    ],
     'app_update' => [
         'title' => 'YuGo :version is out',
         'body' => 'Update to version :version for the latest fixes and features.',

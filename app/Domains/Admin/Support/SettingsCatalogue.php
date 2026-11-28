@@ -185,6 +185,10 @@ final class SettingsCatalogue
         // ---- Operations (Chapter 12) -------------------------------------
         'admin.suspension_review_hours' => ['group' => 'admin', 'min' => 1, 'max' => 168, 'unit' => 'hours'],
         'admin.suspension_appeal_hours' => ['group' => 'admin', 'min' => 1, 'max' => 336, 'unit' => 'hours'],
+
+        // ---- Support chat hours (Cairo time, every day) ------------------
+        'support.chat_opens_hour' => ['group' => 'support', 'min' => 0, 'max' => 23, 'unit' => 'hour_of_day'],
+        'support.chat_closes_hour' => ['group' => 'support', 'min' => 1, 'max' => 24, 'unit' => 'hour_of_day'],
     ];
 
     public const array GROUPS = ['auth', 'profile', 'commute', 'booking', 'debt', 'fees', 'trip', 'rating', 'reliability', 'safety', 'chat', 'support', 'admin'];
