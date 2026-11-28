@@ -3,15 +3,17 @@
 namespace App\Domains\Booking\Actions;
 
 use App\Domains\Admin\Models\PlatformSetting;
+use App\Domains\Booking\Enums\DeclineReason;
 use App\Domains\Booking\Enums\SeatOfferClosedReason;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\RequestGroup;
+use App\Domains\Booking\Support\RideAlternatives;
 use App\Domains\Booking\Support\SeatOfferClosure;
 use App\Domains\Booking\Support\WaitlistPositions;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
-use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
 use App\Domains\Identity\Models\User;
@@ -40,51 +42,66 @@ use Illuminate\Support\Facades\DB;
 final readonly class RespondToSeatRequestAction
 {
     /**
-     * A driver declining. The note is optional here, unlike a verification
-     * rejection: a driver choosing who rides in their own car does not owe a
-     * justification, and demanding one would produce boxes filled with "no".
-     *
      * @return array{0: SeatRequest, 1: UndoToken}
      */
-    public function reject(SeatRequest $request, User $driver, ?string $note = null): array
+    public function reject(SeatRequest $request, User $driver, DeclineReason $reason, ?string $note = null): array
     {
-        $this->assertOpen($request);
+        $legs = RequestGroup::legs($request);
 
-        return DB::transaction(fn (): array => Undo::run($driver, UndoableAction::SeatRequestReject, function () use ($request, $driver, $note): array {
-            $previous = [
-                'seatRequestId' => (string) $request->id,
-                'previousStatus' => $request->status->value,
-                'previousWaitlistPosition' => $request->waitlist_position,
-                'previousRespondedBy' => $request->responded_by,
-                'previousRespondedAt' => $request->responded_at?->toIso8601String(),
-                'previousResponseNote' => $request->response_note,
-            ];
+        foreach ($legs as $leg) {
+            $this->assertOpen($leg);
+        }
 
-            $wasWaiting = $request->status === SeatRequestStatus::Waitlisted;
+        return DB::transaction(fn (): array => Undo::run($driver, UndoableAction::SeatRequestReject, function () use ($legs, $driver, $reason, $note): array {
+            $previous = [];
+            $changes = new CardChanges;
 
-            $request->forceFill([
-                'status' => SeatRequestStatus::Rejected->value,
-                'waitlist_position' => null,
-                'responded_by' => $driver->id,
-                'responded_at' => now(),
-                'response_note' => $note,
-            ])->save();
+            foreach ($legs as $leg) {
+                $previous[] = [
+                    'seatRequestId' => (string) $leg->id,
+                    'previousStatus' => $leg->status->value,
+                    'previousWaitlistPosition' => $leg->waitlist_position,
+                    'previousRespondedBy' => $leg->responded_by,
+                    'previousRespondedAt' => $leg->responded_at?->toIso8601String(),
+                    'previousResponseNote' => $leg->response_note,
+                ];
 
-            $this->closeTheirPlaceInTheQueue($request, $wasWaiting);
+                $wasWaiting = $leg->status === SeatRequestStatus::Waitlisted;
 
-            // The driver's note is not repeated here: it may be personal, and a push body is shown
-            // on a lock screen. The passenger reads it on the request itself.
-            Notifier::send($request->passenger, NotificationType::SeatDeclined,
+                $leg->forceFill([
+                    'status' => SeatRequestStatus::Rejected->value,
+                    'waitlist_position' => null,
+                    'responded_by' => $driver->id,
+                    'responded_at' => now(),
+                    'response_note' => null,
+                    'decline_reason_code' => $reason->value,
+                    'decline_note' => $note,
+                ])->save();
+
+                $this->closeTheirPlaceInTheQueue($leg, $wasWaiting);
+
+                $changes->add((string) $leg->passenger_user_id, CardKind::SeatRequest, (string) $leg->id)
+                    ->add((string) $driver->id, CardKind::SeatRequest, (string) $leg->id);
+            }
+
+            $first = $legs->first();
+            $alternatives = RideAlternatives::forRequest($first);
+
+            Notifier::send($first->passenger, NotificationType::SeatDeclined,
                 ['name' => $driver->public_first_name],
-                ['seatRequestId' => $request->id],
-                dedupeKey: "seat_declined:{$request->id}:{$request->responded_at?->getTimestamp()}",
+                [
+                    'seatRequestId' => (string) $first->id,
+                    ...($first->request_group_id === null ? [] : ['requestGroupId' => $first->request_group_id]),
+                    'reasonCode' => $reason->value,
+                    'alternativesCount' => $alternatives['count'],
+                    'alternativesAroundLocal' => $alternatives['aroundLocal'],
+                ],
+                dedupeKey: 'seat_declined:'.RequestGroup::key($first).':'.$first->responded_at?->getTimestamp(),
             );
 
-            CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
-                ->add((string) $driver->id, CardKind::SeatRequest, (string) $request->id)
-                ->flush();
+            $changes->flush();
 
-            return [$request, $previous];
+            return [$first, ['legs' => $previous]];
         }));
     }
 
@@ -169,25 +186,39 @@ final readonly class RespondToSeatRequestAction
      */
     public function withdraw(SeatRequest $request): SeatRequest
     {
-        $this->assertOpen($request);
+        if (! $request->status->isOpen()) {
+            throw DomainException::of(ErrorCode::SeatRequestNotPending);
+        }
 
-        $wasWaiting = $request->status === SeatRequestStatus::Waitlisted;
+        $legs = RequestGroup::legs($request);
+        $changes = new CardChanges;
 
-        $request->forceFill([
-            'status' => SeatRequestStatus::Withdrawn->value,
-            'waitlist_position' => null,
-            'responded_at' => now(),
-        ])->save();
+        DB::transaction(function () use ($legs, $changes): void {
+            foreach ($legs as $leg) {
+                if (! in_array($leg->status, [SeatRequestStatus::Pending, SeatRequestStatus::Waitlisted, SeatRequestStatus::Counteroffered], true)) {
+                    continue;
+                }
 
-        $this->closeTheirPlaceInTheQueue($request, $wasWaiting);
+                $wasWaiting = $leg->status === SeatRequestStatus::Waitlisted;
 
-        SeatOfferClosure::closeForRequest((string) $request->getKey(), SeatOfferClosedReason::RequestWithdrawn);
+                $leg->forceFill([
+                    'status' => SeatRequestStatus::Withdrawn->value,
+                    'waitlist_position' => null,
+                    'responded_at' => now(),
+                ])->save();
 
-        CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
-            ->add((string) CommuteOffer::query()->whereKey($request->commute_offer_id)->value('driver_profile_id'), CardKind::SeatRequest, (string) $request->id)
-            ->flush();
+                $this->closeTheirPlaceInTheQueue($leg, $wasWaiting);
 
-        return $request;
+                SeatOfferClosure::closeForRequest((string) $leg->getKey(), SeatOfferClosedReason::RequestWithdrawn);
+
+                $changes->add((string) $leg->passenger_user_id, CardKind::SeatRequest, (string) $leg->id)
+                    ->add((string) $leg->commuteOffer?->driver_profile_id, CardKind::SeatRequest, (string) $leg->id);
+            }
+
+            $changes->flush();
+        });
+
+        return $request->refresh();
     }
 
     /**

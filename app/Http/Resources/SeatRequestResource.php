@@ -7,15 +7,21 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\OtherConfirmedCommutes;
 use App\Domains\Booking\Support\PickupEta;
+use App\Domains\Booking\Support\RequestFit;
+use App\Domains\Booking\Support\RideAlternatives;
 use App\Domains\Booking\Support\StandbyAvailability;
+use App\Domains\Card\Support\SeatRequestCardState;
+use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteState;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
+use App\Domains\Geo\Support\WalkEstimate;
 use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\DaysMask;
+use App\Domains\Shared\ValueObjects\Distance;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -39,6 +45,15 @@ final class SeatRequestResource extends JsonResource
     private ?bool $hasOtherConfirmedCommute = null;
 
     private bool $driverView = false;
+
+    private bool $withAlternatives = false;
+
+    public function withAlternatives(): self
+    {
+        $this->withAlternatives = in_array($this->resource->status, [SeatRequestStatus::Rejected, SeatRequestStatus::Expired], true);
+
+        return $this;
+    }
 
     private ?array $routeImpact = null;
 
@@ -70,6 +85,8 @@ final class SeatRequestResource extends JsonResource
     public static function driverRelations(): array
     {
         return [
+            'groupLegs.commuteOffer',
+            'groupLegs.scheduledTrip',
             'passenger.stats',
             'passenger.verifications',
             'scheduledTrip.commuteOffer.locations',
@@ -85,6 +102,8 @@ final class SeatRequestResource extends JsonResource
     public static function passengerRelations(): array
     {
         return [
+            'groupLegs.commuteOffer',
+            'groupLegs.scheduledTrip',
             'scheduledTrip',
             'commuteOffer.locations',
             'commuteOffer.vehicle',
@@ -136,6 +155,10 @@ final class SeatRequestResource extends JsonResource
             'originLabel' => $this->when($this->driverView, fn (): ?string => JourneyCard::route($this->commuteOffer)['originLabel']),
             'destinationLabel' => $this->when($this->driverView, fn (): ?string => JourneyCard::route($this->commuteOffer)['destinationLabel']),
             'impact' => $this->when($this->driverView, fn (): ?array => $this->routeImpact),
+            'fit' => $this->when($this->driverView, fn (): array => $this->fit()),
+            'rider' => $this->when($this->driverView && $this->resource->relationLoaded('passenger'), fn (): array => $this->rider($request)),
+            'days' => $this->when($this->driverView, fn (): array => $this->days()),
+            'suggestedStop' => $this->when($this->driverView, fn (): ?array => $this->suggestedStop()),
             $this->mergeWhen($this->driverView, fn (): array => CommuteState::fields($this->commuteOffer)),
 
             /*
@@ -209,9 +232,21 @@ final class SeatRequestResource extends JsonResource
                 'pickup' => $this->proposedPoint('pickup'),
                 'dropoff' => $this->proposedPoint('dropoff'),
                 'note' => $this->counteroffer_note,
+                'allowKeep' => (bool) $this->counteroffer_allow_keep,
+                'askedPoint' => $this->offerPoint('requested', $day ?? $this->loadedDay()),
+                'suggestedPoint' => $this->counteroffer_pickup_lat === null ? null : $this->offerPoint('counteroffer', $day ?? $this->loadedDay()),
+                'sameArrival' => $this->suggestsADriverStop(),
+                'answerBy' => $this->expires_at?->toIso8601String(),
                 'at' => $this->counteroffered_at?->toIso8601String(),
                 'answeredAt' => $this->counteroffer_answered_at?->toIso8601String(),
             ]),
+            'requestGroupId' => $this->request_group_id,
+            'returnLeg' => $this->returnLeg(),
+            'declineReason' => $this->decline_reason_code === null ? null : ['code' => $this->decline_reason_code, 'note' => $this->decline_note],
+            'alternatives' => $this->when($this->withAlternatives, fn (): array => RideAlternatives::forRequest($this->resource)),
+            'seenAt' => $this->seen_at?->toIso8601String(),
+            'origin' => $this->origin_lat === null ? null : ['lat' => (float) $this->origin_lat, 'lng' => (float) $this->origin_lng, 'label' => $this->origin_label],
+            'card' => ($hers ? SeatRequestCardState::forPassenger($this->status, $this->updated_at) : SeatRequestCardState::forDriver($this->status, $this->updated_at))->toArray(),
 
             'introMessage' => $this->intro_message,
             'paymentType' => $this->payment_type->value,
@@ -272,6 +307,83 @@ final class SeatRequestResource extends JsonResource
      * The day her request is about right now: the one she asked for, or — for a recurring request
      * — the commute's next upcoming day on the weekdays she asked for.
      */
+    /**
+     * @return array{level: string, pickupIsYourStop: bool, stopLabel: ?string, addedMinutes: int, arrivesOnTime: bool, projectedArrivalLocal: ?string, lateMinutes: int, leg: string, dropoffLabel: ?string, stillLeaveAtLocal: ?string}
+     */
+    private function fit(): array
+    {
+        $offer = $this->commuteOffer;
+        $pickup = new Coordinate((float) $this->requested_pickup_lat, (float) $this->requested_pickup_lng);
+        $level = $this->fit_level ?? RequestFit::level($offer, $pickup, new Coordinate((float) $this->requested_dropoff_lat, (float) $this->requested_dropoff_lng));
+        $day = $this->dayInView();
+
+        return RequestFit::card(
+            $level,
+            RequestFit::stopNear($offer->locations, $pickup, [CommuteLocationType::Origin, CommuteLocationType::Pickup]),
+            $this->requested_pickup_label,
+            $this->requested_dropoff_label,
+            $offer->direction,
+            $this->routeImpact,
+            $day?->departure_local?->format('H:i'),
+        );
+    }
+
+    /**
+     * @return array{stopId: string, label: ?string, walkMinutes: int, addedMinutes: int}|null
+     */
+    private function suggestedStop(): ?array
+    {
+        $stop = $this->suggested_stop;
+
+        return is_array($stop) ? [
+            'stopId' => (string) ($stop['stopId'] ?? ''),
+            'label' => isset($stop['label']) ? (string) $stop['label'] : null,
+            'walkMinutes' => (int) ($stop['walkMinutes'] ?? 0),
+            'addedMinutes' => (int) ($stop['addedMinutes'] ?? 0),
+        ] : null;
+    }
+
+    /**
+     * @return array{firstName: ?string, rating: ?float, rides: int, onTimeRate: ?float, photoUrl: ?string}
+     */
+    private function rider(Request $request): array
+    {
+        $person = PersonSummary::for($this->passenger, $request->user());
+
+        return [
+            'firstName' => $person['publicFirstName'],
+            'rating' => $person['rating'],
+            'rides' => $person['completedTrips'],
+            'onTimeRate' => $person['onTimeRate'],
+            'photoUrl' => null,
+        ];
+    }
+
+    /**
+     * @return list<array{date: string, state: string}>
+     */
+    private function days(): array
+    {
+        $trips = $this->scheduled_trip_id !== null
+            ? collect([$this->scheduledTrip])->filter()
+            : collect($this->commuteOffer?->scheduledTrips ?? [])
+                ->filter(fn (ScheduledTrip $trip): bool => $this->requested_days_mask === null || DaysMask::fromBits((int) $this->requested_days_mask)->includesDate($trip->trip_date))
+                ->unique(fn (ScheduledTrip $trip): int => DaysMask::bitForDate($trip->trip_date));
+
+        $days = [];
+
+        foreach ($trips as $trip) {
+            $free = (int) $trip->seats_total - (int) $trip->seats_taken;
+
+            $days[] = [
+                'date' => $trip->trip_date->toDateString(),
+                'state' => $free < (int) $this->seats ? 'full' : ($free === (int) $this->seats ? 'last_seat' : 'seat'),
+            ];
+        }
+
+        return $days;
+    }
+
     public function dayInView(): ?ScheduledTrip
     {
         if ($this->scheduled_trip_id !== null && $this->scheduledTrip !== null) {
@@ -376,6 +488,75 @@ final class SeatRequestResource extends JsonResource
      * @param  'pickup'|'dropoff'  $kind
      * @return array<string, mixed>|null
      */
+    /**
+     * @return array{seatRequestId: string, commuteId: string, status: string, pickupLabel: ?string, pickupLocal: ?string, dropoffLabel: ?string}|null
+     */
+    private function returnLeg(): ?array
+    {
+        if ($this->request_group_id === null || ! $this->resource->relationLoaded('groupLegs')) {
+            return null;
+        }
+
+        $leg = $this->groupLegs->first(fn (SeatRequest $other): bool => $other->id !== $this->id);
+
+        if ($leg === null) {
+            return null;
+        }
+
+        $day = $leg->scheduledTrip;
+        $at = $day === null || $leg->commuteOffer === null ? null : PickupEta::alongRoute(app(GeoQueryEngine::class), $leg->commuteOffer, $day, new Coordinate((float) $leg->requested_pickup_lat, (float) $leg->requested_pickup_lng));
+
+        return [
+            'seatRequestId' => (string) $leg->id,
+            'commuteId' => (string) $leg->commute_offer_id,
+            'status' => strtoupper($leg->status->value),
+            'pickupLabel' => $leg->requested_pickup_label,
+            'pickupLocal' => $day === null || $at === null ? null : substr((string) PickupEta::local($day, $at), 11, 5),
+            'dropoffLabel' => $leg->requested_dropoff_label,
+        ];
+    }
+
+    /**
+     * @return array{label: ?string, lat: float, lng: float, walkMinutes: ?int, pickupLocal: ?string}
+     */
+    private function offerPoint(string $prefix, ?ScheduledTrip $day): array
+    {
+        $point = new Coordinate((float) $this->{"{$prefix}_pickup_lat"}, (float) $this->{"{$prefix}_pickup_lng"});
+        $offer = $this->resource->relationLoaded('commuteOffer') ? $this->commuteOffer : null;
+        $at = $day === null || $offer === null ? null : PickupEta::alongRoute(app(GeoQueryEngine::class), $offer, $day, $point);
+
+        return [
+            'label' => $this->{"{$prefix}_pickup_label"},
+            'lat' => $point->lat,
+            'lng' => $point->lng,
+            'walkMinutes' => $this->origin_lat === null ? null : WalkEstimate::between(new Coordinate((float) $this->origin_lat, (float) $this->origin_lng), $point)->minutes,
+            'pickupLocal' => $day === null || $at === null ? null : substr((string) PickupEta::local($day, $at), 11, 5),
+        ];
+    }
+
+    private function loadedDay(): ?ScheduledTrip
+    {
+        $offer = $this->resource->relationLoaded('commuteOffer') ? $this->commuteOffer : null;
+
+        if ($offer === null || ! $offer->relationLoaded('scheduledTrips') || ($this->scheduled_trip_id !== null && ! $this->resource->relationLoaded('scheduledTrip'))) {
+            return null;
+        }
+
+        return $this->dayInView();
+    }
+
+    private function suggestsADriverStop(): bool
+    {
+        if ($this->counteroffer_pickup_lat === null || ! $this->resource->relationLoaded('commuteOffer') || $this->commuteOffer === null || ! $this->commuteOffer->relationLoaded('locations')) {
+            return false;
+        }
+
+        $point = new Coordinate((float) $this->counteroffer_pickup_lat, (float) $this->counteroffer_pickup_lng);
+
+        return $this->commuteOffer->locations->contains(fn ($stop): bool => in_array($stop->type, [CommuteLocationType::Origin, CommuteLocationType::Pickup], true)
+            && app(GeoQueryEngine::class)->distanceMeters($point, new Coordinate((float) $stop->lat, (float) $stop->lng))->isWithin(Distance::fromMetres(50)));
+    }
+
     private function proposedPoint(string $kind): ?array
     {
         if ($this->{"counteroffer_{$kind}_lat"} === null) {

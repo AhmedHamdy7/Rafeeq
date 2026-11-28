@@ -448,7 +448,7 @@ it('never puts a refused passenger’s points in the route', function () {
     ])->assertStatus(201)->json('data.id');
 
     test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject")
+        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['reasonCode' => 'car_full'])
         ->assertOk();
 
     $route = navigationRoute($this->driverToken, $this->tripId);

@@ -68,6 +68,7 @@ return [
     'COMMUTE_NOT_GOING' => 'Only a Going commute can have a return trip.',
     'COMMUTE_INVALID_TRANSITION' => 'That change is not possible from the commute’s current state.',
     'COMMUTE_PAUSED' => 'This commute is paused. Resume it to accept requests.',
+    'SEAT_REQUEST_GROUPED' => 'Both ways were asked together. Answer them together.',
     'REQUEST_TOO_LATE' => 'It is too close to the pickup to ask. Pick another ride.',
     'RETURN_NOT_LINKED' => 'This trip has no way back to book with it.',
     'KEEP_NOT_ALLOWED' => 'The driver asked you to use the new pickup.',

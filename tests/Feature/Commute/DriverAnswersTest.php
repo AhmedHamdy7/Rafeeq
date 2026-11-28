@@ -72,6 +72,7 @@ it('seats the other days of a recurring request when one is full, and waits for 
         ->and($data['skippedDays'][0]['reason'])->toBe('full');
 
     $waiting = SeatRequest::query()->where('commute_offer_id', $this->commute)->where('status', 'waitlisted')->sole();
+    passUndoWindow();
 
     expect($waiting->scheduled_trip_id)->toBe($full->id)
         ->and(Notification::query()->where('type', 'seat_approved_partly')->count())->toBe(1);

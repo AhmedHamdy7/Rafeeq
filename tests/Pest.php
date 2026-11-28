@@ -15,6 +15,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Contracts\OtpSender;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Models\User;
+use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\Payment\Enums\DebtEntryType;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtEntry;
@@ -542,10 +543,20 @@ function requestSeat(string $token, string $commuteId, array $overrides = [])
  */
 function approveSeat(string $driverToken, string $requestId): string
 {
-    return test()->withToken($driverToken)
+    $bookingId = test()->withToken($driverToken)
         ->postJson("/api/v1/driver/seat-requests/{$requestId}/approve")
         ->assertStatus(201)
         ->json('data.bookings.0.id');
+
+    passUndoWindow();
+
+    return $bookingId;
+}
+
+function passUndoWindow(): void
+{
+    OutboxEvent::query()->whereNull('published_at')->where('available_at', '>', now())->update(['available_at' => now()]);
+    test()->artisan('outbox:publish')->assertExitCode(0);
 }
 
 /*

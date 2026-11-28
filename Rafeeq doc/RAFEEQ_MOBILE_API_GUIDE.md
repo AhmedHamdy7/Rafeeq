@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-28 · **296 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-28 · **301 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**296 endpoints live** and tested, across the 47 designed screens:
+**301 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -801,6 +801,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `PATCH /commutes/{commute}` | 4.5 Commutes (driver) |
 | `DELETE /commutes/{commute}` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/duplicate` | 4.5 Commutes (driver) |
+| `PATCH /commutes/{commute}/auto-book` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/pause` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/pickup-preview` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/dropoff-preview` | 4.8 Pickup points |
@@ -849,10 +850,14 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/seat-requests/{seatRequest}` | 4.7 Seat requests and bookings |
 | `POST /driver/seat-requests/{seatRequest}/approve` | 4.7 Seat requests and bookings |
 | `POST /driver/seat-requests/{seatRequest}/reject` | 4.7 Seat requests and bookings |
+| `POST /driver/seat-request-groups/{group}/approve` | 4.7 Seat requests and bookings |
+| `POST /driver/seat-request-groups/{group}/reject` | 4.7 Seat requests and bookings |
 | `POST /driver/seat-requests/{seatRequest}/waitlist` | 4.7 Seat requests and bookings |
 | `POST /driver/seat-requests/{seatRequest}/counteroffer` | 4.7 Seat requests and bookings |
 | `GET /driver/seat-requests/{seatRequest}/counteroffer-options` | 4.7 Seat requests and bookings |
 | `POST /seat-requests/{seatRequest}/counteroffer/accept` | 4.7 Seat requests and bookings |
+| `POST /seat-requests/{seatRequest}/counteroffer/keep` | 4.7 Seat requests and bookings |
+| `POST /seat-requests/{seatRequest}/seen` | 4.7 Seat requests and bookings |
 | `POST /seat-requests/{seatRequest}/counteroffer/decline` | 4.7 Seat requests and bookings |
 | `GET /driver/waitlist` | 4.7 Seat requests and bookings |
 | `GET /driver/seat-offers` | 4.7 Seat requests and bookings |
@@ -2205,6 +2210,17 @@ go back on your waiting list."*
 > passive — *"X's commute has been paused"* — because naming the real cause would tell her
 > passengers about her documents.
 
+#### `PATCH /commutes/{commute}/auto-book` — verified
+
+**Book riders who fit (D-17, P-12).** Body `{enabled}`; answers the commute with `autoBook: {enabled}`. With it on,
+a request that **fits** books at once (the pickup is one of his stops and the drop-off his stop or destination,
+on his days and times) when the rider is verified with a rating ≥ `booking.auto_book_min_rating_tenths` (45 = 4.5)
+or has no rating yet (Q-3). `POST /commutes/{commute}/seat-requests` then answers `201` with the **approval
+shape** (`seatRequest.status: APPROVED`, `bookedInstantly: true`, `bookings[]`), full days waitlisted as on
+`/approve`; a fitting request on a full day goes straight to `WAITLISTED`. The driver gets **`rider_auto_booked`**
+each time instead of `seat_requested`. Requests that don't fit still come to him. Answering this call (either
+value) also dismisses the suggestion below.
+
 #### `POST /commutes/{commute}/duplicate` — verified
 
 The create shortcut on the commute menu. Answers **`201`** with a **new draft** and leaves the original
@@ -2652,7 +2668,16 @@ deserves to see *why* one ranked above the other:
 `requestedDaysMask` (**required for `every_week`**), `seats` (1–4), **`pickup` (required)**,
 **`dropoff` (required)**, `meetingPreference` (`gate`/`street`/`landmark`/`custom`; **optional** — left out, it is `landmark` when `pickup.suggestionId` is a driver's suggested point and `custom` for her own pin),
 `customPickupPlaceId`, `introMessage` (max 500), `paymentType` (`cash`/`online`), `agreedToRules`
-(**must be true**), `alternativeForBookingId` (optional).
+(**must be true**), `alternativeForBookingId` (optional), **`withReturn`** (optional, P-10), **`origin`**
+(optional `{lat, lng, label}`: where she searched from, so a suggested pickup can show her walk, P-18).
+
+**Both ways in one request (P-10).** When the trip page shows `linkedReturn` (the driver linked a way back),
+`withReturn: true` creates **two requests in one transaction**: this one, and one on the linked Return with
+the pickup and drop-off swapped, the same commitment and days (for a one-ride, the Return's trip on the same
+date). Both carry the same **`requestGroupId`**, and each shows the other as `returnLeg`. The driver gets one
+`seat_requested` (with `data.requestGroupId`) and answers both at once. Cancelling, expiring or declining one
+ends both. A full day on the way back follows the waiting-list rule for that leg only. `withReturn` on a trip
+without a linked active way back answers **`422 RETURN_NOT_LINKED`**. The response is the going request.
 
 **From Alternatives (T-6):** send `alternativeForBookingId` with the booking she lost and leave
 `pickup` and `dropoff` out. The server fills them: the pickup is the same origin
@@ -2810,11 +2835,23 @@ Answers the updated request.
 #### `GET /seat-requests/{seatRequest}` — active, profile complete
 
 One of her own requests, in the same shape as a row of `GET /seat-requests`. Anybody else's, or an
-unknown id, is `404 NOT_FOUND`. Use it to open a request from a notification.
+unknown id, is `404 NOT_FOUND`. Use it to open a request from a notification. On a `REJECTED` or `EXPIRED`
+request it adds **`alternatives {count, aroundLocal, date}`**: other rides that day within an hour, for
+"2 other rides leave around 7:25 AM" (P-14, P-17). Lists never carry it.
 
 #### `DELETE /seat-requests/{seatRequest}` — active, profile complete
 
-Withdraws it, freeing the one-open-request slot.
+Withdraws it, freeing the one-open-request slot. With a `requestGroupId` it **withdraws both legs** (P-15). It
+also works on `COUNTEROFFERED` (her way out of a suggested pickup she doesn't want).
+
+#### `POST /seat-requests/{seatRequest}/seen` — active, profile complete
+
+**Answers shown once (P-16).** Call it when an answered card has been on screen. It stamps **`seenAt`** on an
+answer that needs nothing from her (`APPROVED`, `REJECTED`, `EXPIRED`, `COUNTEROFFER_DECLINED`; both legs of a
+group). From the next `GET /home` that answer is left out of Up next (an accepted one becomes the booked ride).
+On anything that still needs her (`COUNTEROFFERED`, an open offer) or is still open it changes nothing and
+answers `seenAt: null`. GETs never write. The request stays in Activity. Unseen answers from the last 14 days
+show on Home right after "needs you".
 
 #### `GET /driver/seat-requests` — active, profile complete, paginated
 
@@ -2829,10 +2866,27 @@ list has meaning for:
 | `originLabel` · `destinationLabel` | The commute this request is on. |
 | `commuteStatus` · `commuteIntake` · `commuteOperation` · `commuteOperationReason` | The trip's state as on `GET /commutes/{commute}` (BC-11): `commuteStatus` `ACTIVE` · `ARCHIVED` (`DRAFT` never appears here), `commuteIntake` `OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`, `commuteOperation` `RUNNING` · `PAUSED` · `STOPPED`, and `commuteOperationReason` on a stopped one (`licence_expired`, `debt_unpaid`, …), otherwise `null`. A row whose operation is not `RUNNING` shows "Trip paused" and **Resume to accept** instead of Accept. |
 | `impact` | **`PENDING` rows only**, `null` otherwise, and `null` when no day remains: what accepting does to that day. See below. |
+| `fit` | D-13: `{level, pickupIsYourStop, stopLabel, addedMinutes, arrivesOnTime, projectedArrivalLocal, lateMinutes, leg, dropoffLabel, stillLeaveAtLocal}`. `level` is `fits` (her pickup is one of his stops and her drop-off his stop or destination: 0 minutes, green) or `costs` (amber, with `addedMinutes`; `arrivesOnTime: false` and `lateMinutes` when she'd make him late). A way-back request has `leg: return`, `dropoffLabel` and `stillLeaveAtLocal` (`HH:MM`). |
+| `rider` | `{firstName, rating, rides, onTimeRate, photoUrl}` (`photoUrl` is `null` until passenger photos, step 5). |
+| `days[]` | `{date, state}`: `seat` · `last_seat` · `full`, for the one-ride date or the next date of each requested weekday. |
+| `suggestedStop` | `{stopId, label, walkMinutes, addedMinutes}` or `null`: the one-tap **Suggest {stop}** (D-13). Only his own stops; her walk ≤ `commute.suggest_max_walk_minutes` (10, walking directions); never a stop after her drop-off; sorted by minutes added for him, then her walk. Computed when she asks and stored. `null` when she already asked at his stop → the button reads "Suggest a pickup". |
+| `answerBy` · `requestGroupId` · `returnLeg` | As on her side. A both-ways request is one card: answer it with the group calls. |
 
 **`?status=`**: a comma-separated list, any case, as on `GET /seat-requests`, e.g.
 `?status=PENDING,COUNTEROFFERED`. Paging and `meta.total` describe the filtered list. An unknown status
-→ `422 VALIDATION_FAILED`. Left out: every status. `pendingRequests.count` on `/driver/home` counts
+→ `422 VALIDATION_FAILED`. Left out: every status. Answered statuses (`APPROVED`, `REJECTED`, `EXPIRED`,
+`COUNTEROFFERED`) only within `booking.answered_list_days` (30) (D-19: the Answered tab is
+`?status=APPROVED,REJECTED,EXPIRED,COUNTEROFFERED`).
+
+**`?sort=best`** (D-13): best fit first, then the earliest `answerBy`. Default is newest first.
+
+**`meta.counts`** `{needsYou, waitingList, answered}`: the three tab counts (D-19). **`meta.autoBookSuggestion`**
+`{commuteId, examples[]}` (first names) once he has accepted `booking.auto_book_offer_after` (2) fitting requests on a
+trip and hasn't answered `PATCH /commutes/{commute}/auto-book` yet; otherwise `null` (D-17).
+
+`seat_requested` carries **`data.fits`** (`1`/`0`, D-12). When it fits the push actions are Accept (`/approve`,
+with `Idempotency-Key`) · Decline (opens the app on the reason chips; never `/reject` from the push) · Open; when it
+costs minutes, only Open. `pendingRequests.count` on `/driver/home` counts
 `PENDING` only, both kinds, so it equals `meta.total` of `?status=PENDING`.
 
 | `impact` field | Meaning |
@@ -2889,7 +2943,17 @@ One call handles both a trial and a recurring membership.
 | `membership` | The group member row created or upgraded. |
 | `bookings[]` | **A trial produces one; a recurring membership produces one per committed day.** Do not assume a single booking. |
 | `seatedDays` | How many days were successfully booked. |
-| `skippedDays` | `[{tripDate, reason, code}]`: days that could not be booked. `reason` is `full` · `breaks_arrival` · `unavailable`; `code` is the exact refusal. `unavailable` is **not** the 12-hour lock: it is `BOOKING_ALREADY_BOOKED` (she already holds a seat on that run, or rides another commute at the same time, e.g. her trial day) or `BOOKING_DEADLINE_PASSED` (the run has left). **Show these** — a member who thinks they have five days and has four will find out on the wrong morning. |
+| `skippedDays` | `[{date, tripDate, reason, code, waitlisted}]`: days that could not be booked. A `full` day also puts her on that weekday's waiting list (`waitlisted: true`, D-15). `reason` is `full` · `breaks_arrival` · `unavailable`; `code` is the exact refusal. `unavailable` is **not** the 12-hour lock: it is `BOOKING_ALREADY_BOOKED` (she already holds a seat on that run, or rides another commute at the same time, e.g. her trial day) or `BOOKING_DEADLINE_PASSED` (the run has left). **Show these** — a member who thinks they have five days and has four will find out on the wrong morning. |
+
+| `firstRide` | `{date, pickupLocal, stopLabel, seatsTaken, seatsTotal, keepPiastres}`: the hello sheet (D-15), "Tuesday 20 Oct · 3 of 3 seats · You keep EGP 68 a ride". `null` with no booking. |
+| `bookedInstantly` | `true` when the request booked at once (P-12). |
+| `requestGroupId` · `otherLegs[]` | For a both-ways request: the other leg as `{seatRequest, bookings[], skippedDays[], waitlisted}`. `waitlisted: true` means its day was full and that leg went on the waiting list. |
+
+**Undo (D-15).** The answer carries **`meta.undo: {token, until}`** (1.13). Until `until` she is told nothing;
+`POST /undo/{token}` removes the bookings, gives the seats back and puts the request back to `PENDING`.
+
+A leg of a both-ways request can't be approved alone: **`409 SEAT_REQUEST_GROUPED`** (`error.fields.requestGroupId`);
+use the group call below.
 
 Refusals to handle: `SEAT_UNAVAILABLE` (the day filled — reload, and a trial row now reads `kind: waitlist_application`),
 `SEAT_REQUEST_NOT_PENDING`, **`BOOKING_ALREADY_BOOKED`** (409 — she already holds a seat at an
@@ -2899,9 +2963,22 @@ just say she is no longer free then), `BOOKING_DEADLINE_PASSED` (the day has lef
 
 #### `POST /driver/seat-requests/{seatRequest}/reject` — active, profile complete
 
-**Request:** `note` (optional). **Answers** the request, plus **`meta.undo: {token, until}`** (1.13): the
+**Request:** **`reasonCode`** (required, P-17/D-14): `car_full` · `pickup_off_road` · `different_time` · `other`, and
+`note` (optional, max 200). The passenger sees both as `declineReason`, plus `alternatives`. A decline never
+counts against the driver. **Answers** the request, plus **`meta.undo: {token, until}`** (1.13): the
 passenger is told nothing until `until`, and `POST /undo/{token}` before then puts the request back as it
-was (`PENDING`, or `WAITLISTED` with its place).
+was (`PENDING`, or `WAITLISTED` with its place). A both-ways request is declined whole (both legs).
+`seat_declined` carries `data.reasonCode`, `data.alternativesCount` and `data.alternativesAroundLocal`.
+
+#### `POST /driver/seat-request-groups/{group}/approve` — active, profile complete
+
+**Accept both** (P-10, D-13): approves both legs of `requestGroupId` in one transaction. Same answer as
+`/approve` (`201`, `meta.undo`), with the way back in `otherLegs[]`. A way back whose days are all full goes on
+the waiting list (`otherLegs[0].waitlisted: true`). One `seat_approved` for both. Takes `Idempotency-Key`.
+
+#### `POST /driver/seat-request-groups/{group}/reject` — active, profile complete
+
+**Decline** both legs: the same body and answer as `/reject` (`reasonCode`, `note`, `meta.undo`).
 
 #### `POST /driver/seat-requests/{seatRequest}/waitlist` — active, profile complete
 
@@ -3052,7 +3129,12 @@ Accept / Reject / **Counteroffer** her three explicit choices.
 
 **Request:** `pickup` and/or `dropoff` — **at least one**, each in the same two forms as a seat
 request (`{suggestionId}` or `{lat, lng, label}`) — plus an optional `note` (max 255) she will read
-before deciding.
+before deciding, and **`allowKeep`** (optional, default `false`, D-16): "Let her keep Gate 6 if she wants". With
+it on, her **Keep** books her at her own pickup at once.
+
+**Undo (D-16).** The answer carries `meta.undo`; `pickup_suggested` waits for the window. On a both-ways request
+the suggestion applies to the **going** leg (send either leg's id) and moves both legs to `COUNTEROFFERED`; one
+`pickup_suggested` (BC-10) with `data.requestGroupId` and `data.allowKeep`.
 
 ```
 POST /driver/seat-requests/{seatRequest}/counteroffer
@@ -3085,9 +3167,20 @@ The passenger agreeing. **This confirms the seat** and returns the approval (sam
 > The agreed point comes back with `source: driver_counteroffer`, not `custom_map`. A dispute about
 > somebody waiting at the wrong corner turns on whose idea the corner was.
 
+The driver is told with **`seat_counteroffer_answered`** (`data.choice: accepted`, `data.stopLabel`).
+
+#### `POST /seat-requests/{seatRequest}/counteroffer/keep` — active, profile complete
+
+**Keep her own pickup** (P-18, D-16), only when `counteroffer.allowKeep` is `true`: books her at the pickup she
+asked for, in the seat transaction, with the same refusals as accept. `409 KEEP_NOT_ALLOWED` when the
+suggestion has `allowKeep: false`. The answer is the approval shape (`201`), with the arrival her pickup gives in
+`firstRide.pickupLocal`. The driver gets `seat_counteroffer_answered` with `data.choice: kept`. Takes
+`Idempotency-Key`. Both legs of a both-ways request are booked.
+
 #### `POST /seat-requests/{seatRequest}/counteroffer/decline` — active, profile complete
 
-The passenger refusing. The request closes as **`COUNTEROFFER_DECLINED`** — its own status, not
+The passenger refusing (both legs of a both-ways request). The driver gets `seat_counteroffer_answered` with
+`data.choice: declined`. The request closes as **`COUNTEROFFER_DECLINED`** — its own status, not
 `REJECTED` (which would read as the driver refusing her) and not `WITHDRAWN` (which would read as
 backing out before an answer). Both of those histories are read by somebody deciding whether to
 accept the other person later.
@@ -3673,7 +3766,12 @@ What a decision moves:
 | `hasOtherConfirmedCommute` | Only on `GET /driver/seat-requests`; absent elsewhere. |
 | `pickup` | `{lat, lng, label, source, suggestionId, estimatedAt, estimatedLocal}` — the point she chose; `source` is `driver_suggestion` · `custom_map` · `driver_counteroffer`. `estimated*` (DISCOVER-13): when the car should reach it on the day in view — **her own view only**, `null` in the driver's. |
 | `dropoff` | `{lat, lng, label, source, suggestionId, estimatedArrivalAt, estimatedArrivalLocal, promisedArrivalLocal}` — `promisedArrivalLocal` is the driver's promised arrival at the end of his route that day. |
-| `counteroffer` | **Present only once the driver has proposed one**: `{pickup, dropoff, note, at, answeredAt}`. Only the end he moved is set; the other is `null`. |
+| `counteroffer` | **Present only once the driver has proposed one**: `{pickup, dropoff, note, allowKeep, askedPoint, suggestedPoint, sameArrival, answerBy, at, answeredAt}`. Only the end he moved is set in `pickup`/`dropoff`; the other is `null`. `askedPoint` / `suggestedPoint` are `{label, lat, lng, walkMinutes, pickupLocal}` (walk from her `origin`, `null` without one; `pickupLocal` `HH:MM` on her first ride day). `sameArrival` is `true` when the suggestion is one of his own stops (no detour). `allowKeep` (P-18): he agreed to her own pickup too, so show **Keep {her stop}** next to Accept. |
+| `requestGroupId` | Both legs of a "both ways" request share it (P-10); `null` otherwise. |
+| `returnLeg` | The other leg: `{seatRequestId, commuteId, status, pickupLabel, pickupLocal, dropoffLabel}`, or `null`. |
+| `declineReason` | `{code, note}` after a decline (P-17): `code` is `car_full` · `pickup_off_road` · `different_time` · `other`; `note` the driver's text or `null`. "Her car is full on Sun 18 Oct. Nothing was booked or charged." |
+| `origin` | `{lat, lng, label}` she sent, or `null`. |
+| `card` | The A-01 card (1.15), for her or for the driver, from the same resolver as Home. |
 | `commute` | **Her own view only** (DISCOVER-13), for the pending-request (F3P-51) and counteroffer (B09) screens: `{originLabel, destinationLabel, tripId, tripDate, departureAt, departureLocal, seatPricePiastres, driver, vehicle}`. The day is the one she asked for, or — recurring — the commute's next day on her weekdays. `driver` is a `person`; 🔒 no plate. Absent in the driver's inbox. |
 | `commitment` | `one_ride` · `every_week`. |
 | `requestedDaysMask` | For recurring. |
@@ -5293,8 +5391,9 @@ hold must still be able to read the notice that says so.
 |---|---|---|---|
 | `seat_requested` | driver | the request card | `seatRequestId`, `kind` (`seat_request`) |
 | ⭐ `waitlist_application_received` | driver | the request card, as a waiting-list application (4.7) | `seatRequestId`, `kind` (`waitlist_application`) |
-| `seat_approved` · `seat_declined` | passenger | her request / booking | `seatRequestId` (+ `commuteId` on approval) |
-| `seat_counteroffered` · `seat_counteroffer_declined` | the other side | the request | `seatRequestId` (+ `commuteId`) |
+| `seat_approved` · `seat_declined` | passenger | her request / booking | `seatRequestId` (+ `commuteId` on approval; `requestGroupId` on a both-ways request; on a decline `reasonCode`, `alternativesCount`, `alternativesAroundLocal`). One per group. |
+| `seat_request_expired` | passenger | her request | `seatRequestId`, `answerBy`, `alternativesCount`, `alternativesAroundLocal` (+ `requestGroupId`). Nobody answered by `answerBy` (P-14). |
+| `pickup_suggested` | passenger | the request | `seatRequestId`, `commuteId`, `allowKeep` (`1`/`0`) (+ `requestGroupId`). Replaces `seat_counteroffered` (BC-10); one per group. |
 | `pickup_change_requested` | driver | the pickup request (4.8) | `pickupRequestId`, `commuteId` (+ `commuteGroupId` or `seatRequestId`) |
 | `pickup_change_approved` · `pickup_change_alternative` · `pickup_change_rejected` | passenger | the pickup request (4.8) | `pickupRequestId`, `commuteId` (+ `bookingId`, `commuteGroupId` for a member, or `seatRequestId`) |
 | `pickup_change_alternative_accepted` | driver | the pickup request (4.8) | `pickupRequestId`, `commuteId` (+ `commuteGroupId`) |
@@ -5314,7 +5413,8 @@ hold must still be able to read the notice that says so.
 | `match_found` | passenger | the match | `commuteId`, `demandId` |
 | `trip_starts_in_hour` · `trip_starts_soon` | driver and each confirmed passenger | the trip | `tripId` + `bookingId` (passenger) or `commuteId` (driver) |
 | `trip_started` · `driver_heading_to_you` · `driver_arrived` | passenger | the live trip | `tripId` (+ `bookingId`). `trip_started` goes to everybody when the run starts. `driver_heading_to_you` goes once to the **next** passenger in route order when the driver finishes the pickup before hers (checks that passenger in, or marks her a no-show); the first passenger of the run never gets it. `driver_arrived` follows "I've arrived" at her pickup. |
-| `seat_counteroffer_accepted` | driver | the request | `seatRequestId`, `commuteId`, `bookingIds` (comma-separated). She accepted his counteroffer and her seat is confirmed. |
+| `rider_auto_booked` | driver | the request | `seatRequestId`, `kind`, `fits` (+ `requestGroupId`). A rider who fits was booked at once (D-17). |
+| `seat_counteroffer_answered` | driver | the request | `seatRequestId`, `commuteId`, `choice` (`accepted` · `kept` · `declined`), `stopLabel` (+ `requestGroupId`). Replaces `seat_counteroffer_accepted` and `seat_counteroffer_declined` (D-16). |
 | `commute_not_started_reminder` | driver, departure **+1 min** | Start | `tripId`, `commuteId` |
 | ⭐ `commute_not_started_warning` | each passenger, **+5 min** — "driver late" | her booking (`driverDelay`) | `bookingId`, `tripId` |
 | ⭐ `commute_still_not_started` | each passenger, **+10 min** | her booking | `bookingId` |

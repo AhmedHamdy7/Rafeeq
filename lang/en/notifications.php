@@ -193,14 +193,6 @@ return [
         'title' => 'A commute you were waiting for has changed',
         'body' => ':name updated this commute’s times, so the waiting list was reset. Take a look and apply again if it still works for you.',
     ],
-    'seat_counteroffer_accepted' => [
-        'title' => 'Your suggested spot was accepted',
-        'body' => ':name agreed to meet at the point you suggested. Her seat is confirmed.',
-    ],
-    'seat_counteroffer_declined' => [
-        'title' => 'Your suggested spot was declined',
-        'body' => ':name would rather not meet at the point you suggested, so the request is closed.',
-    ],
     'seat_replacement_accepted' => [
         'title' => 'Seat replaced',
         'body' => ':name took the seat on :date. The passenger you replaced was told.',
@@ -537,6 +529,18 @@ return [
     'rating_received' => [
         'title' => 'You got a new rating',
         'body' => 'A rider rated your trip. Open your ratings to see it.',
+    ],
+    'seat_counteroffer_answered_accepted' => [
+        'title' => ':name took your suggested pickup',
+        'body' => ':name is booked from :stop.',
+    ],
+    'seat_counteroffer_answered_kept' => [
+        'title' => ':name kept her pickup',
+        'body' => ':name is booked from :stop, as you allowed.',
+    ],
+    'seat_counteroffer_answered_declined' => [
+        'title' => ':name said no to the new pickup',
+        'body' => ':name didn’t take the pickup you suggested, so the request ended.',
     ],
     'seat_counteroffer_answered' => [
         'title' => ':name answered your suggestion',

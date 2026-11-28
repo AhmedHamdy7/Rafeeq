@@ -15,28 +15,40 @@ final readonly class RevertSeatRequestRejectAction implements RevertsAction
 {
     public function revert(UndoToken $token): void
     {
-        $payload = $token->payload_json;
+        $legs = $token->payload_json['legs'] ?? [];
+        $requests = SeatRequest::query()->whereKey(array_column($legs, 'seatRequestId'))->lockForUpdate()->get()->keyBy('id');
+        $users = [(string) $token->user_id];
 
-        $request = SeatRequest::query()->whereKey($payload['seatRequestId'] ?? null)->lockForUpdate()->first();
+        foreach ($legs as $leg) {
+            $request = $requests->get($leg['seatRequestId'] ?? null);
 
-        if ($request === null || $request->status !== SeatRequestStatus::Rejected) {
-            throw DomainException::of(ErrorCode::UndoExpired);
+            if ($request === null || $request->status !== SeatRequestStatus::Rejected) {
+                throw DomainException::of(ErrorCode::UndoExpired);
+            }
         }
 
-        $previous = SeatRequestStatus::from((string) $payload['previousStatus']);
+        foreach ($legs as $leg) {
+            $request = $requests->get($leg['seatRequestId']);
+            $previous = SeatRequestStatus::from((string) $leg['previousStatus']);
 
-        $request->forceFill([
-            'status' => $previous->value,
-            'waitlist_position' => $payload['previousWaitlistPosition'] ?? null,
-            'responded_by' => $payload['previousRespondedBy'] ?? null,
-            'responded_at' => $payload['previousRespondedAt'] ?? null,
-            'response_note' => $payload['previousResponseNote'] ?? null,
-        ])->save();
+            $request->forceFill([
+                'status' => $previous->value,
+                'waitlist_position' => $leg['previousWaitlistPosition'] ?? null,
+                'responded_by' => $leg['previousRespondedBy'] ?? null,
+                'responded_at' => $leg['previousRespondedAt'] ?? null,
+                'response_note' => $leg['previousResponseNote'] ?? null,
+                'decline_reason_code' => null,
+                'decline_note' => null,
+                'ended_at' => null,
+            ])->save();
 
-        if ($previous === SeatRequestStatus::Waitlisted) {
-            WaitlistPositions::renumber($request->commute_offer_id);
+            if ($previous === SeatRequestStatus::Waitlisted) {
+                WaitlistPositions::renumber($request->commute_offer_id);
+            }
+
+            $users[] = (string) $request->passenger_user_id;
         }
 
-        UserState::bump([(string) $request->passenger_user_id, (string) $token->user_id]);
+        UserState::bump(array_values(array_unique($users)));
     }
 }

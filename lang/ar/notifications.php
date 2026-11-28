@@ -144,14 +144,6 @@ return [
         'title' => 'رحلة كنتي مستنياها اتغيّرت',
         'body' => ':name حدّثت مواعيد الرحلة دي، فقائمة الانتظار اتصفّرت. بصّي عليها وقدّمي تاني لو لسه مناسبة لك.',
     ],
-    'seat_counteroffer_accepted' => [
-        'title' => 'النقطة اللي اقترحتيها اتقبلت',
-        'body' => ':name وافقت تتقابلوا في النقطة اللي اقترحتيها، ومكانها اتأكد.',
-    ],
-    'seat_counteroffer_declined' => [
-        'title' => 'النقطة اللي اقترحتيها اترفضت',
-        'body' => ':name مش مفضّلة تتقابلوا في النقطة اللي اقترحتيها، فالطلب اتقفل.',
-    ],
     'seat_replacement_accepted' => [
         'title' => 'المقعد اتبدّل',
         'body' => ':name خد المقعد يوم :date. والراكب اللي اتبدّل اتبلّغ.',
@@ -463,6 +455,18 @@ return [
     'rating_received' => [
         'title' => 'جالك تقييم جديد',
         'body' => 'راكبة قيّمت رحلتك. افتح تقييماتك وشوفه.',
+    ],
+    'seat_counteroffer_answered_accepted' => [
+        'title' => ':name وافقت على نقطة الركوب المقترحة',
+        'body' => 'تم حجز :name من :stop.',
+    ],
+    'seat_counteroffer_answered_kept' => [
+        'title' => ':name احتفظت بنقطة ركوبها',
+        'body' => 'تم حجز :name من :stop كما سمحت.',
+    ],
+    'seat_counteroffer_answered_declined' => [
+        'title' => ':name رفضت نقطة الركوب الجديدة',
+        'body' => 'لم تقبل :name نقطة الركوب التي اقترحتها، فانتهى الطلب.',
     ],
     'seat_counteroffer_answered' => [
         'title' => ':name ردّت على اقتراحك',

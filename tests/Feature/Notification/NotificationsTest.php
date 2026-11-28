@@ -78,7 +78,7 @@ it('tells the driver about a new seat request, by the passenger first name only'
         ->and($note->body)->toContain('Mariam')
         // 🔒 A push body is shown on a lock screen.
         ->and($note->body)->not->toContain('Hassan')
-        ->and($note->data)->toEqual(['seatRequestId' => $requestId, 'kind' => 'seat_request']);
+        ->and($note->data)->toEqual(['seatRequestId' => $requestId, 'kind' => 'seat_request', 'fits' => '0']);
 });
 
 /**
@@ -96,7 +96,7 @@ it('tells the driver about a waiting-list application in its own words', functio
     expect($note->type)->toBe('waitlist_application_received')
         ->and($note->category->value)->toBe('booking')
         ->and($note->body)->toContain('waiting list')
-        ->and($note->data)->toEqual(['seatRequestId' => $requestId, 'kind' => 'waitlist_application']);
+        ->and($note->data)->toEqual(['seatRequestId' => $requestId, 'kind' => 'waitlist_application', 'fits' => '0']);
 });
 
 it('tells the passenger when the driver says yes', function () {
@@ -109,7 +109,7 @@ it('tells the passenger when the driver says no, without repeating the driver no
     $requestId = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->json('data.id');
 
     test()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['note' => 'My sister is joining that week'])
+        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['reasonCode' => 'car_full', 'note' => 'My sister is joining that week'])
         ->assertOk();
 
     expect(inboxOf($this->pax))->toHaveCount(0);

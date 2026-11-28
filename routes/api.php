@@ -453,6 +453,7 @@ Route::prefix('v1')->group(function (): void {
              * prefixes.
              */
             Route::post('{commute}/duplicate', [CommuteController::class, 'duplicate']);
+            Route::patch('{commute}/auto-book', [CommuteController::class, 'autoBook']);
         });
 
     /*
@@ -727,6 +728,7 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('seat-requests/{seatRequest}/availability', [SeatRequestController::class, 'availability']);
 
         Route::delete('seat-requests/{seatRequest}', [SeatRequestController::class, 'withdraw']);
+        Route::post('seat-requests/{seatRequest}/seen', [SeatRequestController::class, 'seen']);
 
         Route::get('my-bookings', [BookingController::class, 'mine']);
         Route::get('bookings/{booking}', [BookingController::class, 'show']);
@@ -795,6 +797,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('driver/seat-requests/{seatRequest}', [SeatRequestController::class, 'driverShow']);
         Route::post('driver/seat-requests/{seatRequest}/approve', [SeatRequestController::class, 'approve'])->middleware('idempotent');
         Route::post('driver/seat-requests/{seatRequest}/reject', [SeatRequestController::class, 'reject']);
+        Route::post('driver/seat-request-groups/{group}/approve', [SeatRequestController::class, 'approveGroup'])->middleware('idempotent');
+        Route::post('driver/seat-request-groups/{group}/reject', [SeatRequestController::class, 'rejectGroup']);
         Route::post('driver/seat-requests/{seatRequest}/waitlist', [SeatRequestController::class, 'waitlist']);
 
         /*
@@ -808,6 +812,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('driver/seat-requests/{seatRequest}/counteroffer-options', [SeatRequestController::class, 'counterofferOptions']);
         Route::post('driver/seat-requests/{seatRequest}/counteroffer', [SeatRequestController::class, 'counteroffer']);
         Route::post('seat-requests/{seatRequest}/counteroffer/accept', [SeatRequestController::class, 'acceptCounteroffer'])->middleware('idempotent');
+        Route::post('seat-requests/{seatRequest}/counteroffer/keep', [SeatRequestController::class, 'keepCounteroffer'])->middleware('idempotent');
         Route::post('seat-requests/{seatRequest}/counteroffer/decline', [SeatRequestController::class, 'declineCounteroffer']);
 
         Route::get('driver/trips', [DriverTripController::class, 'index']);

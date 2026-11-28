@@ -37,7 +37,13 @@ final class ListSeatRequestsRequest extends FormRequest
                     }
                 }
             }],
+            'sort' => ['sometimes', 'nullable', 'string', 'in:best,newest'],
         ];
+    }
+
+    public function sortsBest(): bool
+    {
+        return $this->validated('sort') === 'best';
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Booking\Actions;
 
+use App\Domains\Booking\Enums\FitLevel;
 use App\Domains\Booking\Enums\MeetingPreference;
 use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
@@ -9,14 +10,20 @@ use App\Domains\Booking\Enums\SeatRequestKind;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\AnswerDeadline;
+use App\Domains\Booking\Support\AutoBook;
 use App\Domains\Booking\Support\DuringRideRequests;
 use App\Domains\Booking\Support\FirstRideDay;
 use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Booking\Support\RequestEligibility;
+use App\Domains\Booking\Support\RequestFit;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SeatAvailabilityChecker;
+use App\Domains\Booking\Support\SeatGroupApproval;
+use App\Domains\Booking\Support\SeatRequestOutcome;
+use App\Domains\Booking\Support\SuggestedStop;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
+use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
@@ -33,6 +40,7 @@ use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Trip\Support\PickupReachability;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * A passenger asking for a seat.
@@ -64,12 +72,157 @@ final readonly class RequestSeatAction
         private SeatAvailabilityChecker $availability,
         private GeoQueryEngine $geo,
         private PickupReachability $reachability,
+        private ApproveSeatRequestGroupAction $groupApprove,
+        private RespondToSeatRequestAction $respond,
     ) {}
 
     /**
      * @param  array<string, mixed>  $input  validated upstream
      */
-    public function execute(User $passenger, CommuteOffer $offer, array $input): SeatRequest
+    public function execute(User $passenger, CommuteOffer $offer, array $input): SeatRequestOutcome
+    {
+        $going = $this->prepare($passenger, $offer, $input);
+        $return = empty($input['withReturn']) ? null : $this->prepareReturn($passenger, $offer, $going);
+        $instant = $this->booksAtOnce($passenger, $offer, $going, $return);
+
+        return DB::transaction(function () use ($passenger, $offer, $going, $return, $instant): SeatRequestOutcome {
+            $groupId = $return === null ? null : (string) Str::ulid();
+            $request = $this->persist($passenger, $going, $groupId);
+            $legs = [$request];
+
+            if ($return !== null) {
+                $legs[] = $this->persist($passenger, $return, $groupId, $request->expires_at === null ? null : CarbonImmutable::instance($request->expires_at));
+            }
+
+            /*
+             * Always the driver's turn now, whichever she asked for (Feature 03 R-1, BOOK-18): a
+             * request on a full day used to go straight onto the waiting list without him ever
+             * seeing it, and BOOK-18 says he approves or rejects an application like any other.
+             * An application gets its own message (`waitlist_application_received`) so the
+             * lock screen does not promise a seat; the `kind` travels in the data either way so
+             * his app can open the right card.
+             */
+            $approval = null;
+
+            if ($instant && $going['kind'] === SeatRequestKind::WaitlistApplication) {
+                foreach ($legs as $leg) {
+                    $this->respond->waitlist(SeatRequest::query()->findOrFail($leg->id), $offer->driverProfile->user);
+                }
+            } elseif ($instant) {
+                $approval = $this->bookAtOnce($request, $offer);
+            }
+
+            $type = match (true) {
+                $approval !== null => NotificationType::RiderAutoBooked,
+                $going['kind'] === SeatRequestKind::WaitlistApplication => NotificationType::WaitlistApplicationReceived,
+                default => NotificationType::SeatRequested,
+            };
+
+            Notifier::send($offer->driverProfile->user, $type,
+                ['name' => $passenger->public_first_name],
+                [
+                    'seatRequestId' => $request->id,
+                    'kind' => $going['kind']->value,
+                    'fits' => $going['fit'] === FitLevel::Fits ? '1' : '0',
+                    ...($groupId === null ? [] : ['requestGroupId' => $groupId]),
+                ],
+                dedupeKey: $type->value.':'.($groupId ?? $request->id),
+            );
+
+            $changes = new CardChanges;
+
+            foreach ($legs as $leg) {
+                $changes->add((string) $passenger->id, CardKind::SeatRequest, (string) $leg->id)
+                    ->add((string) $offer->driver_profile_id, CardKind::SeatRequest, (string) $leg->id);
+            }
+
+            $changes->flush();
+
+            return new SeatRequestOutcome($request->refresh(), $approval);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $going
+     * @param  array<string, mixed>|null  $return
+     */
+    private function booksAtOnce(User $passenger, CommuteOffer $offer, array $going, ?array $return): bool
+    {
+        if (! $offer->auto_book_enabled || $going['duringRide']) {
+            return false;
+        }
+
+        if ($going['fit'] !== FitLevel::Fits || ($return !== null && $return['fit'] !== FitLevel::Fits)) {
+            return false;
+        }
+
+        return AutoBook::riderOf($passenger);
+    }
+
+    private function bookAtOnce(SeatRequest $request, CommuteOffer $offer): ?SeatGroupApproval
+    {
+        try {
+            $approval = $this->groupApprove->approveLegs($request, $offer->driverProfile->user, driverDecides: false);
+        } catch (DomainException $refused) {
+            if ($refused->errorCode !== ErrorCode::SeatUnavailable) {
+                throw $refused;
+            }
+
+            return null;
+        }
+
+        SeatRequest::query()->where(fn ($query) => $query
+            ->whereKey($request->id)
+            ->when($request->request_group_id !== null, fn ($group) => $group->orWhere('request_group_id', $request->request_group_id)))
+            ->update(['booked_instantly' => true]);
+
+        foreach ($approval->approvals as $leg) {
+            $leg->request->booked_instantly = true;
+        }
+
+        return $approval;
+    }
+
+    /**
+     * @param  array<string, mixed>  $going
+     * @return array<string, mixed>
+     */
+    private function prepareReturn(User $passenger, CommuteOffer $offer, array $going): array
+    {
+        $linked = $offer->isReturn() ? null : $offer->returnCommute()->first();
+
+        if ($linked === null || $linked->status !== CommuteOfferStatus::Active) {
+            throw DomainException::of(ErrorCode::ReturnNotLinked);
+        }
+
+        $input = $going['input'];
+        $points = $going['points'];
+
+        $returnTripId = null;
+
+        if ($going['trip'] !== null) {
+            $returnTripId = ScheduledTrip::query()
+                ->where('commute_offer_id', $linked->id)
+                ->where('trip_date', $going['trip']->trip_date->toDateString())
+                ->value('id') ?? throw DomainException::of(ErrorCode::ReturnNotLinked, fields: ['date' => [$going['trip']->trip_date->toDateString()]]);
+        }
+
+        return $this->prepare($passenger, $linked, [
+            ...$input,
+            'scheduledTripId' => $returnTripId,
+            'pickup' => ['lat' => $points->dropoff->lat, 'lng' => $points->dropoff->lng, 'label' => $points->dropoffLabel],
+            'dropoff' => ['lat' => $points->pickup->lat, 'lng' => $points->pickup->lng, 'label' => $points->pickupLabel],
+            'origin' => ['lat' => $points->dropoff->lat, 'lng' => $points->dropoff->lng, 'label' => $points->dropoffLabel],
+            'meetingPreference' => null,
+            'customPickupPlaceId' => null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function prepare(User $passenger, CommuteOffer $offer, array $input): array
     {
         if ($offer->driver_profile_id === $passenger->id) {
             throw DomainException::of(ErrorCode::CannotBookOwnCommute);
@@ -147,70 +300,67 @@ final readonly class RequestSeatAction
             ? SeatRequestKind::SeatRequest
             : RequestKinds::atRequest($offer, $trip, $commitment, $input['requestedDaysMask'] ?? null, (int) ($input['seats'] ?? 1), $passenger->id);
 
-        return DB::transaction(function () use (
-            $passenger, $offer, $trip, $commitment, $input, $points, $duringRide, $kind, $expiresAt
-        ): SeatRequest {
-            $request = new SeatRequest;
+        $offer->loadMissing('locations');
+        $fit = RequestFit::level($offer, $points->pickup, $points->dropoff);
+        $suggestedStop = $duringRide || $fit === FitLevel::Fits ? null : SuggestedStop::for($this->geo, $offer, $points->pickup, $points->dropoff);
 
-            $request->fill([
-                'passenger_user_id' => $passenger->id,
-                'commute_offer_id' => $offer->id,
-                'scheduled_trip_id' => $trip?->id,
-                'commitment' => $commitment->value,
-                'requested_days_mask' => $input['requestedDaysMask'] ?? null,
-                'seats' => $input['seats'] ?? 1,
-                'meeting_preference' => $input['meetingPreference'] ?? MeetingPreference::forPickup($input['pickup'])->value,
-                'custom_pickup_place_id' => $input['customPickupPlaceId'] ?? null,
-                'intro_message' => $input['introMessage'] ?? null,
-                // Recorded as a moment, not a boolean: what matters in a dispute
-                // is that they agreed and when, against which version of the rules.
-                'agreed_to_rules_at' => now(),
-                'payment_type' => $input['paymentType'],
-            ]);
+        return compact('offer', 'input', 'trip', 'commitment', 'points', 'duringRide', 'kind', 'expiresAt', 'fit', 'suggestedStop');
+    }
 
-            /*
-             * Her pickup and drop-off, written past the fillable list.
-             *
-             * 🔒 Deliberately not mass-assignable. Every one of these twelve columns was either
-             * computed or verified a few lines above — which suggestion is really this commute's,
-             * which way round the journey runs, what the pair costs the driver — and a fillable
-             * `requested_pickup_lat` would let a client post coordinates straight past all of it.
-             */
-            $request->forceFill($points->columns());
+    /**
+     * @param  array<string, mixed>  $leg
+     */
+    private function persist(User $passenger, array $leg, ?string $groupId, ?CarbonImmutable $expiresAt = null): SeatRequest
+    {
+        ['offer' => $offer, 'input' => $input, 'trip' => $trip, 'commitment' => $commitment, 'points' => $points, 'duringRide' => $duringRide, 'kind' => $kind] = $leg;
 
-            // Not fillable: a request must not be able to declare itself approved,
-            // nor what it is asking for.
-            $request->status = SeatRequestStatus::Pending->value;
-            $request->kind = $kind->value;
+        $request = new SeatRequest;
 
-            $request->requested_during_ride = $duringRide;
-            $request->expires_at = $expiresAt;
+        $request->fill([
+            'passenger_user_id' => $passenger->id,
+            'commute_offer_id' => $offer->id,
+            'scheduled_trip_id' => $trip?->id,
+            'commitment' => $commitment->value,
+            'requested_days_mask' => $input['requestedDaysMask'] ?? null,
+            'seats' => $input['seats'] ?? 1,
+            'meeting_preference' => $input['meetingPreference'] ?? MeetingPreference::forPickup($input['pickup'])->value,
+            'custom_pickup_place_id' => $input['customPickupPlaceId'] ?? null,
+            'intro_message' => $input['introMessage'] ?? null,
+            // Recorded as a moment, not a boolean: what matters in a dispute
+            // is that they agreed and when, against which version of the rules.
+            'agreed_to_rules_at' => now(),
+            'payment_type' => $input['paymentType'],
+        ]);
 
-            $request->save();
+        /*
+         * Her pickup and drop-off, written past the fillable list.
+         *
+         * 🔒 Deliberately not mass-assignable. Every one of these twelve columns was either
+         * computed or verified a few lines above — which suggestion is really this commute's,
+         * which way round the journey runs, what the pair costs the driver — and a fillable
+         * `requested_pickup_lat` would let a client post coordinates straight past all of it.
+         */
+        $request->forceFill($points->columns());
 
-            /*
-             * Always the driver's turn now, whichever she asked for (Feature 03 R-1, BOOK-18): a
-             * request on a full day used to go straight onto the waiting list without him ever
-             * seeing it, and BOOK-18 says he approves or rejects an application like any other.
-             * An application gets its own message (`waitlist_application_received`) so the
-             * lock screen does not promise a seat; the `kind` travels in the data either way so
-             * his app can open the right card.
-             */
-            $type = $kind === SeatRequestKind::WaitlistApplication
-                ? NotificationType::WaitlistApplicationReceived
-                : NotificationType::SeatRequested;
+        // Not fillable: a request must not be able to declare itself approved,
+        // nor what it is asking for.
+        $request->status = SeatRequestStatus::Pending->value;
+        $request->kind = $kind->value;
 
-            Notifier::send($offer->driverProfile->user, $type,
-                ['name' => $passenger->public_first_name],
-                ['seatRequestId' => $request->id, 'kind' => $kind->value],
-            );
+        $request->requested_during_ride = $duringRide;
+        $request->expires_at = $expiresAt ?? $leg['expiresAt'];
+        $request->request_group_id = $groupId;
+        $request->fit_level = $leg['fit']->value;
+        $request->suggested_stop = $leg['suggestedStop'];
+        $request->forceFill([
+            'origin_lat' => $input['origin']['lat'] ?? null,
+            'origin_lng' => $input['origin']['lng'] ?? null,
+            'origin_label' => $input['origin']['label'] ?? null,
+        ]);
 
-            CardChanges::of((string) $passenger->id, CardKind::SeatRequest, (string) $request->id)
-                ->add((string) $offer->driver_profile_id, CardKind::SeatRequest, (string) $request->id)
-                ->flush();
+        $request->save();
 
-            return $request;
-        });
+        return $request;
     }
 
     /**

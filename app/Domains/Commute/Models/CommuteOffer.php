@@ -40,6 +40,9 @@ class CommuteOffer extends Model
     protected function casts(): array
     {
         return [
+            'auto_book_enabled' => 'boolean',
+            'auto_book_offered_at' => 'datetime',
+            'auto_book_answered_at' => 'datetime',
             'commute_type' => CommuteType::class,
             'status' => CommuteOfferStatus::class,
             'direction' => CommuteDirection::class,

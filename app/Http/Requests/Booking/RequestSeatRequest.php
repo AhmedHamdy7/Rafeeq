@@ -100,6 +100,11 @@ final class RequestSeatRequest extends FormRequest
             // You must accept the group's rules to request a seat. They are shown
             // on the commute before this point.
             'agreedToRules' => ['required', 'accepted'],
+            'withReturn' => ['sometimes', 'boolean'],
+            'origin' => ['sometimes', 'nullable', 'array:lat,lng,label'],
+            'origin.lat' => ['required_with:origin', 'numeric', 'between:-90,90'],
+            'origin.lng' => ['required_with:origin', 'numeric', 'between:-180,180'],
+            'origin.label' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 }

@@ -6,6 +6,7 @@ use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\RequestGroup;
 use App\Domains\Booking\Support\RequestKinds;
 use App\Domains\Booking\Support\SameTimeBookings;
 use App\Domains\Booking\Support\SeatApproval;
@@ -269,7 +270,8 @@ final readonly class ApproveSeatRequestAction
             if ($waiting === []) {
                 Notifier::send($request->passenger, NotificationType::SeatApproved,
                     ['name' => $offer->driverProfile->user->public_first_name],
-                    ['seatRequestId' => $request->id, 'commuteId' => $offer->id],
+                    ['seatRequestId' => $request->id, 'commuteId' => $offer->id, ...($request->request_group_id === null ? [] : ['requestGroupId' => $request->request_group_id])],
+                    dedupeKey: 'seat_approved:'.RequestGroup::key($request),
                 );
             } else {
                 Notifier::send($request->passenger, NotificationType::SeatApprovedPartly, [
@@ -280,7 +282,8 @@ final readonly class ApproveSeatRequestAction
                     'commuteId' => $offer->id,
                     'seatedDays' => count($bookings),
                     'skippedDays' => implode(',', array_map(fn (ScheduledTrip $day): string => $day->trip_date->toDateString(), $waiting)),
-                ]);
+                    ...($request->request_group_id === null ? [] : ['requestGroupId' => $request->request_group_id]),
+                ], dedupeKey: 'seat_approved:'.RequestGroup::key($request));
             }
 
             $changes = CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)

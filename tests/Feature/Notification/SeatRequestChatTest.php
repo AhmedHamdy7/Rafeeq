@@ -164,7 +164,7 @@ it('closes the thread once the driver refuses', function () {
     sendRequestChat($this->paxToken, $this->requestId)->assertStatus(201);
 
     test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$this->requestId}/reject")->assertOk();
+        ->postJson("/api/v1/driver/seat-requests/{$this->requestId}/reject", ['reasonCode' => 'car_full'])->assertOk();
 
     sendRequestChat($this->paxToken, $this->requestId, 'طيب والأسبوع الجاي؟')
         ->assertStatus(409)

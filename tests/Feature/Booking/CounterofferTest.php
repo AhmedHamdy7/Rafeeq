@@ -63,7 +63,9 @@ it('records the driver’s proposed pickup and leaves the agreed points alone', 
         // shown one decision rather than being asked to re-agree to her own choice.
         ->and($request->counteroffer_dropoff_lat)->toBeNull();
 
-    // She is told it is a question, not an approval and not a refusal.
+    test()->travel(11)->seconds();
+    test()->artisan('outbox:publish')->assertSuccessful();
+
     expect(Notification::query()->where('type', 'pickup_suggested')->count())->toBe(1)
         ->and(Notification::query()->where('type', 'seat_approved')->count())->toBe(0)
         ->and(Notification::query()->where('type', 'seat_declined')->count())->toBe(0);
@@ -175,8 +177,7 @@ it('closes the request under its own status when she declines', function () {
         ->toBe(SeatRequestStatus::CounterofferDeclined)
         ->and(Booking::query()->count())->toBe(0);
 
-    // The driver learns the conversation ended.
-    expect(Notification::query()->where('type', 'seat_counteroffer_declined')->count())->toBe(1);
+    expect(Notification::query()->where('type', 'seat_counteroffer_answered')->where('channel', 'in_app')->sole()->data['choice'])->toBe('declined');
 });
 
 /**
@@ -280,9 +281,10 @@ it('tells the driver once when she accepts the counteroffer', function () {
         ->postJson("/api/v1/seat-requests/{$this->requestId}/counteroffer/accept")
         ->assertStatus(201)->json('data.bookings.0.id');
 
-    $notice = Notification::query()->where('type', 'seat_counteroffer_accepted')->where('channel', 'in_app')->sole();
+    $notice = Notification::query()->where('type', 'seat_counteroffer_answered')->where('channel', 'in_app')->sole();
 
     expect($notice->user_id)->toBe(SeatRequest::findOrFail($this->requestId)->counteroffered_by)
         ->and($notice->data['seatRequestId'])->toBe($this->requestId)
-        ->and($notice->data['bookingIds'])->toBe($bookingId);
+        ->and($notice->data['choice'])->toBe('accepted')
+        ->and(Booking::query()->whereKey($bookingId)->exists())->toBeTrue();
 });

@@ -48,6 +48,7 @@ final class CounterofferSeatRequestRequest extends FormRequest
 
             // Why, in a line she will read before deciding. Optional.
             'note' => ['nullable', 'string', 'max:255'],
+            'allowKeep' => ['sometimes', 'boolean'],
         ];
     }
 

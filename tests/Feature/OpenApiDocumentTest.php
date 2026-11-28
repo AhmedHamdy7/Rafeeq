@@ -192,6 +192,7 @@ it('generates a document describing every /v1 route', function () {
         'POST /v1/commutes/{commute}/pause',
         'POST /v1/commutes/{commute}/resume',
         'POST /v1/commutes/{commute}/duplicate',
+        'PATCH /v1/commutes/{commute}/auto-book',
         // The automatic seat price, read-only (P-1); it replaced `price-suggestion`.
         'GET /v1/commutes/{commute}/price',
         // C-9: the fee pausing, deleting or replacing the car would cost.
@@ -382,6 +383,10 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/driver/waitlist',
         'POST /v1/driver/seat-requests/{seatRequest}/approve',
         'POST /v1/driver/seat-requests/{seatRequest}/reject',
+        'POST /v1/driver/seat-request-groups/{group}/approve',
+        'POST /v1/driver/seat-request-groups/{group}/reject',
+        'POST /v1/seat-requests/{seatRequest}/counteroffer/keep',
+        'POST /v1/seat-requests/{seatRequest}/seen',
         'GET /v1/driver/bookings',
         'GET /v1/driver/bookings/{booking}/cancel-preview',
         // C-5: the driver removing one passenger, with the fee by notice.

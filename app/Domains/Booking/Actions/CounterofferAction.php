@@ -9,7 +9,8 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\AnswerDeadline;
 use App\Domains\Booking\Support\FirstRideDay;
 use App\Domains\Booking\Support\RequestedPoints;
-use App\Domains\Booking\Support\SeatApproval;
+use App\Domains\Booking\Support\RequestGroup;
+use App\Domains\Booking\Support\SeatGroupApproval;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\CommuteLocationType;
@@ -24,7 +25,11 @@ use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\Distance;
+use App\Domains\Undo\Enums\UndoableAction;
+use App\Domains\Undo\Models\UndoToken;
+use App\Domains\Undo\Support\Undo;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,7 +63,7 @@ final readonly class CounterofferAction
 {
     public function __construct(
         private GeoQueryEngine $geo,
-        private ApproveSeatRequestAction $approve,
+        private ApproveSeatRequestGroupAction $groupApprove,
     ) {}
 
     /**
@@ -66,8 +71,21 @@ final readonly class CounterofferAction
      *
      * @param  array<string, mixed>  $input  validated upstream: `pickup` and/or `dropoff`, plus `note`
      */
-    public function propose(SeatRequest $request, User $driver, array $input): SeatRequest
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{0: SeatRequest, 1: UndoToken}
+     */
+    public function propose(SeatRequest $request, User $driver, array $input): array
     {
+        $legs = RequestGroup::legs($request);
+        $request = $legs->first();
+
+        foreach ($legs as $leg) {
+            if ($leg->status !== SeatRequestStatus::Pending) {
+                throw DomainException::of(ErrorCode::SeatRequestNotPending);
+            }
+        }
+
         /*
          * Pending only.
          *
@@ -136,7 +154,14 @@ final readonly class CounterofferAction
         $first = FirstRideDay::find($this->geo, $offer, $request->scheduledTrip, $request->requested_days_mask, $pickup, $now, $rules->cutoffMinutes);
         $answerBy = $first === null ? $now->addHours($rules->hours) : $rules->forAnswer($now, $first->pickupAt);
 
-        return DB::transaction(function () use ($request, $driver, $input, $pickup, $pickupLabel, $pickupMoved, $dropoff, $dropoffLabel, $dropoffMoved, $pickupArea, $dropoffArea, $answerBy): SeatRequest {
+        return DB::transaction(fn (): array => Undo::run($driver, UndoableAction::SeatRequestCounteroffer, function () use ($legs, $request, $driver, $input, $pickup, $pickupLabel, $pickupMoved, $dropoff, $dropoffLabel, $dropoffMoved, $pickupArea, $dropoffArea, $answerBy): array {
+            $previous = $legs->map(fn (SeatRequest $leg): array => [
+                'seatRequestId' => (string) $leg->id,
+                'expiresAt' => $leg->expires_at?->toIso8601String(),
+                'respondedBy' => $leg->responded_by,
+                'respondedAt' => $leg->responded_at?->toIso8601String(),
+            ])->all();
+
             $request->forceFill([
                 'status' => SeatRequestStatus::Counteroffered->value,
                 'responded_by' => $driver->id,
@@ -144,6 +169,7 @@ final readonly class CounterofferAction
                 'counteroffered_at' => now(),
                 'counteroffered_by' => $driver->id,
                 'counteroffer_note' => $input['note'] ?? null,
+                'counteroffer_allow_keep' => (bool) ($input['allowKeep'] ?? false),
                 'counteroffer_answered_at' => null,
 
                 /*
@@ -168,53 +194,112 @@ final readonly class CounterofferAction
                 'expires_at' => $answerBy,
             ])->save();
 
+            foreach ($legs->slice(1) as $leg) {
+                $leg->forceFill([
+                    'status' => SeatRequestStatus::Counteroffered->value,
+                    'responded_by' => $driver->id,
+                    'responded_at' => now(),
+                    'counteroffered_at' => now(),
+                    'counteroffered_by' => $driver->id,
+                    'counteroffer_answered_at' => null,
+                    'expires_at' => $answerBy,
+                ])->save();
+            }
+
             Notifier::send($request->passenger, NotificationType::PickupSuggested, params: [
                 'name' => $driver->public_first_name,
             ], data: [
                 'seatRequestId' => $request->id,
+                ...($request->request_group_id === null ? [] : ['requestGroupId' => $request->request_group_id]),
                 'commuteId' => $request->commute_offer_id,
-            ]);
+                'allowKeep' => $request->counteroffer_allow_keep ? '1' : '0',
+            ], dedupeKey: 'pickup_suggested:'.RequestGroup::key($request).':'.$request->counteroffered_at?->getTimestamp());
 
-            CardChanges::of((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->id)
-                ->add((string) $driver->id, CardKind::SeatRequest, (string) $request->id)
-                ->flush();
+            $changes = new CardChanges;
 
-            return $request;
+            foreach ($legs as $leg) {
+                $changes->add((string) $leg->passenger_user_id, CardKind::SeatRequest, (string) $leg->id)
+                    ->add((string) $driver->id, CardKind::SeatRequest, (string) $leg->id);
+            }
+
+            $changes->flush();
+
+            return [$request, ['legs' => $previous]];
+        }));
+    }
+
+    public function accept(SeatRequest $request, User $passenger): SeatGroupApproval
+    {
+        return $this->book($request, $passenger, moveToSuggestion: true);
+    }
+
+    public function keep(SeatRequest $request, User $passenger): SeatGroupApproval
+    {
+        return $this->book($request, $passenger, moveToSuggestion: false);
+    }
+
+    public function decline(SeatRequest $request, User $passenger): SeatRequest
+    {
+        $legs = RequestGroup::legs($request);
+        $suggested = $this->suggestedLeg($legs, $passenger);
+
+        return DB::transaction(function () use ($legs, $suggested, $passenger): SeatRequest {
+            $changes = new CardChanges;
+
+            foreach ($legs as $leg) {
+                $leg->forceFill([
+                    'status' => SeatRequestStatus::CounterofferDeclined->value,
+                    'counteroffer_answered_at' => now(),
+                ])->save();
+
+                $changes->add((string) $passenger->id, CardKind::SeatRequest, (string) $leg->id)
+                    ->add($suggested->counteroffered_by === null ? null : (string) $suggested->counteroffered_by, CardKind::SeatRequest, (string) $leg->id);
+            }
+
+            $this->tellDriver($suggested, $passenger, 'declined');
+            $changes->flush();
+
+            return $suggested;
+        });
+    }
+
+    private function book(SeatRequest $request, User $passenger, bool $moveToSuggestion): SeatGroupApproval
+    {
+        $legs = RequestGroup::legs($request);
+        $suggested = $this->suggestedLeg($legs, $passenger);
+
+        if (! $moveToSuggestion && ! $suggested->counteroffer_allow_keep) {
+            throw DomainException::of(ErrorCode::KeepNotAllowed);
+        }
+
+        $driver = $suggested->counterofferedBy ?? throw DomainException::of(ErrorCode::NotFound);
+
+        return DB::transaction(function () use ($legs, $suggested, $passenger, $driver, $moveToSuggestion): SeatGroupApproval {
+            foreach ($legs as $leg) {
+                $leg->forceFill([
+                    'counteroffer_answered_at' => now(),
+                    'status' => SeatRequestStatus::Pending->value,
+                    ...($moveToSuggestion && $leg->is($suggested) ? $this->movedPoints($leg) : []),
+                ])->save();
+            }
+
+            $approval = $this->groupApprove->approveLegs($suggested->refresh(), $driver, driverDecides: false);
+
+            $this->tellDriver($suggested, $passenger, $moveToSuggestion ? 'accepted' : 'kept');
+
+            return $approval;
         });
     }
 
     /**
-     * The passenger accepting the place the driver proposed — which confirms her seat.
-     *
-     * 🔴 The counteroffered points become the AGREED points first, then the ordinary approval runs.
-     * That ordering matters: {@see CreateBookingAction} snapshots `requested_*` onto the booking, so
-     * approving before the move would freeze the original points onto a booking whose whole purpose
-     * was to record the agreed ones.
+     * @return array<string, mixed>
      */
-    public function accept(SeatRequest $request, User $passenger): SeatApproval
+    private function movedPoints(SeatRequest $request): array
     {
-        $this->assertHerOwnLiveCounteroffer($request, $passenger);
-
-        $driver = $request->counterofferedBy;
-
-        if ($driver === null) {
-            // A counteroffer with no author cannot be approved on anybody's behalf.
-            throw DomainException::of(ErrorCode::NotFound);
-        }
-
-        $moved = [
-            'counteroffer_answered_at' => now(),
-            /*
-             * `pending` for the instant between here and the approval below. The approval refuses
-             * anything else, and setting it inside the same transaction means no reader ever sees a
-             * request that is neither counteroffered nor approved.
-             */
-            'status' => SeatRequestStatus::Pending->value,
-        ];
+        $moved = [];
 
         foreach (['pickup', 'dropoff'] as $kind) {
             if ($request->{"counteroffer_{$kind}_lat"} === null) {
-                // She did not move this end, so the passenger's own choice stands.
                 continue;
             }
 
@@ -227,72 +312,51 @@ final readonly class CounterofferAction
             $moved["requested_{$kind}_label"] = $request->{"counteroffer_{$kind}_label"};
             $moved["requested_{$kind}_google_place_id"] = $request->{"counteroffer_{$kind}_google_place_id"};
             $moved["requested_{$kind}_area_id"] = $request->{"counteroffer_{$kind}_area_id"};
-            /*
-             * 🔴 `driver_counteroffer`, not `custom_map`. The agreed place was the DRIVER's idea,
-             * and a dispute about somebody waiting at the wrong corner turns on whose idea it was.
-             * Recording it as the passenger's own pin would quietly move the responsibility.
-             */
             $moved["requested_{$kind}_source"] = PointSource::DriverCounteroffer->value;
             $moved["requested_{$kind}_suggestion_id"] = null;
         }
 
-        return DB::transaction(function () use ($request, $driver, $moved): SeatApproval {
-            $request->forceFill($moved)->save();
+        return $moved;
+    }
 
-            /*
-             * Through the ordinary approval, under its row lock. Her counteroffer promised a
-             * MEETING PLACE, never that a seat would still be free — somebody else may have taken
-             * the last one while this conversation was open, and the honest answer then is
-             * `SEAT_UNAVAILABLE` rather than an eleventh booking in a ten-seat car.
-             */
-            $approval = $this->approve->execute($request->refresh(), $driver, driverDecides: false);
+    private function tellDriver(SeatRequest $request, User $passenger, string $choice): void
+    {
+        if ($request->counterofferedBy === null) {
+            return;
+        }
 
-            Notifier::send($driver, NotificationType::SeatCounterofferAccepted, params: [
-                'name' => $request->passenger?->public_first_name ?? '',
-            ], data: [
-                'seatRequestId' => $request->id,
-                'commuteId' => $request->commute_offer_id,
-                'bookingIds' => implode(',', array_map(fn ($booking) => (string) $booking->getKey(), $approval->bookings)),
-            ]);
+        $stop = match ($choice) {
+            'accepted' => $request->counteroffer_pickup_label ?? $request->requested_pickup_label,
+            default => $request->requested_pickup_label,
+        };
 
-            return $approval;
-        });
+        Notifier::send($request->counterofferedBy, NotificationType::SeatCounterofferAnswered, params: [
+            'name' => $passenger->public_first_name,
+            'stop' => (string) $stop,
+        ], data: [
+            'seatRequestId' => $request->id,
+            ...($request->request_group_id === null ? [] : ['requestGroupId' => $request->request_group_id]),
+            'commuteId' => $request->commute_offer_id,
+            'choice' => $choice,
+            'stopLabel' => $stop,
+        ], wording: "seat_counteroffer_answered_{$choice}", dedupeKey: 'seat_counteroffer_answered:'.RequestGroup::key($request).':'.$request->counteroffered_at?->getTimestamp());
     }
 
     /**
-     * The passenger refusing the place the driver proposed.
-     *
-     * 🔴 Its own status, and the reason is whose record it lands on. `rejected` would read as the
-     * driver refusing her and would inflate a refusal rate for something the passenger decided;
-     * `withdrawn` would read as backing out before an answer, when an answer is exactly what she
-     * is responding to. Neither is true, and both are read by somebody deciding whether to accept
-     * the other person in future.
-     *
-     * It closes the conversation rather than returning to pending. Going back would show the driver
-     * the same two points she had just declined, and the pair would loop.
+     * @param  Collection<int, SeatRequest>  $legs
      */
-    public function decline(SeatRequest $request, User $passenger): SeatRequest
+    private function suggestedLeg(Collection $legs, User $passenger): SeatRequest
     {
-        $this->assertHerOwnLiveCounteroffer($request, $passenger);
+        $suggested = $legs->first();
+        $this->assertHerOwnLiveCounteroffer($suggested, $passenger);
 
-        $request->forceFill([
-            'status' => SeatRequestStatus::CounterofferDeclined->value,
-            'counteroffer_answered_at' => now(),
-        ])->save();
-
-        CardChanges::of((string) $passenger->id, CardKind::SeatRequest, (string) $request->id)
-            ->add($request->counteroffered_by === null ? null : (string) $request->counteroffered_by, CardKind::SeatRequest, (string) $request->id)
-            ->flush();
-
-        if ($request->counterofferedBy !== null) {
-            Notifier::send($request->counterofferedBy, NotificationType::SeatCounterofferDeclined, params: [
-                'name' => $passenger->public_first_name,
-            ], data: [
-                'seatRequestId' => $request->id,
-            ]);
+        foreach ($legs as $leg) {
+            if ($leg->status !== SeatRequestStatus::Counteroffered) {
+                throw DomainException::of(ErrorCode::SeatRequestNotPending);
+            }
         }
 
-        return $request;
+        return $suggested;
     }
 
     /**

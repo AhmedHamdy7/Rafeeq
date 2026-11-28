@@ -82,6 +82,7 @@ final class CommuteOfferResource extends JsonResource
             'schedule' => new CommuteScheduleResource($this->whenLoaded('schedule')),
             'weekdays' => CommuteWeekdayResource::collection($this->whenLoaded('weekdaySchedules')),
             'rules' => $this->resource->relationLoaded('rules') ? RideRules::forOffer($this->resource)->toArray() : null,
+            'autoBook' => ['enabled' => (bool) $this->auto_book_enabled],
             'seatsMax' => $this->resource->relationLoaded('vehicle') ? $this->vehicle?->approved_seats : null,
             'firstTrips' => $this->when($this->resource->relationLoaded('schedule'), fn (): array => FirstTrips::for($this->resource)['dates']),
             'firstTripSkipped' => $this->when($this->resource->relationLoaded('schedule'), fn (): ?string => FirstTrips::for($this->resource)['skipped']),

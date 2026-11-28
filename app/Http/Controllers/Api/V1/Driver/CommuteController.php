@@ -12,6 +12,7 @@ use App\Domains\Commute\Actions\PublishCommuteOfferAction;
 use App\Domains\Commute\Actions\ReviseCommuteOfferAction;
 use App\Domains\Commute\Actions\SaveCommuteRouteAction;
 use App\Domains\Commute\Actions\SaveCommuteScheduleAction;
+use App\Domains\Commute\Actions\SetAutoBookAction;
 use App\Domains\Commute\Actions\SetUpCommuteAction;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteLocationType;
@@ -409,6 +410,16 @@ final class CommuteController extends Controller
         );
 
         return ApiResponse::success(new CommuteOfferResource($draft), status: 201);
+    }
+
+    #[ApiErrors(ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function autoBook(Request $request, string $commute, SetAutoBookAction $action): JsonResponse
+    {
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+
+        return ApiResponse::success(new CommuteOfferResource(
+            $action->execute($this->owned($request, $commute), $enabled)->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
+        ));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Booking\Models;
 
+use App\Domains\Booking\Enums\FitLevel;
 use App\Domains\Booking\Enums\MeetingPreference;
 use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Booking\Enums\PointSource;
@@ -116,6 +117,7 @@ class SeatRequest extends Model
             'counteroffer_allow_keep' => 'boolean',
             'suggested_stop' => 'array',
             'booked_instantly' => 'boolean',
+            'fit_level' => FitLevel::class,
         ];
     }
 
@@ -124,6 +126,10 @@ class SeatRequest extends Model
         static::saving(function (SeatRequest $request): void {
             if ($request->isDirty('status') && $request->status->isTerminal() && $request->ended_at === null) {
                 $request->ended_at = now();
+            }
+
+            if ($request->isDirty('status') && ! $request->isDirty('seen_at')) {
+                $request->seen_at = null;
             }
 
             if ($request->isDirty('status') && $request->status === SeatRequestStatus::Waitlisted) {

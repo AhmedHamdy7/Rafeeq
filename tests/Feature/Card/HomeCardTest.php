@@ -43,6 +43,10 @@ it('shows the booked ride once the driver accepts (P4.1 → P5.0)', function () 
     $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
     $bookingId = approveSeat($this->driverToken, $requestId);
 
+    expect(homeOf($this->riderToken)['upNext']['homeCard']['card']['reason'])->toBe('accepted');
+
+    test()->flushHeaders()->withToken($this->riderToken)->postJson("/api/v1/seat-requests/{$requestId}/seen")->assertOk();
+
     $card = homeOf($this->riderToken)['upNext']['homeCard'];
 
     expect($card['kind'])->toBe('booking')
@@ -95,4 +99,29 @@ it('shows a paused trip on the driver Home (H15)', function () {
 
     expect($home['upNext']['homeCard']['card']['reason'])->toBe('trip_paused')
         ->and($home['upNext']['label'])->toBe('paused');
+});
+
+it('shows an answer once, then leaves it out of Home after seen (P-16)', function () {
+    $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->json('data.id');
+    test()->flushHeaders()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['reasonCode' => 'car_full'])->assertOk();
+
+    expect(homeOf($this->riderToken)['upNext']['homeCard']['card']['reason'])->toBe('declined');
+
+    test()->flushHeaders()->withToken($this->riderToken)->postJson("/api/v1/seat-requests/{$requestId}/seen")
+        ->assertOk()->assertJsonPath('data.seenAt', fn ($at) => is_string($at));
+
+    expect(homeOf($this->riderToken)['upNext'])->toBeNull();
+});
+
+it('never hides a card that needs her answer (P-16)', function () {
+    $requestId = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->json('data.id');
+    test()->flushHeaders()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$requestId}/counteroffer", [
+        'pickup' => ['lat' => 30.0630, 'lng' => 31.3300, 'label' => 'Petrol station'],
+    ])->assertOk();
+
+    test()->flushHeaders()->withToken($this->riderToken)->postJson("/api/v1/seat-requests/{$requestId}/seen")
+        ->assertOk()->assertJsonPath('data.seenAt', null);
+
+    expect(homeOf($this->riderToken)['upNext']['homeCard']['card']['tag'])->toBe('NEEDS_YOU')
+        ->and(SeatRequest::query()->findOrFail($requestId)->seen_at)->toBeNull();
 });

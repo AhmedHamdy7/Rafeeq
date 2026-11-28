@@ -44,10 +44,7 @@ final readonly class ExpireSeatRequestsAction
             return 0;
         }
 
-        $due->load(['passenger', 'commuteOffer.driverProfile.user', 'scheduledTrip', 'commuteOffer.scheduledTrips' => fn ($query) => $query
-            ->where('departure_at', '>', now())
-            ->orderBy('departure_at')
-            ->limit(20)]);
+        $due->load(['passenger', 'commuteOffer.driverProfile.user', 'scheduledTrip']);
 
         $changes = new CardChanges;
         $told = [];
@@ -79,13 +76,13 @@ final readonly class ExpireSeatRequestsAction
             $told[$key] = true;
 
             $driver = $request->commuteOffer?->driverProfile?->user;
-            $alternatives = RideAlternatives::for($request, $request->scheduledTrip ?? $request->commuteOffer?->scheduledTrips->first());
+            $alternatives = RideAlternatives::forRequest($request);
 
             Notifier::send($request->passenger, NotificationType::SeatRequestExpired,
                 ['name' => (string) $driver?->public_first_name],
                 [
                     'seatRequestId' => (string) $request->id,
-                    'requestGroupId' => $request->request_group_id,
+                    ...($request->request_group_id === null ? [] : ['requestGroupId' => $request->request_group_id]),
                     'answerBy' => $request->expires_at?->toIso8601String(),
                     'alternativesCount' => $alternatives['count'],
                     'alternativesAroundLocal' => $alternatives['aroundLocal'],

@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers\Api\V1\Booking;
 
-use App\Domains\Booking\Actions\ApproveSeatRequestAction;
+use App\Domains\Booking\Actions\ApproveSeatRequestGroupAction;
 use App\Domains\Booking\Actions\CounterofferAction;
+use App\Domains\Booking\Actions\MarkSeatRequestSeenAction;
 use App\Domains\Booking\Actions\RequestSeatAction;
 use App\Domains\Booking\Actions\RespondToSeatRequestAction;
 use App\Domains\Booking\Actions\SetStandbyAvailabilityAction;
 use App\Domains\Booking\Actions\UpdateSeatRequestPointsAction;
 use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Booking\Enums\FitLevel;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\AutoBookSuggestion;
+use App\Domains\Booking\Support\BookingRules;
 use App\Domains\Booking\Support\CounterofferOptions;
+use App\Domains\Booking\Support\DriverInbox;
 use App\Domains\Booking\Support\OtherConfirmedCommutes;
 use App\Domains\Booking\Support\RequestRouteImpact;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -23,6 +28,7 @@ use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Booking\CounterofferSeatRequestRequest;
 use App\Http\Requests\Booking\ListSeatRequestsRequest;
+use App\Http\Requests\Booking\RejectSeatRequestRequest;
 use App\Http\Requests\Booking\RequestSeatRequest;
 use App\Http\Requests\Booking\SetStandbyAvailabilityRequest;
 use App\Http\Requests\Booking\UpdateSeatRequestPointsRequest;
@@ -47,6 +53,7 @@ final class SeatRequestController extends Controller
     #[ApiErrors(
         ErrorCode::RulesNotAgreed,
         ErrorCode::RequestTooLate,
+        ErrorCode::ReturnNotLinked,
         ErrorCode::AlreadyRequested,
         ErrorCode::AlreadyBooked,
         ErrorCode::SeatUnavailable,
@@ -94,9 +101,13 @@ final class SeatRequestController extends Controller
 
         unset($data['alternativeForBookingId']);
 
-        $seatRequest = $action->execute($request->user(), $offer, $data);
+        $outcome = $action->execute($request->user(), $offer, $data);
 
-        return ApiResponse::success(new SeatRequestResource($seatRequest), status: 201);
+        if ($outcome->approval !== null) {
+            return ApiResponse::success(new SeatApprovalResource($outcome->approval), status: 201);
+        }
+
+        return ApiResponse::success(new SeatRequestResource($outcome->request), status: 201);
     }
 
     /**
@@ -156,7 +167,7 @@ final class SeatRequestController extends Controller
             ->with(SeatRequestResource::passengerRelations())
             ->first() ?? throw DomainException::of(ErrorCode::NotFound);
 
-        return ApiResponse::success(new SeatRequestResource($hers));
+        return ApiResponse::success((new SeatRequestResource($hers))->withAlternatives());
     }
 
     /**
@@ -169,14 +180,23 @@ final class SeatRequestController extends Controller
     public function inbox(ListSeatRequestsRequest $request, RequestRouteImpact $impact): JsonResponse
     {
         $statuses = $request->statuses();
+        $mine = CommuteOffer::query()->where('driver_profile_id', $request->user()->id)->select('id');
+        $answered = DriverInbox::ANSWERED;
+        $cutoff = now()->subDays(BookingRules::answeredListDays());
 
         $requests = SeatRequest::query()
-            ->whereIn('commute_offer_id', CommuteOffer::query()
-                ->where('driver_profile_id', $request->user()->id)
-                ->select('id'))
+            ->whereIn('commute_offer_id', $mine)
             ->when($statuses !== [], fn ($query) => $query->whereIn('status', $statuses))
+            ->where(fn ($query) => $query->whereNotIn('status', $answered)->orWhere('updated_at', '>=', $cutoff))
             ->with(SeatRequestResource::driverRelations())
-            ->latest('created_at')
+            ->when(
+                $request->sortsBest(),
+                fn ($query) => $query
+                    ->orderByRaw('fit_level = ? desc', [FitLevel::Fits->value])
+                    ->orderByRaw('expires_at is null')
+                    ->orderBy('expires_at'),
+                fn ($query) => $query->latest('created_at'),
+            )
             ->orderByDesc('id')
             ->paginate(ApiResponse::perPage($request));
 
@@ -198,7 +218,10 @@ final class SeatRequestController extends Controller
                 : null);
         }
 
-        return ApiResponse::paginated($requests, $rows);
+        return ApiResponse::paginated($requests, $rows, [
+            'counts' => DriverInbox::counts((string) $request->user()->id),
+            'autoBookSuggestion' => AutoBookSuggestion::forDriver((string) $request->user()->id),
+        ]);
     }
 
     /**
@@ -233,6 +256,7 @@ final class SeatRequestController extends Controller
      * later.
      */
     #[ApiErrors(
+        ErrorCode::SeatRequestGrouped,
         ErrorCode::SeatUnavailable,
         ErrorCode::SeatRequestNotPending,
         ErrorCode::AlreadyBooked,
@@ -250,23 +274,57 @@ final class SeatRequestController extends Controller
         ErrorCode::CommuteNotTakingRequests,
         ErrorCode::NotFound,
     )]
-    public function approve(Request $request, string $seatRequest, ApproveSeatRequestAction $action): JsonResponse
+    public function approve(Request $request, string $seatRequest, ApproveSeatRequestGroupAction $action): JsonResponse
     {
-        $approval = $action->execute($this->forMyCommute($request, $seatRequest), $request->user());
+        $mine = $this->forMyCommute($request, $seatRequest);
 
-        return ApiResponse::success(new SeatApprovalResource($approval), status: 201);
+        if ($mine->request_group_id !== null) {
+            throw DomainException::of(ErrorCode::SeatRequestGrouped, fields: ['requestGroupId' => [(string) $mine->request_group_id]]);
+        }
+
+        [$approval, $undo] = $action->execute($mine, $request->user());
+
+        return ApiResponse::success(new SeatApprovalResource($approval), status: 201, meta: ['undo' => $undo->toUndo()]);
+    }
+
+    #[ApiErrors(
+        ErrorCode::SeatUnavailable,
+        ErrorCode::SeatRequestNotPending,
+        ErrorCode::AlreadyBooked,
+        ErrorCode::BookingDeadlinePassed,
+        ErrorCode::BookingBreaksFrozenPromise,
+        ErrorCode::BookingMovesFrozenPickup,
+        ErrorCode::DriverCommissionOverdue,
+        ErrorCode::CommutePaused,
+        ErrorCode::CommuteNotTakingRequests,
+        ErrorCode::NotFound,
+    )]
+    public function approveGroup(Request $request, string $group, ApproveSeatRequestGroupAction $action): JsonResponse
+    {
+        [$approval, $undo] = $action->execute($this->groupLeg($request, $group), $request->user());
+
+        return ApiResponse::success(new SeatApprovalResource($approval), status: 201, meta: ['undo' => $undo->toUndo()]);
+    }
+
+    #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function rejectGroup(RejectSeatRequestRequest $request, string $group, RespondToSeatRequestAction $action): JsonResponse
+    {
+        [$rejected, $undo] = $action->reject($this->groupLeg($request, $group), $request->user(), $request->reason(), $request->validated('note'));
+
+        return ApiResponse::success(new SeatRequestResource($rejected), meta: ['undo' => $undo->toUndo()]);
     }
 
     /**
      * POST /v1/driver/seat-requests/{seatRequest}/reject.
      */
-    #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::NotFound)]
-    public function reject(Request $request, string $seatRequest, RespondToSeatRequestAction $action): JsonResponse
+    #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function reject(RejectSeatRequestRequest $request, string $seatRequest, RespondToSeatRequestAction $action): JsonResponse
     {
         [$rejected, $undo] = $action->reject(
             $this->forMyCommute($request, $seatRequest),
             $request->user(),
-            $request->input('note'),
+            $request->reason(),
+            $request->validated('note'),
         );
 
         return ApiResponse::success(new SeatRequestResource($rejected), meta: ['undo' => $undo->toUndo()]);
@@ -319,13 +377,13 @@ final class SeatRequestController extends Controller
         string $seatRequest,
         CounterofferAction $action,
     ): JsonResponse {
-        $countered = $action->propose(
+        [$countered, $undo] = $action->propose(
             $this->forMyCommute($request, $seatRequest),
             $request->user(),
             $request->validated(),
         );
 
-        return ApiResponse::success(new SeatRequestResource($countered));
+        return ApiResponse::success(new SeatRequestResource($countered->load(SeatRequestResource::driverRelations())), meta: ['undo' => $undo->toUndo()]);
     }
 
     /**
@@ -349,6 +407,23 @@ final class SeatRequestController extends Controller
     public function acceptCounteroffer(Request $request, string $seatRequest, CounterofferAction $action): JsonResponse
     {
         $approval = $action->accept($this->mine($request, $seatRequest), $request->user());
+
+        return ApiResponse::success(new SeatApprovalResource($approval), status: 201);
+    }
+
+    #[ApiErrors(
+        ErrorCode::KeepNotAllowed,
+        ErrorCode::SeatRequestNotPending,
+        ErrorCode::SeatUnavailable,
+        ErrorCode::AlreadyBooked,
+        ErrorCode::BookingDeadlinePassed,
+        ErrorCode::BookingBreaksFrozenPromise,
+        ErrorCode::BookingMovesFrozenPickup,
+        ErrorCode::NotFound,
+    )]
+    public function keepCounteroffer(Request $request, string $seatRequest, CounterofferAction $action): JsonResponse
+    {
+        $approval = $action->keep($this->mine($request, $seatRequest), $request->user());
 
         return ApiResponse::success(new SeatApprovalResource($approval), status: 201);
     }
@@ -380,6 +455,12 @@ final class SeatRequestController extends Controller
      * she is waiting for are untouched, there is no penalty, and tomorrow the switch is clear again
      * without anybody sending anything.
      */
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function seen(Request $request, string $seatRequest, MarkSeatRequestSeenAction $action): JsonResponse
+    {
+        return ApiResponse::success(new SeatRequestResource($action->execute($this->mine($request, $seatRequest))));
+    }
+
     #[ApiErrors(ErrorCode::SeatRequestNotWaitlisted, ErrorCode::NotFound)]
     public function availability(
         SetStandbyAvailabilityRequest $request,
@@ -453,6 +534,18 @@ final class SeatRequestController extends Controller
         $pending->load(SeatRequestResource::driverRelations());
 
         return ApiResponse::success($options->for($pending, (new SeatRequestResource($pending))->dayInView()));
+    }
+
+    private function groupLeg(Request $request, string $groupId): SeatRequest
+    {
+        return SeatRequest::query()
+            ->where('request_group_id', $groupId)
+            ->whereIn('commute_offer_id', CommuteOffer::query()
+                ->where('driver_profile_id', $request->user()->id)
+                ->select('id'))
+            ->orderBy('id')
+            ->first()
+            ?? throw DomainException::of(ErrorCode::NotFound);
     }
 
     private function forMyCommute(Request $request, string $seatRequestId): SeatRequest

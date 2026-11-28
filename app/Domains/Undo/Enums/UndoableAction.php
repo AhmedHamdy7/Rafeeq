@@ -2,12 +2,18 @@
 
 namespace App\Domains\Undo\Enums;
 
+use App\Domains\Undo\Actions\RevertSeatRequestApproveAction;
+use App\Domains\Undo\Actions\RevertSeatRequestCounterofferAction;
 use App\Domains\Undo\Actions\RevertSeatRequestRejectAction;
 use App\Domains\Undo\Contracts\RevertsAction;
 
 enum UndoableAction: string
 {
     case SeatRequestReject = 'seat_request.reject';
+
+    case SeatRequestApprove = 'seat_request.approve';
+
+    case SeatRequestCounteroffer = 'seat_request.counteroffer';
 
     /**
      * @return class-string<RevertsAction>
@@ -16,6 +22,8 @@ enum UndoableAction: string
     {
         return match ($this) {
             self::SeatRequestReject => RevertSeatRequestRejectAction::class,
+            self::SeatRequestApprove => RevertSeatRequestApproveAction::class,
+            self::SeatRequestCounteroffer => RevertSeatRequestCounterofferAction::class,
         };
     }
 }

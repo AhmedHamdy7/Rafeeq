@@ -2,6 +2,7 @@
 
 namespace App\Domains\Card\Support;
 
+use App\Domains\Booking\Actions\MarkSeatRequestSeenAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
@@ -20,6 +21,8 @@ use Carbon\CarbonImmutable;
 final class PassengerHomeCards
 {
     private const int LIMIT = 20;
+
+    private const int UNSEEN_DAYS = 14;
 
     private const string TIMEZONE = 'Africa/Cairo';
 
@@ -115,11 +118,16 @@ final class PassengerHomeCards
             ->leftJoin('users as drivers', 'drivers.id', '=', 'commute_offers.driver_profile_id')
             ->leftJoin('scheduled_trips', 'scheduled_trips.id', '=', 'seat_requests.scheduled_trip_id')
             ->where('seat_requests.passenger_user_id', $userId)
-            ->whereIn('seat_requests.status', [
-                SeatRequestStatus::Pending->value,
-                SeatRequestStatus::Waitlisted->value,
-                SeatRequestStatus::Counteroffered->value,
-            ])
+            ->where(fn ($query) => $query
+                ->whereIn('seat_requests.status', [
+                    SeatRequestStatus::Pending->value,
+                    SeatRequestStatus::Waitlisted->value,
+                    SeatRequestStatus::Counteroffered->value,
+                ])
+                ->orWhere(fn ($answered) => $answered
+                    ->whereIn('seat_requests.status', array_map(fn (SeatRequestStatus $status): string => $status->value, MarkSeatRequestSeenAction::ANSWERS))
+                    ->whereNull('seat_requests.seen_at')
+                    ->where('seat_requests.updated_at', '>=', now()->subDays(self::UNSEEN_DAYS))))
             ->orderBy('seat_requests.created_at')
             ->limit(self::LIMIT)
             ->get([

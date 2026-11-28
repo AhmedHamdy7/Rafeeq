@@ -35,7 +35,7 @@ function declineWithUndo(string $driverToken, string $requestId): array
     test()->flushHeaders();
 
     return test()->withToken($driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject")
+        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['reasonCode' => 'car_full'])
         ->assertOk()
         ->json('meta.undo');
 }

@@ -129,7 +129,7 @@ it('blocks accept on the row exactly when the approval would be refused', functi
 it('sends no impact on a decided row', function () {
     $id = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->json('data.id');
 
-    test()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$id}/reject")->assertOk();
+    test()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$id}/reject", ['reasonCode' => 'car_full'])->assertOk();
 
     $row = test()->withToken($this->driverToken)->getJson('/api/v1/driver/seat-requests')->json('data.0');
 
@@ -149,7 +149,7 @@ it('also answers the impact on the route preview', function () {
 
 it('filters the inbox by status and counts the filtered list', function () {
     $rejected = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->json('data.id');
-    test()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$rejected}/reject")->assertOk();
+    test()->withToken($this->driverToken)->postJson("/api/v1/driver/seat-requests/{$rejected}/reject", ['reasonCode' => 'car_full'])->assertOk();
 
     $pending = requestSeat(verifiedPassenger('01112223355', device: 'pax-2'), $this->commuteId, ['scheduledTripId' => $this->trip->id])->json('data.id');
 

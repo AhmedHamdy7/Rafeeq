@@ -254,7 +254,7 @@ it('refuses a proposal against somebody else seat request', function () {
 
 it('refuses a proposal once the seat request has been answered', function () {
     test()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$this->requestId}/reject")->assertOk();
+        ->postJson("/api/v1/driver/seat-requests/{$this->requestId}/reject", ['reasonCode' => 'car_full'])->assertOk();
 
     proposePickup($this->paxToken, $this->requestId)
         ->assertStatus(409)

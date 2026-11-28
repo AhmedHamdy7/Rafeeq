@@ -345,10 +345,10 @@ it('lets the driver decline, without inflating anything for a withdrawal', funct
         ->assertStatus(201)->json('data.id');
 
     test()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['note' => 'Car is full this week'])
+        ->postJson("/api/v1/driver/seat-requests/{$requestId}/reject", ['reasonCode' => 'car_full', 'note' => 'Car is full this week'])
         ->assertOk()
         ->assertJsonPath('data.status', 'REJECTED')
-        ->assertJsonPath('data.responseNote', 'Car is full this week');
+        ->assertJsonPath('data.declineReason', ['code' => 'car_full', 'note' => 'Car is full this week']);
 });
 
 it('lets the passenger withdraw before an answer', function () {

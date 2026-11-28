@@ -73,7 +73,7 @@ it('changes the ETag when the driver answers a request', function () {
     $etag = homeCall($this->riderToken, '/api/v1/home')->assertOk()->headers->get('ETag');
 
     test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/seat-requests/{$this->requestId}/reject")->assertOk();
+        ->postJson("/api/v1/driver/seat-requests/{$this->requestId}/reject", ['reasonCode' => 'car_full'])->assertOk();
 
     expect(homeCall($this->riderToken, '/api/v1/home', $etag)->assertOk()->headers->get('ETag'))->not->toBe($etag);
 });

@@ -8,11 +8,36 @@ use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Shared\ValueObjects\DaysMask;
 use Carbon\CarbonImmutable;
 
 final class RideAlternatives
 {
     private const int WINDOW_MINUTES = 60;
+
+    /**
+     * @return array{count: int, aroundLocal: ?string, date: ?string}
+     */
+    public static function forRequest(SeatRequest $request): array
+    {
+        $request->loadMissing('commuteOffer');
+        $day = $request->scheduledTrip;
+
+        if ($day === null) {
+            $mask = $request->requested_days_mask === null ? null : DaysMask::fromBits((int) $request->requested_days_mask);
+
+            $day = ScheduledTrip::query()
+                ->where('commute_offer_id', $request->commute_offer_id)
+                ->where('status', ScheduledTripStatus::Scheduled->value)
+                ->where('departure_at', '>', now())
+                ->orderBy('departure_at')
+                ->limit(14)
+                ->get()
+                ->first(fn (ScheduledTrip $trip): bool => $mask === null || $mask->includesDate($trip->trip_date));
+        }
+
+        return self::for($request, $day);
+    }
 
     /**
      * @return array{count: int, aroundLocal: ?string, date: ?string}

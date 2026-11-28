@@ -138,6 +138,7 @@ enum ErrorCode: string
     case AlreadyBooked = 'BOOKING_ALREADY_BOOKED';
     case BookingDeadlinePassed = 'BOOKING_DEADLINE_PASSED';
     case SeatRequestNotPending = 'SEAT_REQUEST_NOT_PENDING';
+    case SeatRequestGrouped = 'SEAT_REQUEST_GROUPED';
 
     /**
      * The other party's phone number is not available to this caller right now (Feature 03 v5 §426).
@@ -460,6 +461,7 @@ enum ErrorCode: string
             self::CommuteInvalidTransition,
             self::CommuteTripInProgress,
             self::CommutePaused,
+            self::KeepNotAllowed,
             self::CommuteNotTakingRequests,
             // A conflict, not a validation error: the request is well formed and
             // the seat count is legal — it is the already-booked passengers that
@@ -492,6 +494,7 @@ enum ErrorCode: string
             // She lost a race, which is a state refusal rather than a bad request.
             self::SeatOfferClosed,
             self::AlreadyBooked,
+            self::SeatRequestGrouped,
             self::SeatRequestNotPending,
             self::SeatRequestNotWaitlisted,
             // The booking is real and hers; the gate is the state of the journey.
