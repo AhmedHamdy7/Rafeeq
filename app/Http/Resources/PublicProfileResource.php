@@ -118,10 +118,9 @@ final class PublicProfileResource extends JsonResource
 
             'reviews' => [
                 'count' => $this->visibleReviews()->ofCompletedRides()->count(),
-                // The most recent few, in the same shape the commute's review list uses — no
-                // reviewer, month precision only. See `PublicReviewResource` for why.
+                // The most recent few, in the same shape the commute's review list uses.
                 'items' => PublicReviewResource::collection(
-                    $this->visibleReviews()->ofCompletedRides()->latest('visible_at')->limit(5)->get()
+                    $this->visibleReviews()->ofCompletedRides()->with(['tags', 'reviewer:id,public_first_name'])->latest('visible_at')->limit(5)->get()
                 ),
             ],
 
@@ -138,7 +137,7 @@ final class PublicProfileResource extends JsonResource
             'canceledBookingFeedback' => [
                 'count' => $this->visibleReviews()->ofCanceledBookings()->count(),
                 'items' => PublicReviewResource::collection(
-                    $this->visibleReviews()->ofCanceledBookings()->latest('visible_at')->limit(5)->get()
+                    $this->visibleReviews()->ofCanceledBookings()->with(['tags', 'reviewer:id,public_first_name'])->latest('visible_at')->limit(5)->get()
                 ),
             ],
         ];

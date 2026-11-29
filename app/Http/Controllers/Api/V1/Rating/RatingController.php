@@ -12,12 +12,16 @@ use App\Domains\Rating\Actions\SubmitRatingAction;
 use App\Domains\Rating\Enums\ModerationStatus;
 use App\Domains\Rating\Enums\RatingDirection;
 use App\Domains\Rating\Enums\RatingKind;
+use App\Domains\Rating\Enums\RatingSubject;
+use App\Domains\Rating\Enums\RatingTagValue;
 use App\Domains\Rating\Models\Rating;
 use App\Domains\Rating\Support\RatingPrompts;
+use App\Domains\Rating\Support\RatingSummary;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
+use App\Http\Requests\Rating\RatingTagsRequest;
 use App\Http\Requests\Rating\ReportReviewRequest;
 use App\Http\Requests\Rating\ReviewsAboutMeRequest;
 use App\Http\Requests\Rating\SubmitRatingRequest;
@@ -25,6 +29,7 @@ use App\Http\Requests\Rating\UpdateRatingRequest;
 use App\Http\Resources\PersonSummary;
 use App\Http\Resources\PublicReviewResource;
 use App\Http\Resources\RatingResource;
+use App\Http\Resources\RatingTagOptionResource;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -215,32 +220,32 @@ final class RatingController extends Controller
             ->where('direction', RatingDirection::PassengerToDriver->value)
             // A moderator's takedown is withheld; a complaint is not. See ReportReviewAction.
             ->where('moderation_status', '!=', ModerationStatus::Hidden->value)
-            ->with('tags')
+            ->with(['tags', 'reviewer:id,public_first_name'])
+            ->withExists(['reports as reported_by_me' => fn ($reports) => $reports->where('reporter_id', $request->user()->id)])
             ->latest('visible_at')
             ->orderByDesc('id')
             ->paginate(ApiResponse::perPage($request));
 
-        return ApiResponse::paginated($reviews, PublicReviewResource::collection($reviews->items()));
+        return ApiResponse::paginated($reviews, PublicReviewResource::collection($reviews->items()), [
+            'summary' => RatingSummary::of((string) $offer->driver_profile_id, RatingSubject::Driver),
+        ]);
     }
 
     /**
      * GET /v1/ratings/about-me — what has been said about the caller, once it is readable.
-     *
-     * 🔒 Anonymous, in the same shape a stranger sees (`PublicReviewResource`), and the month
-     * rather than the day. Showing somebody who gave them two stars is the retaliation vector, not
-     * a courtesy — and on a three-seat commute an exact date names the reviewer even when the
-     * payload does not. See that class for the full reasoning.
      */
     public function aboutMe(ReviewsAboutMeRequest $request): JsonResponse
     {
         $kind = $request->kind();
+        $subject = $request->subject();
 
         $reviews = Rating::query()
             ->visible()
             ->where('reviewed_user_id', $request->user()->id)
             ->where('moderation_status', '!=', ModerationStatus::Hidden->value)
             ->when($kind !== null, fn ($query) => $query->where('kind', $kind->value))
-            ->with('tags')
+            ->when($subject !== null, fn ($query) => $query->where('direction', $subject->direction()->value))
+            ->with(['tags', 'reviewer:id,public_first_name'])
             ->withExists(['reports as reported_by_me' => fn ($reports) => $reports->where('reporter_id', $request->user()->id)])
             ->with(['reports' => fn ($reports) => $reports->where('reporter_id', $request->user()->id)->latest()->orderByDesc('id')])
             ->latest('visible_at')
@@ -267,7 +272,17 @@ final class RatingController extends Controller
             ];
         }
 
-        return ApiResponse::paginated($reviews, PublicReviewResource::collection($reviews->items()), ['byKind' => $byKind]);
+        $summarySubject = $subject ?? ($request->user()->driverProfile()->exists() ? RatingSubject::Driver : RatingSubject::Passenger);
+
+        return ApiResponse::paginated($reviews, PublicReviewResource::collection($reviews->items()), [
+            'byKind' => $byKind,
+            'summary' => RatingSummary::of((string) $request->user()->id, $summarySubject),
+        ]);
+    }
+
+    public function tags(RatingTagsRequest $request): JsonResponse
+    {
+        return ApiResponse::success(RatingTagOptionResource::collection(RatingTagValue::forSubject($request->subject())));
     }
 
     /**

@@ -3,6 +3,7 @@
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Identity\Models\User;
 use App\Domains\Identity\Models\UserStat;
 use App\Domains\Rating\Actions\RecomputeRatingStatsAction;
 use App\Domains\Rating\Enums\ModerationStatus;
@@ -10,20 +11,6 @@ use App\Domains\Rating\Models\Rating;
 use App\Domains\Rating\Models\ReviewReport;
 use Illuminate\Support\Facades\Storage;
 
-/**
- * Reviews as a stranger sees them (screen 12's "التقييمات"), and as their subject does.
- *
- * 🔒 The judgement this file pins, because the sources are silent on it: **a review carries no
- * reviewer and no exact date.**
- *
- * A commute seats one to three people. A review dated to the day therefore identifies the journey,
- * and the journey identifies the person — so a precise date names the reviewer even when the
- * payload does not. That matters more here than on an ordinary marketplace for one concrete
- * reason: the driver already has the passenger's pickup point. She knows her front door. A
- * passenger who writes honestly about a driver who can find her house, and who can be identified
- * from the date, is exposed in a way an anonymous shopper never is — and the result is not fairer
- * reviews, it is quieter ones.
- */
 beforeEach(function () {
     Storage::fake('documents');
 
@@ -81,34 +68,26 @@ it('shows a passenger the driver reviews before she asks for a seat', function (
         ->and($reviews[0]['comment'])->toContain('هادية')
         ->and($reviews[0]['tags'])->toEqualCanonicalizing(['safe_driving', 'on_time'])
         ->and($reviews[0]['direction'])->toBe('passenger_to_driver')
-        // The month, not the day.
-        ->and($reviews[0]['month'])->toBe(now()->format('Y-m'));
+        ->and($reviews[0]['relativeDate'])->toBe('this_week');
 });
 
-/**
- * 🔒 The central privacy property of this feature. See the file note.
- */
-it('names nobody and dates nothing to the day', function () {
+it('names the reviewer by first name only, with no booking to look up', function () {
+    User::query()->whereKey(Booking::sole()->passenger_user_id)->update([
+        'full_name' => 'سارة محمود عبد الله',
+        'public_first_name' => 'سارة',
+    ]);
+
     reviewed();
 
     $review = test()->withToken($this->paxToken)
         ->getJson("/api/v1/commutes/{$this->commuteId}/reviews")
         ->assertOk()->json('data.0');
 
-    expect($review)->not->toHaveKey('reviewer')
-        ->not->toHaveKey('reviewerUserId')
-        ->not->toHaveKey('publicFirstName')
-        ->not->toHaveKey('person')
-        ->not->toHaveKey('createdAt')
-        ->not->toHaveKey('visibleAt')
-        // 🔒 And no booking id: it would let the subject look the journey up and read the
-        // reviewer's name off its passenger list.
+    expect($review['reviewerFirstName'])->toBe('سارة')
+        ->and($review)->not->toHaveKey('reviewerUserId')
         ->not->toHaveKey('bookingId');
 
-    // Nothing in the serialised row carries the reviewer's name or a full timestamp.
-    expect(json_encode($review, JSON_UNESCAPED_UNICODE))
-        ->not->toContain('سارة')
-        ->not->toContain(now()->toDateString());
+    expect(json_encode($review, JSON_UNESCAPED_UNICODE))->not->toContain('محمود');
 });
 
 /**
@@ -175,22 +154,18 @@ it('lets a driver read what was said about her', function () {
         ->and($about[0]['direction'])->toBe('passenger_to_driver');
 });
 
-/**
- * 🔒 Anonymous to the subject too, and this is the point rather than an oversight. Telling somebody
- * who gave them two stars IS the retaliation vector — and she already knows where that passenger
- * waits each morning.
- */
-it('does not tell the subject who said it', function () {
+it('tells the subject the reviewer first name and when', function () {
+    User::query()->whereKey(Booking::sole()->passenger_user_id)->update(['public_first_name' => 'سارة']);
+
     reviewed(paxStars: 2, comment: 'حسّيت إني مش مرتاحة في الرحلة.');
 
-    $about = test()->withToken($this->driverToken)->getJson('/api/v1/ratings/about-me')
-        ->assertOk();
+    $review = test()->withToken($this->driverToken)->getJson('/api/v1/ratings/about-me')
+        ->assertOk()->json('data.0');
 
-    expect($about->json('data.0'))->not->toHaveKey('reviewer')
-        ->not->toHaveKey('bookingId')
-        ->not->toHaveKey('createdAt');
-
-    expect($about->getContent())->not->toContain('سارة');
+    expect($review['reviewerFirstName'])->toBe('سارة')
+        ->and($review['relativeDate'])->toBe('this_week')
+        ->and($review['canReport'])->toBeTrue()
+        ->and($review)->not->toHaveKey('bookingId');
 });
 
 it('does not show the subject a review before it is revealed', function () {

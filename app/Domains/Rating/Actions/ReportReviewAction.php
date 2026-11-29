@@ -28,10 +28,6 @@ use Illuminate\Support\Facades\DB;
  * 🔒 Only the SUBJECT may report a review. Not the reviewer (they wrote it), and not a passer-by:
  * a stranger reporting other people's reviews is a way to put a moderation queue to work against
  * somebody, and the queue is a scarce human resource.
- *
- * 🔒 And the report does not reveal who wrote the review. The subject reports "this review", by its
- * id, which they got from an anonymous listing — see `PublicReviewResource` on why a name and an
- * exact date are both withheld.
  */
 final readonly class ReportReviewAction
 {

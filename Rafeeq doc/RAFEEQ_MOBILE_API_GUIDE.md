@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **304 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **305 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**304 endpoints live** and tested, across the 47 designed screens:
+**305 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -465,7 +465,7 @@ custom meeting point, and so your screen can grey out a point the driver would r
 
 ```
 9  GET /commutes/{commute}/reviews
-   → 200  anonymous reviews, month-dated (4.13)
+   → 200  reviews with the reviewer's first name and a relative date, + meta.summary (4.13)
 
 10 POST /commutes/{commute}/seat-requests
    { commitment: "one_ride"|"every_week", scheduledTripId?, requestedDaysMask?, seats,
@@ -574,7 +574,7 @@ about whether they have rated — do not word it as "waiting for them".
 ```
 24 PATCH /ratings/{rating}      { stars?, comment?, tags? }
    → 200  — refused the moment it becomes visible, whatever editableUntil said
-25 GET /ratings/about-me        → 200  what was said about you, anonymous
+25 GET /ratings/about-me        → 200  what was said about you, with first names and meta.summary
 26 POST /ratings/{rating}/report { reason }   → 201  flags for a human; removes nothing
 ```
 
@@ -931,6 +931,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /undo/{token}` | 1.13 Undo |
 | `GET /ratings/pending` | 4.13 Ratings |
 | `GET /ratings/about-me` | 4.13 Ratings |
+| `GET /ratings/tags` | 4.13 Ratings |
 | `POST /ratings/{rating}/report` | 4.13 Ratings |
 | `GET /commutes/{commute}/reviews` | 4.13 Ratings |
 | `GET /ratings/mine` | 4.13 Ratings |
@@ -1365,7 +1366,7 @@ to check out the driver she is about to ride with.
 | `isVerifiedDriver` | 🔴 **`true` only when a reviewer has actually approved her.** Applying is not approval, and this is the field a passenger uses to decide a stranger is safe. |
 | `asPassenger` | `completedTrips`, `rating`, `onTimeRate`. |
 | `asDriver` | The same three — **absent entirely** for somebody who does not drive, rather than zeroed. A `0` renders as a driver with a terrible record instead of a person who has never driven. Plus `onTimeMetricVersion` and `onTimeSampleSize`: **how** that percentage was computed and over how many runs. Two drivers at "88%" under different rules are not comparable, and 88% over nine runs is not the claim 88% over four hundred is — so do not render the figure as a confident badge without reading the sample size. Both are `null` on a rate computed before the rule was recorded. |
-| `reviews` | `count`, and `items[]` — the five most recent, in the same shape as a commute's reviews: no reviewer, month precision. |
+| `reviews` | `count`, and `items[]` — the five most recent, in the same shape as a commute's reviews: the reviewer's first name and a relative date. |
 
 > 🔒 **What this never returns, for anybody:** full name, phone, email, date of birth, gender, any
 > document or document path, staff notes, or any booking id. A test asserts each one separately.
@@ -5184,7 +5185,7 @@ Not paginated: this is the handful of journeys somebody still owes a rating on.
 | `bookingId` | Pass to the submit endpoint. |
 | `tripDate` | Which journey, so the screen can name the day. |
 | `person` | Who it is about — the public summary (5.1), the same shape as everywhere else. |
-| `direction` | `passenger_to_driver` or `driver_to_passenger`. Decides which tags your screen offers. |
+| `direction` | `passenger_to_driver` or `driver_to_passenger`. Decides which tags your screen offers: `GET /ratings/tags?subject=driver` for `passenger_to_driver`, `subject=passenger` for `driver_to_passenger`. |
 | `rateableUntil` | When the chance goes. **Show it**; a rating that silently becomes impossible is worse than a countdown. |
 
 A journey drops off this list when it is rated **or** when its window closes. It never carries the
@@ -5196,7 +5197,7 @@ other person's rating or whether one exists.
 |---|---|
 | `stars` | **Required**, 1–5, whole stars. There are no halves in the design. |
 | `comment` | Optional, ≤1000 characters — **but not on cancelled-seat feedback** (`kind: canceled_booking`, X-2, BOOK-41): that is **stars only**, and a `comment` or `tags` there answers `422` on the field. Hide the box on that screen. **Keep it optional in your UI too** — somebody who had an uncomfortable ride may well give three stars and not want to write about it, and requiring a reason is how a rating screen becomes a form people abandon. |
-| `tags` | Optional, any of six: `safe_driving` · `on_time` · `clean_car` · `great_company` · `comfortable` · `would_ride_again`. Repeats collapsed. |
+| `tags` | Optional. About a **driver**: `on_time` · `safe_driving` · `clean_car` · `friendly` · `quiet`. About a **passenger**: `on_time` · `ready_at_pickup` · `friendly` · `quiet`. Read them, with their labels, from `GET /ratings/tags`. A tag for the other side answers `422 VALIDATION_FAILED` on `tags`. Repeats collapsed. 🛑 `great_company`, `comfortable` and `would_ride_again` are gone (2026-11-29). |
 
 🔒 **There is no `userId` and no `direction` in the request, and there will not be.** Who the rating
 is about is read from the booking. A field naming the subject is a way to put stars — or a comment —
@@ -5271,51 +5272,79 @@ person may always read what they said.
 
 #### `GET /commutes/{commute}/reviews` — paginated · what people said about this driver
 
-What screen 12's reviews section runs on.
+What screen 12's reviews section runs on (P2.6).
 
 🔒 **Keyed on the commute, not on a person**, and that is deliberate rather than awkward: no payload
 in this API returns a user identifier, so a `/users/{id}/reviews` route would have forced us to
 start handing them out. You already hold the commute id from search.
 
+**Review item** (the same shape on `GET /ratings/about-me` and on a public profile's `reviews.items`):
+
 | Response field | Meaning |
 |---|---|
 | `id` | For reporting it, if it is about you. |
-| `direction` | `passenger_to_driver` here. |
-| `stars`, `comment`, `tags` | What was written. `comment` may be `null`. |
-| `month` | `YYYY-MM`. **Not a date — see below.** |
+| `stars`, `comment`, `tags` | What was written. `comment` may be `null`. `tags` are keys (`on_time`, …); labels come from `meta.summary.tags` or `GET /ratings/tags`. |
+| `reviewerFirstName` | The reviewer's public first name (`publicFirstName`), or `null` if she has none. **Never a full name.** |
+| `createdAt` | ISO 8601, when it was written. |
+| `relativeDate` | What to show: `this_week` · `last_week` · `YYYY-MM`. Weeks start on Saturday, Cairo time. |
+| `canReport` | `true` only for the person the review is about, on a completed-ride review she has not reported yet. Show **Report** only when it is `true`. |
+| `direction` | `passenger_to_driver` or `driver_to_passenger`. |
+| `kind` | `completed_ride` · `canceled_booking`. |
 | `wasEdited` | Whether the text was changed before it became readable. |
 
-🔒 **There is no reviewer and no exact date, and this will not change on request.** The reasoning,
-because it affects what you can build:
+**`meta.summary`** (A-09) — the header above the list, read from the stored stats, never counted
+on the fly:
 
-> A commute seats one to three people. A review dated to the day identifies the journey, and the
-> journey identifies the person — so a precise date names the reviewer even when the payload does
-> not. That matters more here than on an ordinary marketplace for one concrete reason: **the driver
-> already has the passenger's pickup point.** She knows her front door. A passenger who writes
-> honestly about a driver who can find her house, and who can be identified from the date, is
-> exposed in a way an anonymous shopper never is — and the result is not fairer reviews, it is
-> quieter ones.
+```
+"summary": {
+  "average": 4.8,            // one decimal, null with no ratings
+  "count": 52,
+  "tags": [ { "key": "on_time", "label": "On time", "count": 41 }, ... ]   // every tag for this subject, in order, zeros included
+}
+```
 
-So: no avatar, no name, no "reviewed on 12 March". Render the month. If your design needs a
-reviewer block, make it an anonymous one.
+Here the subject is always the commute's driver. 🔴 **Double-blind still holds:** a review is
+listed only once both sides rated or the window closed, and a rating that is still hidden moves
+neither `average`, `count` nor any tag count — they are recomputed at the reveal.
+
+> Owner decision (P2.6 option B, Q-1, 2026-11-28): reviewers' first names and a relative date show
+> everywhere. This replaces the anonymous, month-dated reviews; `month` is gone. The Terms and the
+> Privacy text say so (BC-8).
 
 #### `GET /ratings/about-me` — paginated · what was said about you
 
-Each item now has `kind` (`completed_ride` · `canceled_booking`), `reportedByMe` and `report`: the caller's
+The same review item as above. Each item also has `reportedByMe` and `report`: the caller's
 report on that review, `{ id, status }` or `null`. `status` is `PENDING` · `DISMISSED` (kept), and `UNDER_REVIEW`,
-which nothing sets today (treat it as `PENDING`). A
-review whose report was upheld is hidden, so it is no longer listed. Pass
-`?kind=completed_ride` or `?kind=canceled_booking` to page each section on its own. `meta.byKind`
-gives `{ completed_ride: { count, average }, canceled_booking: { count, average } }` whatever the
-filter — use `canceled_booking.average` for the Reliability row. `average` is `null` with no ratings.
+which nothing sets today (treat it as `PENDING`). A review whose report was upheld is hidden, so it
+is no longer listed.
 
-Canceled-booking feedback is **stars only** (SAFE-23): `comment` is always `null`, there is nothing
-to report, and `month` is all the date you get — show "Oct 2026 · anonymous".
+| Query | |
+|---|---|
+| `?subject=driver\|passenger` | `driver`: what passengers said about you as a driver (D6.5). `passenger`: what drivers said about you as a passenger (P9.4). Filters the list **and** picks `meta.summary`. Left out, the list has both and `meta.summary` is for `driver` when you have a driver profile, `passenger` otherwise — **send it**. |
+| `?kind=completed_ride\|canceled_booking` | Pages each section on its own. |
 
-The same anonymous shape, and **anonymous to you as well.** Being shown who gave you two stars is
-the retaliation vector, not a courtesy. Hidden reviews are not here either — double-blind is
-symmetric, and a subject who could read one early would be writing her own rating with knowledge of
-it.
+`meta.summary` is the same shape as on a commute's reviews. `meta.byKind` gives
+`{ completed_ride: { count, average }, canceled_booking: { count, average } }` whatever the filter —
+use `canceled_booking.average` for the Reliability row. `average` is `null` with no ratings.
+
+Canceled-booking feedback is **stars only** (SAFE-23): `comment` is always `null` and `canReport`
+is always `false`.
+
+Hidden reviews are not here either — double-blind is symmetric, and a subject who could read one
+early would be writing her own rating with knowledge of it.
+
+#### `GET /ratings/tags?subject=driver|passenger` — the tags to offer on the rating screen
+
+Not paginated. `subject` is required (`422` without it). Labels follow `Accept-Language`.
+
+```
+GET /ratings/tags?subject=driver
+→ 200  { "data": [ { "key": "on_time", "label": "On time" }, { "key": "safe_driving", "label": "Safe driving" },
+                   { "key": "clean_car", "label": "Clean car" }, { "key": "friendly", "label": "Friendly" },
+                   { "key": "quiet", "label": "Quiet" } ] }
+```
+
+`subject=passenger` gives `on_time` · `ready_at_pickup` · `friendly` · `quiet`.
 
 #### `POST /ratings/{rating}/report` — "this review is abusive"
 
@@ -5458,6 +5487,7 @@ hold must still be able to read the notice that says so.
 | `staff_message` | one member, written by staff (**safety** — cannot be switched off), **inbox only** | the inbox | *no ids* |
 | `app_update` | members whose phone on that store has an older app version (or an unknown one) — once per version, when staff tick "notify users" (**trip** switch), **push and inbox** | the store: `data.storeUrl` (or call `GET /app/version`, 4.19) | `platform`, `version`, `storeUrl`, `minimumVersion`, `forceUpdate` |
 | `live_trip_auto_shared` · `live_trip_auto_share_failed` | her, when auto-share ran as her trip left (**safety**) | Shared links | `tripId`, `tripSessionId`, `sentTo` (contact ids, comma-separated; not on `_failed`), `failedTo` (contact ids, comma-separated, may be empty) |
+| ⭐ `rating_received` | driver, once per rating, when a passenger's rating about him is revealed (both rated, or the window closed) — group `messages` | `GET /ratings/about-me?subject=driver` | `ratingId` |
 | `rating_due` · `rating_due_riders` · `rating_reminder` | passenger / driver | rate (4.13) | `bookingId` or `tripId` (+ `riderCount` on `rating_due_riders`). `rating_due` goes to each passenger at her drop-off (or at completion if still aboard), never on a `NO_SHOW`. `rating_due_riders` goes to the driver once when the run completes, if anybody rode. |
 | `sos_picked_up` · `report_resolved` · `report_closed` | the reporter | the SOS / report | `sosId` / `incidentId` |
 | `account_on_hold` · `account_reinstated` | the member (safety) | — | *no ids* |
@@ -6553,7 +6583,7 @@ Nothing below exists. Build the screen shells if you like, but there is no endpo
 |---|---|---|---|
 | **Payments and wallet** | 34, group `payments` tab | **8** | **In progress.** Cash is now recorded (`paymentStatus` → `PAID`, see 4.7) and the driver's fee debt is tracked, with a publishing cap. Still to come: the driver's balance screen, the group's weekly statement, then — once a payment provider is chosen — payment methods, online capture, payouts and refunds. Cancellation fees wait on the cancellation policy. |
 | **Driver cancelling one day** | 43, 45, 46 | **9** | A driver cancelling a single day and the backup search that follows. **Blocked on an open decision** — refunds and reliability, section 8 #3. Route deviation itself is now detected and reported (see `deviationDetectedAt`); the ops ALERT it should trigger needs Phase 12/13. |
-| **Public trust tier** | badge on 12 and 21 | **10** | 🔴 **Ratings and reviews are both done** — section 4.13. Rating, the double-blind reveal, the anonymous review list on a commute, "what was said about me", reporting an abusive review and the `minRating` search filter are all live, and the `rating` in every public summary carries a number once a rating is revealed. The only piece left is the **public trust tier** (`new` / `trusted` / `highly_trusted`), which needs a product decision on its thresholds. The score behind it is deliberately internal and will never be returned. |
+| **Public trust tier** | badge on 12 and 21 | **10** | 🔴 **Ratings and reviews are both done** — section 4.13. Rating, the double-blind reveal, the review list on a commute, "what was said about me", reporting an abusive review and the `minRating` search filter are all live, and the `rating` in every public summary carries a number once a rating is revealed. The only piece left is the **public trust tier** (`new` / `trusted` / `highly_trusted`), which needs a product decision on its thresholds. The score behind it is deliberately internal and will never be returned. |
 | **Auto-share trips** | 26 | **12** | ✅ `PUT /safety/auto-share`, shown when `meta.autoShareAvailable` is `true` (4.12). Delivery is by SMS through the OTP gateway. |
 | **Night escort mode** | none | **13** | Not a mobile feature at all, and this corrects an earlier line in this file. It is a **corridor-level night window armed by the ops team** (or automatically, 9pm–5am) with staff monitoring — a dashboard control, not something an app shows or calls. There will be no endpoint for it. |
 | **Push delivery** | all | **12** | ✅ **Live on staging (FCM, 2026-11-11).** Send the FCM token as `device.pushToken`; route taps on `data.type` (4.14). iPhone also needs the APNs key in Firebase. |
@@ -6587,6 +6617,7 @@ exist, and every live endpoint must be named here.
 | Date | Change |
 |---|---|
 | 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. **Driver waiting list (D-18):** new `GET /driver/commutes/{commute}/waitlist/by-day` (booked and waiting riders per weekday, in join order, with `offer.firstToTake`) and `DELETE /driver/waitlist/{seatRequest}` (push `removed_from_waitlist`, Undo). Removed (BC-17): the driver's all-commutes waiting list, the per-commute waiting list and the manual offers to chosen riders (`/driver/waitlist`, `/driver/commutes/{commute}/waitlist`, `/driver/commutes/{commute}/waitlist/offers`). `DELETE /driver/seat-offers/{offer}` on a swap head start offers the seat to everyone. **Swaps (D-18, BC-6):** new `GET /driver/commutes/{commute}/swaps/preview` and `POST /driver/commutes/{commute}/swaps` (`scope` `every_weekday` · `one_date`, `reason` required and never returned; ≥ 16 h before the first ride it touches, else `409 SWAP_TOO_LATE` with `hoursAway` and `nextPossibleDate`; `409 SWAP_RIDER_NOT_BOOKED`; no fee or record for anybody; Undo). It applies 16 h before through the new `swaps:apply-due` sweep (or `POST /testing/swaps/{swap}/age`): her bookings become **`REMOVED_BY_SWAP`** (`cancelCode` `swapped_out`), and the chosen rider gets the seat first. Removed: the replacement offer on a booking (`/driver/bookings/{booking}/replacement-offer`), the booking's `replacementOffer`, offer `source: replacement`, `closedReason: replaced_booking_cancelled`, cancel code `replaced`, the pushes `seat_replacement_accepted` / `seat_replacement_declined` and the `REPLACEMENT_*` errors. |
+| 2026-11-29 | ⭐ **Ratings show first names, both ways, with tag counts (A-09, BC-8).** Review items on `GET /commutes/{commute}/reviews`, `GET /ratings/about-me` and a public profile gain `reviewerFirstName`, `createdAt`, `relativeDate` (`this_week` · `last_week` · `YYYY-MM`, Cairo) and `canReport`; 🛑 `month` is removed. Both lists add `meta.summary { average, count, tags: [{ key, label, count }] }`. `GET /ratings/about-me` takes `?subject=driver\|passenger`. **1 new endpoint:** `GET /ratings/tags?subject=driver\|passenger`. 🛑 Tags are now `on_time` · `safe_driving` · `clean_car` · `friendly` · `quiet` about a driver and `on_time` · `ready_at_pickup` · `friendly` · `quiet` about a passenger; `great_company`, `comfortable` and `would_ride_again` are gone and a tag for the other side answers `422`. New push `rating_received` to the driver when a rating about him is revealed. The Terms and Privacy texts say reviews show the reviewer's first name and when it was written. |
 | 2026-11-28 | 🧱 **Backend brief, step 1 (foundations). Breaking.** 🔴 **BC-9:** `commitment` is `one_ride` · `every_week` everywhere (was `trial` · `recurring`); the group member `role` is `driver` · `every_week` · `one_ride` (was `member` · `trial`); `nextJourney.isTrial` is now `isOneRide`. 🔴 **BC-11:** a trip's `status` is `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (no `PUBLISHED`, no `PAUSED`), with new `intake` (`OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`), `operation` (`RUNNING` · `PAUSED` · `STOPPED`), `operationReason` and `pausedFrom`; `pausedReason` is gone (`commission_unpaid` is now `debt_unpaid`); driver request and waiting-list rows carry `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason` (no `commutePausedReason`); new `409 COMMUTE_NOT_TAKING_REQUESTS`. **New:** the `card` object (1.15) and `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home`; `ETag`/`304` on both (1.14); `Idempotency-Key` on push actions with `422 IDEMPOTENCY_KEY_REUSED` (1.12); Undo with `meta.undo` on a driver's decline, **`POST /undo/{token}`** and `410 UNDO_EXPIRED` (1.13); realtime `card.updated` on `private-user.{userId}` (6.2); staging `POST /testing/undo/{token}/expire`. Inbox rows and pushes now go out through the outbox: written within a second or two after the change commits, never for a change that rolled back. |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |

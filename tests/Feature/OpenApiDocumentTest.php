@@ -330,6 +330,7 @@ it('generates a document describing every /v1 route', function () {
         // Reviews: keyed on the commute, never on a user id — no payload in this API returns one.
         'GET /v1/commutes/{commute}/reviews',
         'GET /v1/ratings/about-me',
+        'GET /v1/ratings/tags',
         'POST /v1/ratings/{rating}/report',
         'GET /v1/incidents',
         'GET /v1/incidents/{incident}',
