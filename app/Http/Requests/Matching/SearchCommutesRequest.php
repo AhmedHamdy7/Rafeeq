@@ -86,11 +86,6 @@ final class SearchCommutesRequest extends FormRequest
              */
             'daysMask' => ['required_without:dates', 'integer', 'min:1', 'max:127'],
 
-            /*
-             * "Some dates" (P-05): 1 to 5 travel dates, `YYYY-MM-DD` on Cairo's calendar, from today to
-             * 90 days ahead, consecutive or not. Only trips on these dates come back. They win over
-             * `daysMask`. More than 5 answers `422 TOO_MANY_DATES`.
-             */
             'dates' => ['sometimes', 'array', 'min:1'],
             'dates.*' => ['date_format:Y-m-d', 'distinct'],
 
