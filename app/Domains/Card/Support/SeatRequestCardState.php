@@ -23,7 +23,6 @@ final class SeatRequestCardState
             SeatRequestStatus::Expired, SeatRequestStatus::ClosedDatePassed => new Card(CardTag::Done, PassengerCardReason::NoAnswer, 0, CardStep::NoAnswer, CardPriority::ANSWER, $updatedAt),
             SeatRequestStatus::Withdrawn, SeatRequestStatus::CounterofferDeclined, SeatRequestStatus::Ended => new Card(CardTag::Done, PassengerCardReason::ClosedByYou, 0, CardStep::Closed, CardPriority::ANSWER, $updatedAt),
             SeatRequestStatus::CommuteArchived => new Card(CardTag::Done, PassengerCardReason::TripDeleted, 0, CardStep::Closed, CardPriority::ANSWER, $updatedAt),
-            SeatRequestStatus::TermsChanged => new Card(CardTag::Done, PassengerCardReason::TimeChange, 0, CardStep::Closed, CardPriority::ANSWER, $updatedAt),
         };
     }
 
@@ -37,7 +36,7 @@ final class SeatRequestCardState
             SeatRequestStatus::Expired, SeatRequestStatus::ClosedDatePassed => self::driver(CardTag::Done, DriverCardReason::RequestExpired, 0, CardStep::NoAnswer, $updatedAt),
             SeatRequestStatus::Rejected => self::driver(CardTag::Done, DriverCardReason::RequestExpired, 0, CardStep::Declined, $updatedAt),
             SeatRequestStatus::Withdrawn, SeatRequestStatus::CounterofferDeclined, SeatRequestStatus::Ended,
-            SeatRequestStatus::CommuteArchived, SeatRequestStatus::TermsChanged => self::driver(CardTag::Done, DriverCardReason::RequestExpired, 0, CardStep::Closed, $updatedAt),
+            SeatRequestStatus::CommuteArchived => self::driver(CardTag::Done, DriverCardReason::RequestExpired, 0, CardStep::Closed, $updatedAt),
         };
     }
 

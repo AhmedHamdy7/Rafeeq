@@ -71,6 +71,7 @@ final class TestingScenarioController extends Controller
         'stop-licences' => 'licences:stop-expired',
         'warn-registrations' => 'registrations:warn-expiring',
         'stop-registrations' => 'registrations:stop-expired',
+        'proposals' => 'proposals:remind-and-close',
     ];
 
     #[ApiErrors(ErrorCode::DebtPaymentNotPending, ErrorCode::ServiceUnavailable, ErrorCode::NotFound)]

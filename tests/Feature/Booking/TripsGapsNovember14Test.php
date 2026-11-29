@@ -1,13 +1,10 @@
 <?php
 
-use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
-use App\Domains\Notification\Models\Notification;
 
 beforeEach(function () {
     config(['rafeeq.testing.api' => true]);
@@ -163,44 +160,6 @@ it('refuses an alternative for somebody else’s booking', function () {
         'agreedToRules' => true,
         'alternativeForBookingId' => $this->bookingId,
     ])->assertStatus(422)->assertJsonStructure(['error' => ['fields' => ['alternativeForBookingId']]]);
-});
-
-it('names the request and the change when a change clears her waiting list, and lets her reapply', function () {
-    CommuteWeekdaySchedule::query()->where('commute_offer_id', $this->commuteId)->update(['departure_is_computed' => false]);
-
-    $waiter = waitingOn($this->driverToken, $this->commuteId, $this->tripId, '01155667788', 'pax-2');
-
-    $proposalId = asUser($this->driverToken)->postJson("/api/v1/driver/commutes/{$this->commuteId}/change-proposals", [
-        'scheduledTripId' => $this->tripId,
-        'scope' => 'all_future_on_this_weekday',
-        'departureTime' => '07:30:00',
-    ])->assertStatus(201)->json('data.id');
-
-    asUser($this->riderToken)->getJson("/api/v1/change-proposals?bookingId={$this->bookingId}")
-        ->assertOk()->assertJsonCount(1, 'data');
-
-    asUser($this->riderToken)->postJson("/api/v1/change-proposals/{$proposalId}/respond", ['response' => 'accepted'])->assertOk();
-
-    $data = Notification::query()->where('type', 'waitlist_cleared_by_change')->sole()->data;
-
-    expect(Notification::query()->where('type', 'waitlist_cleared_by_change')->sole()->body)->not->toContain(':name')
-        ->and($data['seatRequestId'])->toBe($waiter['requestId'])
-        ->and($data['changeProposalId'])->toBe($proposalId);
-
-    asUser($waiter['token'])->getJson("/api/v1/seat-requests/{$waiter['requestId']}")
-        ->assertOk()->assertJsonPath('data.status', 'TERMS_CHANGED');
-
-    asUser($this->riderToken)->getJson("/api/v1/change-proposals/{$proposalId}")
-        ->assertOk()
-        ->assertJsonPath('data.id', $proposalId)
-        ->assertJsonPath('data.bookingId', $this->bookingId)
-        ->assertJsonPath('data.myResponse', 'ACCEPTED');
-
-    asUser($waiter['token'])->getJson("/api/v1/change-proposals/{$proposalId}")->assertNotFound();
-
-    requestSeat($waiter['token'], $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201);
-
-    expect(SeatRequest::findOrFail($waiter['requestId'])->status)->toBe(SeatRequestStatus::TermsChanged);
 });
 
 it('writes a test notification for the caller’s own records only', function () {

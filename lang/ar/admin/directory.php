@@ -104,8 +104,4 @@ return [
     ],
     'change' => 'إيه اللي بيتغير',
     'answers' => 'الردود',
-    'scopes' => [
-        'only_this_occurrence' => 'اليوم ده بس',
-        'all_future_on_this_weekday' => 'كل أسبوع',
-    ],
 ];

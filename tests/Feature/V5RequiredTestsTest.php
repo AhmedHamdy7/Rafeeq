@@ -116,8 +116,8 @@ $concurrency = [
     '9. Driver starts at +12m, not expired at +20m; never-started expires at +20m' => [
         'tests/Feature/Trip/DelayLadderTest.php' => 'leaves a run that set off late alone, and keeps the violation it earned',
     ],
-    '10. Change proposal partial acceptance never applies; a revision resets all approvals' => [
-        'tests/Feature/Commute/ChangeProposalTest.php' => 'changes nothing while anybody has not answered',
+    '10. Change proposal partial acceptance never applies; a revision resets all approvals (replaced by BC-3: each rider keeps or leaves, revise is gone)' => [
+        'tests/Feature/Commute/ChangeProposalTest.php' => ['applies the change on its date', 'has no revise route and no accept or reject answers'],
     ],
     '11. Price edits preserve existing agreed booking prices' => [
         'tests/Feature/Commute/ScheduledTripGenerationTest.php' => 'snapshots the seats and the automatic price so a later change cannot move a booked day',

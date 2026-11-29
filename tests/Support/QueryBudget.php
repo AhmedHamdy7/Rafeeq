@@ -10,7 +10,7 @@ final class QueryBudget
     public const array GROWING_TABLES = [
         'bookings', 'seat_requests', 'seat_offers', 'scheduled_trips', 'commute_offers', 'notifications',
         'outbox_events', 'trip_locations', 'debt_entries', 'debt_accounts', 'match_notifications', 'commute_demands',
-        'ratings', 'attendances', 'group_members', 'commute_groups', 'change_proposals', 'change_approvals',
+        'ratings', 'attendances', 'group_members', 'commute_groups', 'change_proposals', 'change_proposal_riders',
         'messages', 'conversations', 'search_histories', 'saved_searches', 'navigation_stops', 'trip_sessions',
         'trip_wait_timers', 'users', 'user_verifications', 'reliability_events', 'member_warnings', 'devices',
         'idempotency_keys', 'undo_tokens', 'user_state_versions', 'pickup_point_requests', 'group_absences',

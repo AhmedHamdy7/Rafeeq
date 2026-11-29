@@ -14,6 +14,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\WaitingList;
+use App\Domains\Commute\Actions\ApplyChangeProposalAction;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
 use App\Domains\Commute\Actions\GenerateScheduledTripsAction;
@@ -22,9 +23,7 @@ use App\Domains\Commute\Actions\PublishCommuteOfferAction;
 use App\Domains\Commute\Actions\RespondToChangeProposalAction;
 use App\Domains\Commute\Actions\SaveCommuteRouteAction;
 use App\Domains\Commute\Actions\SaveCommuteScheduleAction;
-use App\Domains\Commute\Enums\ChangeApprovalResponse;
-use App\Domains\Commute\Enums\ChangeProposalScope;
-use App\Domains\Commute\Enums\ChangeProposalStatus;
+use App\Domains\Commute\Enums\ChangeRiderResponse;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\CommuteOperationReason;
@@ -33,6 +32,7 @@ use App\Domains\Commute\Enums\TripCancelledBy;
 use App\Domains\Commute\Models\ChangeProposal;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\ChangeSettings;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
@@ -55,6 +55,7 @@ use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\TripSession;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -79,10 +80,9 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
         'DC-FEES-SHORT' => '+201055557533',
         'DC-TRIP-STARTED' => '+201055557534',
         'DC-PROPOSAL-OPEN' => '+201055557541',
-        'DC-PROPOSAL-REVISED' => '+201055557542',
-        'DC-PROPOSAL-REJECTED' => '+201055557543',
+        'DC-PROPOSAL-ANSWERED' => '+201055557542',
         'DC-PROPOSAL-APPLIED' => '+201055557544',
-        'DC-PROPOSAL-EXPIRED' => '+201055557545',
+        'DC-PROPOSAL-WITHDRAWN' => '+201055557545',
         'DC-ITINERARY' => '+201055557551',
         'DC-OVER-LIMIT' => '+201055557552',
         'DC-WAITLIST' => '+201055557561',
@@ -167,10 +167,9 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
             'DC-FEES-SHORT' => $this->fees($offer, self::SHORT_NOTICE_MINUTES),
             'DC-TRIP-STARTED' => $this->tripStarted($offer),
             'DC-PROPOSAL-OPEN' => $this->proposalOpen($offer),
-            'DC-PROPOSAL-REVISED' => $this->proposalRevised($offer),
-            'DC-PROPOSAL-REJECTED' => $this->proposalRejected($offer),
+            'DC-PROPOSAL-ANSWERED' => $this->proposalAnswered($offer),
             'DC-PROPOSAL-APPLIED' => $this->proposalApplied($offer),
-            'DC-PROPOSAL-EXPIRED' => $this->proposalExpired($offer),
+            'DC-PROPOSAL-WITHDRAWN' => $this->proposalWithdrawn($offer),
             'DC-ITINERARY' => $this->itinerary($offer),
             'DC-OVER-LIMIT' => $this->overLimit($offer),
             'DC-WAITLIST' => $this->waitlist($offer, $days),
@@ -498,59 +497,58 @@ final class DriverCommutesStatesSeeder extends DriverHomeStatesSeeder
 
     private function proposalOpen(CommuteOffer $offer): void
     {
-        [$proposal, $bookings] = $this->proposal($offer, 3);
+        $proposal = $this->proposal($offer, 3);
 
-        app(RespondToChangeProposalAction::class)->respond($proposal, $bookings[0], ChangeApprovalResponse::Accepted);
+        $this->answer($proposal, 0, ChangeRiderResponse::Keep);
     }
 
-    private function proposalRevised(CommuteOffer $offer): void
+    private function proposalAnswered(CommuteOffer $offer): void
     {
-        [$proposal, $bookings] = $this->proposal($offer, 2);
+        $proposal = $this->proposal($offer, 2);
 
-        app(RespondToChangeProposalAction::class)->respond($proposal, $bookings[0], ChangeApprovalResponse::Accepted);
-        app(ProposeCommuteChangeAction::class)->revise($proposal->refresh(), ['promisedArrivalTime' => '08:15:00']);
-    }
-
-    private function proposalRejected(CommuteOffer $offer): void
-    {
-        [$proposal, $bookings] = $this->proposal($offer, 2);
-
-        app(RespondToChangeProposalAction::class)->respond($proposal, $bookings[0], ChangeApprovalResponse::Accepted);
-        app(RespondToChangeProposalAction::class)->respond($proposal->refresh(), $bookings[1], ChangeApprovalResponse::Rejected);
+        $this->answer($proposal, 0, ChangeRiderResponse::Keep);
+        $this->answer($proposal, 1, ChangeRiderResponse::Leave);
     }
 
     private function proposalApplied(CommuteOffer $offer): void
     {
-        [$proposal, $bookings] = $this->proposal($offer, 2);
+        $proposal = $this->proposal($offer, 2);
 
-        app(RespondToChangeProposalAction::class)->respond($proposal, $bookings[0], ChangeApprovalResponse::Accepted);
-        app(RespondToChangeProposalAction::class)->respond($proposal->refresh(), $bookings[1], ChangeApprovalResponse::Accepted);
+        $this->answer($proposal, 0, ChangeRiderResponse::Keep);
+        $this->answer($proposal, 1, ChangeRiderResponse::Leave);
+        app(ApplyChangeProposalAction::class)->execute((string) $proposal->getKey());
     }
 
-    private function proposalExpired(CommuteOffer $offer): void
+    private function proposalWithdrawn(CommuteOffer $offer): void
     {
-        [$proposal] = $this->proposal($offer, 2);
-
-        $proposal->forceFill(['status' => ChangeProposalStatus::Expired->value, 'expires_at' => now()->subHour()])->save();
+        app(ProposeCommuteChangeAction::class)->withdraw($this->proposal($offer, 2));
     }
 
-    private function proposal(CommuteOffer $offer, int $riders): array
+    private function answer(ChangeProposal $proposal, int $index, ChangeRiderResponse $response): void
     {
-        $day = $this->comingDays($offer)->first();
+        $rider = $proposal->riders()->orderBy('id')->skip($index)->first();
+
+        if ($rider !== null) {
+            app(RespondToChangeProposalAction::class)->respond($rider, $response);
+        }
+    }
+
+    private function proposal(CommuteOffer $offer, int $riders): ChangeProposal
+    {
+        $effective = CarbonImmutable::now('Africa/Cairo')->startOfDay()->addDays(ChangeSettings::noticeDays() + 1);
+        $day = $this->comingDays($offer)->first(fn (ScheduledTrip $trip): bool => $trip->trip_date->toDateString() >= $effective->toDateString())
+            ?? $this->comingDays($offer)->last();
         $names = array_slice(array_keys(self::RIDERS), 0, $riders);
-        $bookings = [];
 
         foreach ($names as $i => $name) {
-            $bookings[] = $this->seat($offer, $day, $this->rider($name), 0.2 + $i * 0.1, 0.8);
+            $this->seat($offer, $day, $this->rider($name), 0.2 + $i * 0.1, 0.8);
         }
 
-        $proposal = app(ProposeCommuteChangeAction::class)->propose($offer->refresh(), [
-            'scheduledTripId' => $day->id,
-            'scope' => ChangeProposalScope::OnlyThisOccurrence->value,
-            'promisedArrivalTime' => '08:30:00',
+        return app(ProposeCommuteChangeAction::class)->propose($offer->refresh(), [
+            'effectiveFrom' => $day->trip_date->toDateString(),
+            'arriveByLocal' => '08:30:00',
+            'note' => 'Work starts later from that week.',
         ]);
-
-        return [$proposal->load('scheduledTrip'), $bookings];
     }
 
     private function itinerary(CommuteOffer $offer): void

@@ -102,6 +102,8 @@ enum ErrorCode: string
 
     case WomenOnlyNotAllowed = 'WOMEN_ONLY_NOT_ALLOWED';
     case RequestTooLate = 'REQUEST_TOO_LATE';
+    case ChangeTooSoon = 'CHANGE_TOO_SOON';
+    case LastRideDateInvalid = 'LAST_RIDE_DATE_INVALID';
     case ReturnNotLinked = 'RETURN_NOT_LINKED';
     case KeepNotAllowed = 'KEEP_NOT_ALLOWED';
     case WaitAlreadyExtended = 'WAIT_ALREADY_EXTENDED';
@@ -550,6 +552,8 @@ enum ErrorCode: string
             self::SeatRequestSuggestionUnknown,
             self::RecurringDaysNotOffered,
             self::RequestTooLate,
+            self::ChangeTooSoon,
+            self::LastRideDateInvalid,
             self::RunningLateCap,
             self::ReturnNotLinked,
             self::AbsenceTooLong => 422,

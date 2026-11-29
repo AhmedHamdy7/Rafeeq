@@ -16,8 +16,8 @@ use App\Domains\Card\Support\DriverAccountCardState;
 use App\Domains\Card\Support\SeatOfferCardState;
 use App\Domains\Card\Support\SeatRequestCardState;
 use App\Domains\Card\ValueObjects\Card;
-use App\Domains\Commute\Enums\ChangeApprovalResponse;
 use App\Domains\Commute\Enums\ChangeProposalStatus;
+use App\Domains\Commute\Enums\ChangeRiderResponse;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use Carbon\CarbonImmutable;
 
@@ -99,12 +99,15 @@ it('resolves the passenger seat offer card per board', function (SeatOfferStatus
     'P4.4e someone was quicker' => [SeatOfferStatus::TakenByOther, SeatOfferSource::SeatFreed, ['DONE', 'seat_offered', 0, 'closed']],
 ]);
 
-it('resolves the passenger change proposal card', function (ChangeProposalStatus $status, ?ChangeApprovalResponse $response, array $expected) {
+it('resolves the passenger change proposal card', function (ChangeProposalStatus $status, ChangeRiderResponse $response, array $expected) {
     expect(cardShape(ChangeProposalCardState::forPassenger($status, $response)))->toBe($expected);
 })->with([
-    'P6.3 time change waits for her' => [ChangeProposalStatus::Pending, null, ['NEEDS_YOU', 'time_change', 1, 'your_answer']],
-    'P6.3c she answered' => [ChangeProposalStatus::Pending, ChangeApprovalResponse::Accepted, ['WAITING', 'time_change', 1, 'ends']],
-    'P6.3d applied' => [ChangeProposalStatus::Applied, ChangeApprovalResponse::Accepted, ['BOOKED', 'time_change', 1, 'your_seat']],
+    'P6.3 time change waits for her' => [ChangeProposalStatus::Pending, ChangeRiderResponse::None, ['NEEDS_YOU', 'time_change', 1, 'your_answer']],
+    'P6.3b she keeps riding' => [ChangeProposalStatus::Pending, ChangeRiderResponse::Keep, ['WAITING', 'time_change', 1, 'your_seat']],
+    'P6.3c she leaves for free' => [ChangeProposalStatus::Pending, ChangeRiderResponse::Leave, ['WAITING', 'time_change', 1, 'ends']],
+    'P6.3d applied' => [ChangeProposalStatus::Applied, ChangeRiderResponse::Keep, ['BOOKED', 'time_change', 1, 'your_seat']],
+    'applied, she left' => [ChangeProposalStatus::Applied, ChangeRiderResponse::Leave, ['DONE', 'time_change', 1, 'closed']],
+    'withdrawn' => [ChangeProposalStatus::Withdrawn, ChangeRiderResponse::None, ['DONE', 'time_change', 1, 'closed']],
 ]);
 
 it('resolves the driver request card per board', function (SeatRequestStatus $status, array $expected) {

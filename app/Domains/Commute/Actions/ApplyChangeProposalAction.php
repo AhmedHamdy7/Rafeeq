@@ -2,69 +2,135 @@
 
 namespace App\Domains\Commute\Actions;
 
+use App\Domains\Booking\Actions\CancelBookingAction;
+use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
+use App\Domains\Booking\Enums\BookingActorType;
 use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Booking\Enums\CancelCode;
+use App\Domains\Booking\Enums\FitLevel;
+use App\Domains\Booking\Enums\SeatOfferClosedReason;
+use App\Domains\Booking\Enums\SeatOfferScope;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Models\WaitlistEntry;
 use App\Domains\Booking\Support\FreeCancel;
+use App\Domains\Booking\Support\SeatOfferClosure;
+use App\Domains\Booking\Support\SuggestedStop;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ChangeProposalStatus;
+use App\Domains\Commute\Enums\ChangeRiderResponse;
 use App\Domains\Commute\Enums\CommuteLocationType;
+use App\Domains\Commute\Enums\ScheduledTripStatus;
+use App\Domains\Commute\Enums\TripCancelledBy;
 use App\Domains\Commute\Models\ChangeProposal;
+use App\Domains\Commute\Models\ChangeProposalRider;
 use App\Domains\Commute\Models\CommuteLocation;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\ChangeTemplate;
+use App\Domains\Commute\Support\ChangeTerms;
 use App\Domains\Commute\Support\ComputedDeparture;
 use App\Domains\Commute\Support\DepartureTimeCalculator;
+use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\AreaRegistry;
+use App\Domains\Group\Enums\GroupLeaveReason;
+use App\Domains\Group\Enums\GroupMemberStatus;
+use App\Domains\Group\Models\CommuteGroup;
+use App\Domains\Group\Models\GroupMember;
+use App\Domains\Group\Support\StopRiding;
+use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Putting an agreed change into force (Feature 03 v5 §6).
- *
- * Reached only from {@see RespondToChangeProposalAction} on the answer that makes the proposal
- * unanimous. It is a separate class because applying is a different kind of work from collecting
- * answers — it rewrites schedules, routes and waiting lists — and because the one rule that governs
- * it is worth stating alone: **nothing here runs unless every affected passenger has said yes.**
- */
 final readonly class ApplyChangeProposalAction
 {
     public function __construct(
+        private CloseChangeAnswersAction $answers,
         private BuildNavigationItineraryAction $itinerary,
         private ComputedDeparture $departure,
         private SaveCommuteScheduleAction $schedule,
+        private GenerateScheduledTripsAction $generate,
+        private CancelBookingAction $cancel,
+        private OfferSeatToWaitlistAction $offerSeat,
+        private GeoQueryEngine $geo,
     ) {}
 
-    public function execute(ChangeProposal $proposal, bool $tell = true): ChangeProposal
+    public function due(): int
     {
-        return DB::transaction(function () use ($proposal, $tell): ChangeProposal {
-            $changes = $proposal->changes;
+        $applied = 0;
 
-            if (isset($changes['departureTime']) || isset($changes['promisedArrivalTime'])) {
-                $this->applyTimes($proposal, $changes);
+        $ids = ChangeProposal::query()
+            ->where('status', ChangeProposalStatus::Pending->value)
+            ->where('effective_from', '<=', CarbonImmutable::now('Africa/Cairo')->toDateString())
+            ->orderBy('effective_from')
+            ->orderBy('id')
+            ->pluck('id');
+
+        foreach ($ids as $id) {
+            $applied += $this->execute((string) $id) ? 1 : 0;
+        }
+
+        return $applied;
+    }
+
+    public function execute(string $proposalId): bool
+    {
+        $this->answers->close($proposalId, now: true);
+
+        return DB::transaction(function () use ($proposalId): bool {
+            $proposal = ChangeProposal::query()->whereKey($proposalId)->lock('for update skip locked')->first();
+
+            if ($proposal === null || ! $proposal->status->canTransitionTo(ChangeProposalStatus::Applied)) {
+                return false;
             }
 
-            if (isset($changes['pickupPoints'])) {
-                $this->applyPickupPoints($proposal, $changes['pickupPoints']);
+            $terms = ChangeTerms::fromProposal($proposal);
+            $changes = new CardChanges;
+            $plans = [];
+
+            foreach ($terms->legs as $direction => $leg) {
+                $plans[$direction] = [
+                    'leg' => $leg,
+                    'current' => $terms->currentMask($leg),
+                    'new' => $terms->newMask($leg),
+                    'changed' => $terms->changedMask($leg),
+                ];
             }
 
-            /*
-             * Every affected day's navigation itinerary is now wrong: a moved departure moves every
-             * ETA on it, and moved pickup points move the stops themselves.
-             */
-            foreach ($proposal->affectedTrips()->pluck('id') as $tripId) {
-                $this->itinerary->bump($tripId);
+            foreach ($plans as $plan) {
+                $this->rewriteTemplate($terms, $plan['leg']);
+            }
 
-                Booking::query()
-                    ->where('scheduled_trip_id', $tripId)
-                    ->where('status', BookingStatus::Confirmed->value)
-                    ->get()
-                    ->each(fn (Booking $booking) => FreeCancel::rememberAgreedPickup($booking));
+            if ($terms->pickupPoints !== null) {
+                $this->replacePickups($terms->offer, $terms->pickupPoints);
+            }
+
+            foreach ($plans as $plan) {
+                $this->rewriteTrips($terms, $plan['leg'], $plan['new'], $plan['changed'], $changes);
+            }
+
+            $riders = $proposal->riders()->with('passenger')->get();
+            $leavers = $riders->where('response', ChangeRiderResponse::Leave);
+
+            $this->letLeaversGo($terms, $leavers, $changes);
+
+            foreach ($plans as $plan) {
+                $this->dropKeepersDays($plan['leg'], $plan['current'] & ~$plan['new']);
+                $this->tellTheWaitingList($proposal, $plan['leg'], $leavers->pluck('passenger_user_id')->all(), $plan['current'] & ~$plan['new'], $changes);
+            }
+
+            if ($terms->pickupPoints !== null) {
+                $this->refreshSuggestedStops($terms->offer->refresh());
             }
 
             $proposal->forceFill([
@@ -72,194 +138,69 @@ final readonly class ApplyChangeProposalAction
                 'applied_at' => now(),
             ])->save();
 
-            /*
-             * 🔴 v5: an Edit Entire Commute clears the waiting list AFTER a successful application —
-             * *"clear the entire old waiting list and notify all members to reapply, even those
-             * apparently still compatible. If proposal rejected/unapplied, do not clear."*
-             *
-             * "Even those apparently still compatible" is the part that matters and the part it
-             * would be tempting to optimise away. We cannot tell from a 07:05 request whether 07:30
-             * still works for her — her other commitments are not ours to model — so keeping the
-             * ones that look fine would mean deciding on her behalf that a different morning suits
-             * her. Asking is the honest move, and it is the driver's own change that caused it.
-             */
-            if ($proposal->scope->rewritesTheTemplate()) {
-                $this->clearTheWaitingList($proposal);
-            }
+            $this->tellKeepersAndDriver($proposal, $riders->where('response', ChangeRiderResponse::Keep), $changes);
 
-            if ($tell) {
-                $this->tellEverybody($proposal);
-            }
+            $changes->flush();
 
-            return $proposal;
+            return true;
         });
     }
 
-    /**
-     * The new departure and promised arrival.
-     *
-     * @param  array<string, mixed>  $changes
-     */
-    private function applyTimes(ChangeProposal $proposal, array $changes): void
+    private function rewriteTemplate(ChangeTerms $terms, CommuteOffer $leg): void
     {
-        $trips = $proposal->affectedTrips()->get();
+        $rows = ChangeTemplate::rows($terms, $leg);
+        $existing = $leg->weekdaySchedules->keyBy('weekday_bit');
+        $keep = $rows->pluck('weekday_bit')->map(fn ($bit): int => (int) $bit)->all();
 
-        /*
-         * The weekday row first, for a template-wide change: it is the source of truth that
-         * generation reads, so a day created next month has to come out with the new time. Updating
-         * only the existing trips would leave the change reverting itself the moment the horizon
-         * rolled forward.
-         */
-        if ($proposal->scope->rewritesTheTemplate()) {
-            $this->applyToWeekdayRow($proposal, $changes);
-        }
+        CommuteWeekdaySchedule::query()
+            ->where('commute_offer_id', $leg->getKey())
+            ->whereNotIn('weekday_bit', $keep)
+            ->delete();
 
-        foreach ($trips as $trip) {
-            $attributes = [];
+        foreach ($rows as $row) {
+            $current = $existing->get($row->weekday_bit);
 
-            if (isset($changes['departureTime'])) {
-                $local = $trip->trip_date->toDateString().' '.$changes['departureTime'];
+            if ($current === null) {
+                $row->commute_offer_id = $leg->getKey();
+                $row->save();
 
-                $attributes['departure_local'] = $local;
-                // Converted through the same calculator generation uses, so a change lands on the
-                // same instant a freshly generated day would have.
-                $attributes['departure_at'] = DepartureTimeCalculator::toUtc(
-                    $trip->trip_date->toDateString(),
-                    $changes['departureTime'],
-                    $proposal->commuteOffer?->schedule?->timezone ?? config('app.timezone'),
-                );
+                continue;
             }
 
-            if (isset($changes['promisedDepartureTime'], $attributes['departure_at'])) {
-                $attributes['promised_departure_at'] = $attributes['departure_at'];
-            }
-
-            if (isset($changes['promisedArrivalTime'])) {
-                $attributes['promised_arrival_at'] = DepartureTimeCalculator::toUtc(
-                    $trip->trip_date->toDateString(),
-                    $changes['promisedArrivalTime'],
-                    $proposal->commuteOffer?->schedule?->timezone ?? config('app.timezone'),
-                );
-            }
-
-            $trip->forceFill($attributes)->save();
-
-            if (isset($changes['promisedDepartureTime'])) {
-                $arrival = $this->departure->arrivalForTrip($trip->refresh());
-
-                if ($arrival !== null) {
-                    $trip->forceFill(['estimated_arrival_at' => $arrival])->save();
-                }
-            }
-
-            if (! isset($changes['departureTime']) && isset($changes['promisedArrivalTime'])) {
-                $this->followArrival($proposal, $trip);
-            }
+            $current->forceFill($row->only(['departure_time', 'promised_arrival_time', 'promised_departure_time', 'estimated_arrival_time']))->save();
         }
 
-        if ($proposal->scope->rewritesTheTemplate() && (isset($changes['promisedArrivalTime']) || isset($changes['promisedDepartureTime'])) && $proposal->commuteOffer !== null) {
-            $this->schedule->refreshEstimates($proposal->commuteOffer);
-        }
-    }
+        $saved = CommuteWeekdaySchedule::query()->where('commute_offer_id', $leg->getKey())->get();
 
-    private function followArrival(ChangeProposal $proposal, ScheduledTrip $trip): void
-    {
-        $bit = DaysMask::bitForDate(CarbonImmutable::parse($trip->trip_date));
+        $leg->schedule()->update([
+            'days_mask' => DaysMask::fromBitList($saved->pluck('weekday_bit')->map(fn ($bit): int => (int) $bit)->all())->value,
+            'departure_time' => $saved->min('departure_time'),
+        ]);
 
-        $computed = CommuteWeekdaySchedule::query()
-            ->where('commute_offer_id', $proposal->commute_offer_id)
-            ->where('weekday_bit', $bit)
-            ->value('departure_is_computed');
+        $leg->unsetRelation('weekdaySchedules')->unsetRelation('schedule');
 
-        if (! $computed) {
-            return;
+        if (($leg->isReturn() && $terms->leaveAt !== null) || (! $leg->isReturn() && $terms->arriveBy !== null)) {
+            $this->schedule->refreshEstimates($leg);
         }
 
-        $departure = $this->departure->forTrip($trip->refresh());
-
-        if ($departure === null) {
-            return;
-        }
-
-        $timezone = $proposal->commuteOffer?->schedule?->timezone ?? config('app.timezone');
-
-        $trip->forceFill([
-            'departure_at' => $departure,
-            'departure_local' => $departure->setTimezone($timezone)->format('Y-m-d H:i:s'),
-        ])->save();
+        $leg->touch();
     }
 
     /**
-     * @param  array<string, mixed>  $changes
+     * @param  list<array<string, mixed>>  $points
      */
-    private function applyToWeekdayRow(ChangeProposal $proposal, array $changes): void
+    private function replacePickups(CommuteOffer $offer, array $points): void
     {
-        $trip = $proposal->scheduledTrip;
-
-        if ($trip?->departure_local === null) {
-            return;
-        }
-
-        // Saturday is bit 1 in this codebase's mask; PHP's dayOfWeek has Sunday at 0.
-        $bit = 1 << (((int) $trip->departure_local->dayOfWeek + 1) % 7);
-
-        $row = CommuteWeekdaySchedule::query()
-            ->where('commute_offer_id', $proposal->commute_offer_id)
-            ->where('weekday_bit', $bit)
-            ->first();
-
-        if ($row === null) {
-            return;
-        }
-
-        $attributes = [];
-
-        if (isset($changes['departureTime'])) {
-            $attributes['departure_time'] = $changes['departureTime'];
-            $attributes['departure_is_computed'] = false;
-        }
-
-        if (isset($changes['promisedArrivalTime'])) {
-            $attributes['promised_arrival_time'] = $changes['promisedArrivalTime'];
-        }
-
-        if (isset($changes['promisedDepartureTime'])) {
-            $attributes['promised_departure_time'] = $changes['promisedDepartureTime'];
-        }
-
-        $row->forceFill($attributes)->save();
-    }
-
-    /**
-     * The commute's advertised pickup points, replaced as a set.
-     *
-     * Replaced rather than patched for the reason {@see SaveCommuteRouteAction} already gives: a
-     * route is one thing, and a partial update leaves sequence numbers to reconcile. The origin and
-     * destination are untouched — v5 keeps them as the driver's own endpoints, and a proposal about
-     * where she will stop for passengers says nothing about where her journey begins.
-     *
-     * @param  array<int, array<string, mixed>>  $points
-     */
-    private function applyPickupPoints(ChangeProposal $proposal, array $points): void
-    {
-        $offer = $proposal->commuteOffer;
-
-        if ($offer === null) {
-            return;
-        }
-
         CommuteLocation::query()
             ->where('commute_offer_id', $offer->getKey())
             ->where('type', CommuteLocationType::Pickup->value)
             ->delete();
 
-        // After the origin (0) and before the destination (999), in the order she listed them.
         $sequence = 1;
 
         foreach ($points as $point) {
-            $location = new CommuteLocation;
             $coordinate = new Coordinate((float) $point['lat'], (float) $point['lng']);
-
+            $location = new CommuteLocation;
             $location->fill([
                 'commute_offer_id' => $offer->getKey(),
                 'type' => CommuteLocationType::Pickup->value,
@@ -270,69 +211,272 @@ final readonly class ApplyChangeProposalAction
                 'sequence' => $sequence++,
                 ...app(AreaRegistry::class)->columns($point, $coordinate),
             ]);
-
             $location->save();
+        }
+
+        $offer->unsetRelation('locations');
+    }
+
+    private function rewriteTrips(ChangeTerms $terms, CommuteOffer $leg, int $newMask, int $changed, CardChanges $changes): void
+    {
+        $leg = $leg->fresh(['weekdaySchedules', 'schedule']);
+        $timezone = $leg->schedule?->timezone ?? 'Africa/Cairo';
+
+        $trips = ScheduledTrip::query()
+            ->where('commute_offer_id', $leg->getKey())
+            ->where('status', ScheduledTripStatus::Scheduled->value)
+            ->where('trip_date', '>=', $terms->effectiveFrom)
+            ->orderBy('trip_date')
+            ->get();
+
+        foreach ($trips as $trip) {
+            $bit = DaysMask::bitForDate($trip->trip_date);
+
+            if (($newMask & $bit) === 0) {
+                $this->dropDay($trip, $changes);
+
+                continue;
+            }
+
+            if (($changed & $bit) !== 0 && $this->timesMove($terms, $leg)) {
+                $this->retime($trip, $leg, $leg->weekdaySchedules->firstWhere('weekday_bit', $bit), $timezone);
+            }
+
+            if (($changed & $bit) !== 0) {
+                $this->itinerary->bump((string) $trip->getKey());
+
+                Booking::query()
+                    ->where('scheduled_trip_id', $trip->getKey())
+                    ->where('status', BookingStatus::Confirmed->value)
+                    ->get()
+                    ->each(function (Booking $booking) use ($changes): void {
+                        FreeCancel::rememberAgreedPickup($booking);
+                        $changes->add((string) $booking->passenger_user_id, CardKind::Booking, (string) $booking->getKey());
+                    });
+            }
+        }
+
+        $schedule = $leg->schedule;
+
+        if ($schedule !== null && $schedule->generated_until !== null && $schedule->generated_until->toDateString() >= $terms->effectiveFrom) {
+            $schedule->forceFill(['generated_until' => CarbonImmutable::parse($terms->effectiveFrom)->subDay()->toDateString()])->save();
+            $this->generate->execute($leg->fresh(['schedule', 'weekdaySchedules', 'locations', 'vehicle']));
+        }
+    }
+
+    private function timesMove(ChangeTerms $terms, CommuteOffer $leg): bool
+    {
+        return $leg->isReturn() ? $terms->leaveAt !== null : $terms->arriveBy !== null;
+    }
+
+    private function retime(ScheduledTrip $trip, CommuteOffer $leg, ?CommuteWeekdaySchedule $row, string $timezone): void
+    {
+        if ($row === null) {
+            return;
+        }
+
+        $date = $trip->trip_date->toDateString();
+
+        if ($leg->isReturn()) {
+            $leave = (string) ($row->promised_departure_time ?? $row->departure_time);
+            $at = DepartureTimeCalculator::toUtc($date, $leave, $timezone);
+
+            $trip->forceFill([
+                'departure_at' => $at,
+                'departure_local' => $date.' '.$leave,
+                'promised_departure_at' => $at,
+            ])->save();
+
+            $trip->forceFill([
+                'estimated_arrival_at' => $this->departure->arrivalForTrip($trip->refresh())
+                    ?? CarbonImmutable::instance($at)->addSeconds((int) $leg->route_duration_seconds),
+            ])->save();
+
+            return;
+        }
+
+        $arrival = $row->promised_arrival_time === null ? null : DepartureTimeCalculator::toUtc($date, (string) $row->promised_arrival_time, $timezone);
+        $departure = DepartureTimeCalculator::toUtc($date, (string) $row->departure_time, $timezone);
+
+        $trip->forceFill([
+            'promised_arrival_at' => $arrival,
+            'estimated_arrival_at' => $arrival,
+            'departure_at' => $departure,
+            'departure_local' => $date.' '.$row->departure_time,
+        ])->save();
+
+        if ($row->departure_is_computed && $arrival !== null) {
+            $computed = $this->departure->forTrip($trip->refresh());
+
+            if ($computed !== null) {
+                $trip->forceFill([
+                    'departure_at' => $computed,
+                    'departure_local' => $computed->setTimezone($timezone)->format('Y-m-d H:i:s'),
+                ])->save();
+            }
+        }
+    }
+
+    private function dropDay(ScheduledTrip $trip, CardChanges $changes): void
+    {
+        $bookings = Booking::query()
+            ->where('scheduled_trip_id', $trip->getKey())
+            ->where('status', BookingStatus::Confirmed->value)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($bookings as $booking) {
+            $this->cancel->freely($booking, BookingStatus::CancelledByDriver, BookingActorType::System, null, CancelCode::ScheduleChanged->value, CancelCode::ScheduleChanged);
+            $changes->add((string) $booking->passenger_user_id, CardKind::Booking, (string) $booking->getKey());
+        }
+
+        $trip->refresh()->forceFill([
+            'status' => ScheduledTripStatus::Cancelled->value,
+            'cancelled_reason' => CancelCode::ScheduleChanged->value,
+            'cancelled_by' => TripCancelledBy::Driver->value,
+            'seats_taken' => 0,
+        ])->save();
+
+        SeatOfferClosure::closeOnTrips([(string) $trip->getKey()], SeatOfferClosedReason::DayCancelled);
+    }
+
+    /**
+     * @param  Collection<int, ChangeProposalRider>  $leavers
+     */
+    private function letLeaversGo(ChangeTerms $terms, Collection $leavers, CardChanges $changes): void
+    {
+        $commuteIds = array_map(fn (CommuteOffer $leg): string => (string) $leg->getKey(), array_values($terms->legs));
+        $freed = [];
+
+        foreach ($leavers as $leaver) {
+            $bookings = StopRiding::bookingsAfter((string) $leaver->passenger_user_id, $commuteIds, CarbonImmutable::parse($terms->effectiveFrom)->subDay()->toDateString());
+
+            foreach ($bookings as $booking) {
+                $this->cancel->freely($booking, BookingStatus::CancelledByPassenger, BookingActorType::Passenger, (string) $leaver->passenger_user_id, CancelCode::TimeChangeLeft->value, CancelCode::TimeChangeLeft);
+                $changes->add((string) $leaver->passenger_user_id, CardKind::Booking, (string) $booking->getKey());
+
+                $trip = $booking->scheduledTrip;
+                $freed[(string) $trip->commute_offer_id][Weekday::of($trip->trip_date)->value][(string) $trip->getKey()] = max(
+                    (int) $booking->seats_reserved,
+                    $freed[(string) $trip->commute_offer_id][Weekday::of($trip->trip_date)->value][(string) $trip->getKey()] ?? 0,
+                );
+            }
+
+            StopRiding::endMemberships((string) $leaver->passenger_user_id, $commuteIds, $leaver->last_ride_date?->toDateString(), GroupLeaveReason::TimesChanged, $changes);
+        }
+
+        foreach ($freed as $days) {
+            foreach ($days as $trips) {
+                $rows = ScheduledTrip::query()->whereIn('id', array_keys($trips))->orderBy('trip_date')->get();
+
+                $this->offerSeat->forWeekday($rows, SeatOfferScope::EveryWeekday, max($trips));
+            }
+        }
+    }
+
+    private function dropKeepersDays(CommuteOffer $leg, int $dropped): void
+    {
+        if ($dropped === 0) {
+            return;
+        }
+
+        GroupMember::query()
+            ->whereIn('commute_group_id', CommuteGroup::query()->where('commute_offer_id', $leg->getKey())->select('id'))
+            ->whereIn('status', [GroupMemberStatus::Active->value, GroupMemberStatus::NoticeGiven->value])
+            ->whereNotNull('committed_days_mask')
+            ->get()
+            ->each(fn (GroupMember $member) => $member->forceFill(['committed_days_mask' => $member->committed_days_mask & ~$dropped])->save());
+
+        WaitlistEntry::query()
+            ->where('commute_offer_id', $leg->getKey())
+            ->whereIn('weekday', array_map(fn (Weekday $day): string => $day->value, Weekday::inMask($dropped)))
+            ->delete();
+    }
+
+    /**
+     * @param  list<string>  $leaverIds
+     */
+    private function tellTheWaitingList(ChangeProposal $proposal, CommuteOffer $leg, array $leaverIds, int $dropped, CardChanges $changes): void
+    {
+        $waiting = SeatRequest::query()
+            ->where('commute_offer_id', $leg->getKey())
+            ->where('status', SeatRequestStatus::Waitlisted->value)
+            ->whereNotIn('passenger_user_id', $leaverIds)
+            ->with('passenger')
+            ->get();
+
+        $driver = (string) User::query()->whereKey($leg->driver_profile_id)->value('public_first_name');
+
+        foreach ($waiting as $request) {
+            $changes->add((string) $request->passenger_user_id, CardKind::SeatRequest, (string) $request->getKey());
+
+            if ($request->passenger === null) {
+                continue;
+            }
+
+            Notifier::send($request->passenger, NotificationType::WaitlistTermsChanged, [
+                'name' => $driver,
+                'date' => $proposal->effective_from->toDateString(),
+            ], [
+                'commuteId' => (string) $leg->getKey(),
+                'seatRequestId' => (string) $request->getKey(),
+                'changeProposalId' => (string) $proposal->getKey(),
+                'effectiveFrom' => $proposal->effective_from->toDateString(),
+            ], dedupeKey: "waitlist_terms_changed:{$proposal->getKey()}:{$request->passenger_user_id}");
         }
     }
 
     /**
-     * Everybody waiting is asked to apply again on the new terms.
+     * @param  Collection<int, ChangeProposalRider>  $keepers
      */
-    private function clearTheWaitingList(ChangeProposal $proposal): void
+    private function tellKeepersAndDriver(ChangeProposal $proposal, Collection $keepers, CardChanges $changes): void
     {
-        $waiting = SeatRequest::query()
-            ->where('commute_offer_id', $proposal->commute_offer_id)
-            ->where('status', SeatRequestStatus::Waitlisted->value)
-            ->with('passenger')
-            ->get();
+        $driver = User::query()->find($proposal->commuteOffer?->driver_profile_id);
+        $changes->add((string) $driver?->getKey(), CardKind::ChangeProposal, (string) $proposal->getKey());
 
-        $proposal->loadMissing('commuteOffer.driverProfile.user');
-        $driverName = $proposal->commuteOffer?->driverProfile?->user?->public_first_name ?? '';
+        foreach ($keepers as $keeper) {
+            $changes->add((string) $keeper->passenger_user_id, CardKind::ChangeProposal, (string) $proposal->getKey());
 
-        foreach ($waiting as $request) {
-            $request->forceFill([
-                /*
-                 * Its own status, because the alternatives all say something false. `expired` is
-                 * what the unanswered-request sweep writes and would read as "she never heard
-                 * back"; `rejected` would put a refusal on the driver's record for a queue she
-                 * cleared by changing her own times; `withdrawn` would say the passenger left.
-                 * What happened is that the commute she queued for is not the commute it is now.
-                 */
-                'status' => SeatRequestStatus::TermsChanged->value,
-            ])->save();
-
-            if ($request->passenger !== null) {
-                Notifier::send($request->passenger, NotificationType::WaitlistClearedByChange, params: [
-                    'name' => $driverName,
-                ], data: [
-                    'commuteId' => $proposal->commute_offer_id,
-                    'seatRequestId' => (string) $request->getKey(),
-                    'changeProposalId' => (string) $proposal->getKey(),
-                ]);
+            if ($keeper->passenger === null) {
+                continue;
             }
+
+            Notifier::send($keeper->passenger, NotificationType::TimeChangeApplied, [
+                'name' => (string) $driver?->public_first_name,
+            ], [
+                'changeProposalId' => (string) $proposal->getKey(),
+                'commuteId' => (string) $proposal->commute_offer_id,
+            ], dedupeKey: "time_change_applied:{$proposal->getKey()}:{$keeper->passenger_user_id}");
+        }
+
+        if ($driver !== null) {
+            Notifier::send($driver, NotificationType::TimeChangeApplied, [], [
+                'changeProposalId' => (string) $proposal->getKey(),
+                'commuteId' => (string) $proposal->commute_offer_id,
+            ], wording: 'time_change_applied_driver', dedupeKey: "time_change_applied:{$proposal->getKey()}:{$driver->getKey()}");
         }
     }
 
-    private function tellEverybody(ChangeProposal $proposal): void
+    private function refreshSuggestedStops(CommuteOffer $offer): void
     {
-        foreach ($proposal->affectedBookings()->with('passenger')->get() as $booking) {
-            if ($booking->passenger !== null) {
-                Notifier::send($booking->passenger, NotificationType::ChangeProposalApplied, data: [
-                    'changeProposalId' => $proposal->getKey(),
-                    'bookingId' => $booking->getKey(),
-                ]);
-            }
-        }
+        $offer->load('locations');
 
-        $proposal->loadMissing('commuteOffer.driverProfile.user');
-
-        $driver = $proposal->commuteOffer?->driverProfile?->user;
-
-        if ($driver !== null) {
-            Notifier::send($driver, NotificationType::ChangeProposalApplied, data: [
-                'changeProposalId' => $proposal->getKey(),
-                'commuteId' => $proposal->commute_offer_id,
-            ]);
-        }
+        SeatRequest::query()
+            ->where('commute_offer_id', $offer->getKey())
+            ->whereIn('status', [SeatRequestStatus::Pending->value, SeatRequestStatus::Counteroffered->value])
+            ->where(fn ($query) => $query->whereNull('fit_level')->orWhere('fit_level', '!=', FitLevel::Fits->value))
+            ->whereNotNull('requested_pickup_lat')
+            ->whereNotNull('requested_dropoff_lat')
+            ->get()
+            ->each(function (SeatRequest $request) use ($offer): void {
+                $request->forceFill([
+                    'suggested_stop' => SuggestedStop::for(
+                        $this->geo,
+                        $offer,
+                        new Coordinate((float) $request->requested_pickup_lat, (float) $request->requested_pickup_lng),
+                        new Coordinate((float) $request->requested_dropoff_lat, (float) $request->requested_dropoff_lng),
+                    ),
+                ])->save();
+            });
     }
 }

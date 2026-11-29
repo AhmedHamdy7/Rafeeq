@@ -43,7 +43,7 @@ it('exports every new list for an Admin', function (string $component) {
 })->with([SeatRequests::class, SeatOffers::class, ChangeProposals::class]);
 
 it('has the new list strings in both languages', function () {
-    foreach (['statuses', 'booking_nav', 'scopes', 'commitments'] as $group) {
+    foreach (['statuses', 'booking_nav', 'commitments'] as $group) {
         expect(array_keys(trans("admin/directory.$group", [], 'ar')))->toBe(array_keys(trans("admin/directory.$group", [], 'en')));
     }
 });

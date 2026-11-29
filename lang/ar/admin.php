@@ -697,6 +697,8 @@ return [
             'booking__answer_deadline_hours' => 'وقت السواق للرد على الطلب',
             'commute__suggest_max_walk_minutes' => 'أطول مشي لمحطة مقترحة',
             'commute__first_trip_min_hours' => 'أقل وقت قبل أول مشوار في رحلة جديدة',
+            'commute__change_notice_days' => 'أقل مهلة قبل بدء تغيير المواعيد أو الأيام',
+            'commute__change_reminder_hours' => 'التذكير قبل موعد رد الراكبة',
             'geo__walk_meters_per_minute' => 'سرعة المشي لتقدير وقت المشي',
             'geo__walk_detour_factor_percent' => 'معامل لفّة المشي (من الخط المستقيم للشارع)',
             'geo__walk_cache_days' => 'مدة الاحتفاظ بمسار المشي الحقيقي',

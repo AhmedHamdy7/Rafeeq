@@ -162,7 +162,7 @@ it('seeds every Driver Requests state and resets them when run again', function 
         ->and($rows->pluck('kind')->unique()->sort()->values()->all())->toBe(['seat_request', 'waitlist_application'])
         ->and($rows->pluck('hasOtherConfirmedCommute')->unique()->count())->toBe(2)
         ->and($rows->pluck('impact.canAccept')->unique()->all())->toBe([true])
-        ->and(collect($inbox('REQ-DECIDED'))->pluck('status')->unique()->count())->toBe(11)
+        ->and(collect($inbox('REQ-DECIDED'))->pluck('status')->unique()->count())->toBe(10)
         ->and($inbox('REQ-BREAKS-PROMISE')[0]['impact']['canAccept'])->toBeFalse()
         ->and($inbox('REQ-OVER-LIMIT')[0]['impact']['withinLimit'])->toBeFalse()
         ->and($waiting('WL-DAYS')->flatMap(fn (array $day) => $day['waiting'])->pluck('seatRequestId')->unique()->count())->toBe(3)
@@ -226,7 +226,7 @@ it('seats real passengers on the driver commutes state, and can reset it', funct
     $proposals = ChangeProposal::query()->whereIn('commute_offer_id', CommuteOffer::query()->where('driver_profile_id', $driver->id)->select('id'))->get();
 
     expect($proposals)->toHaveCount(1)
-        ->and($proposals->first()->affectedBookings()->count())->toBe(3);
+        ->and($proposals->first()->riders()->count())->toBe(3);
 });
 
 /**

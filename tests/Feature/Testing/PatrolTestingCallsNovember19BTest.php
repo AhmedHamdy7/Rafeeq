@@ -5,9 +5,6 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Commute\Enums\ChangeProposalStatus;
-use App\Domains\Commute\Models\ChangeProposal;
-use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
@@ -37,56 +34,6 @@ function p19bRider(string $driverToken, string $commuteId, string $tripId): arra
 
     return [$token, approveSeat($driverToken, $requestId)];
 }
-
-it('expires an open change proposal now, for the driver and the passenger to read', function () {
-    $driver = approvedDriver();
-    [$commuteId, $tripId] = p19bPublished($driver);
-    CommuteWeekdaySchedule::query()->where('commute_offer_id', $commuteId)->update(['departure_is_computed' => false]);
-    [$rider] = p19bRider($driver, $commuteId, $tripId);
-
-    $proposalId = test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/commutes/{$commuteId}/change-proposals", [
-        'scheduledTripId' => $tripId,
-        'scope' => 'only_this_occurrence',
-        'departureTime' => '07:30:00',
-    ])->assertStatus(201)->json('data.id');
-
-    test()->flushHeaders()->withToken($rider)->postJson("/api/v1/testing/change-proposals/{$proposalId}/expire")
-        ->assertOk()
-        ->assertJsonPath('data.status', 'EXPIRED');
-
-    expect(ChangeProposal::query()->findOrFail($proposalId)->status)->toBe(ChangeProposalStatus::Expired)
-        ->and(ChangeProposal::query()->findOrFail($proposalId)->expires_at->isPast())->toBeTrue();
-
-    test()->flushHeaders()->withToken($rider)->getJson("/api/v1/change-proposals/{$proposalId}")
-        ->assertOk()->assertJsonPath('data.status', 'EXPIRED');
-    expect(collect(test()->flushHeaders()->withToken($driver)->getJson('/api/v1/driver/change-proposals')->json('data'))->firstWhere('id', $proposalId)['status'])
-        ->toBe('EXPIRED');
-
-    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/testing/change-proposals/{$proposalId}/expire")
-        ->assertStatus(409)->assertJsonPath('error.code', 'CHANGE_PROPOSAL_NOT_LIVE');
-
-    $stranger = verifiedPassenger('01112223399', device: 'pax-9');
-    test()->flushHeaders()->withToken($stranger)->postJson("/api/v1/testing/change-proposals/{$proposalId}/expire")->assertNotFound();
-});
-
-it('sweeps overdue change proposals every minute with the seat requests', function () {
-    $driver = approvedDriver();
-    [$commuteId, $tripId] = p19bPublished($driver);
-    CommuteWeekdaySchedule::query()->where('commute_offer_id', $commuteId)->update(['departure_is_computed' => false]);
-    p19bRider($driver, $commuteId, $tripId);
-
-    $proposalId = test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/commutes/{$commuteId}/change-proposals", [
-        'scheduledTripId' => $tripId,
-        'scope' => 'only_this_occurrence',
-        'departureTime' => '07:30:00',
-    ])->assertStatus(201)->json('data.id');
-
-    ChangeProposal::query()->whereKey($proposalId)->update(['expires_at' => now()->subMinute()]);
-
-    $this->artisan('requests:expire')->assertSuccessful();
-
-    expect(ChangeProposal::query()->findOrFail($proposalId)->status)->toBe(ChangeProposalStatus::Expired);
-});
 
 it('closes a one-day request as if its day passed, and refuses one that is not open', function () {
     $driver = approvedDriver();

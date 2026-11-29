@@ -320,7 +320,8 @@ it('generates a document describing every /v1 route', function () {
         'POST /v1/testing/credits',
         'POST /v1/testing/bookings/{booking}/fields',
         'POST /v1/testing/trips/{trip}/location/age',
-        'POST /v1/testing/change-proposals/{proposal}/expire',
+        'POST /v1/testing/change-proposals/{proposal}/deadline',
+        'POST /v1/testing/change-proposals/{proposal}/effective',
         'POST /v1/testing/seat-requests/{seatRequest}/close',
         'POST /v1/testing/seat-requests/{seatRequest}/expire-now',
         'PATCH /v1/testing/account/fields',
@@ -456,9 +457,9 @@ it('generates a document describing every /v1 route', function () {
          * The only path by which a published commute's departure or advertised stops change, and
          * only with every affected passenger's explicit yes (v5 §6).
          */
+        'GET /v1/driver/commutes/{commute}/change-proposals/preview',
         'POST /v1/driver/commutes/{commute}/change-proposals',
         'GET /v1/driver/change-proposals',
-        'PATCH /v1/driver/change-proposals/{proposal}',
         'DELETE /v1/driver/change-proposals/{proposal}',
         'GET /v1/change-proposals',
         'GET /v1/change-proposals/{proposal}',
@@ -477,6 +478,7 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/groups',
         'GET /v1/groups/{group}',
         'GET /v1/groups/{group}/members',
+        'GET /v1/groups/{group}/leave-preview',
         'POST /v1/groups/{group}/leave',
         'GET /v1/groups/{group}/absences',
         'POST /v1/groups/{group}/absences',

@@ -8,10 +8,6 @@ use App\Domains\Commute\Models\ChangeProposal;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Layout;
 
-/**
- * CHANGE PROPOSALS (B06): a driver asking riders to accept a new time or pickup, and how each
- * one ended. Read-only.
- */
 #[Layout('components.layouts.admin')]
 class ChangeProposals extends DirectoryPage
 {
@@ -28,8 +24,8 @@ class ChangeProposals extends DirectoryPage
     protected function tableQuery(): Builder
     {
         return ChangeProposal::query()
-            ->with(['commuteOffer.driverProfile.user', 'commuteOffer.locations', 'scheduledTrip'])
-            ->withCount('approvals')
+            ->with(['commuteOffer.driverProfile.user', 'commuteOffer.locations'])
+            ->withCount('riders')
             ->when($this->status !== 'all', fn ($query) => $query->where('status', $this->status))
             ->latest('created_at')
             ->latest('id');
@@ -40,10 +36,9 @@ class ChangeProposals extends DirectoryPage
         return [
             'id' => fn (ChangeProposal $proposal) => $proposal->id,
             'driver' => fn (ChangeProposal $proposal) => $proposal->commuteOffer?->driverProfile?->user?->full_name,
-            'day' => fn (ChangeProposal $proposal) => $proposal->scheduledTrip?->trip_date?->format('Y-m-d'),
-            'scope' => fn (ChangeProposal $proposal) => $proposal->scope?->value,
+            'effective_from' => fn (ChangeProposal $proposal) => $proposal->effective_from?->format('Y-m-d'),
             'changes' => fn (ChangeProposal $proposal) => json_encode($proposal->changes, JSON_UNESCAPED_UNICODE),
-            'answers' => fn (ChangeProposal $proposal) => $proposal->approvals_count,
+            'riders' => fn (ChangeProposal $proposal) => $proposal->riders_count,
             'status' => fn (ChangeProposal $proposal) => $proposal->status->value,
             'created_at' => fn (ChangeProposal $proposal) => $proposal->created_at?->timezone('Africa/Cairo')->format('Y-m-d H:i'),
         ];

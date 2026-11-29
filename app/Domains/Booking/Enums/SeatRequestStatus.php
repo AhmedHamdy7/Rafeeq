@@ -72,21 +72,6 @@ enum SeatRequestStatus: string
     case CounterofferDeclined = 'counteroffer_declined';
 
     /**
-     * She was on the waiting list, and the driver changed the commute's standing terms with her
-     * passengers' agreement (Feature 03 v5 §6: an Edit Entire Commute clears the whole list).
-     *
-     * 🔴 Its own case, because the three existing ones would each say something false. `expired` is
-     * what the unanswered-request sweep writes and reads as "nobody ever got back to her";
-     * `rejected` puts a refusal on the driver's record for a queue she emptied by changing her own
-     * times; `withdrawn` says the passenger left. What actually happened is that the commute she
-     * queued for is not the commute it is now — so she is asked to apply again, on terms she can
-     * see.
-     *
-     * Outside the `active_request_key` list, which is what lets her reapply immediately.
-     */
-    case TermsChanged = 'terms_changed';
-
-    /**
      * The approval outlived the membership it created.
      *
      * Not in the ERD's list, and added deliberately rather than by overloading one
@@ -117,10 +102,10 @@ enum SeatRequestStatus: string
     public function canTransitionTo(self $to): bool
     {
         return in_array($to, match ($this) {
-            self::Pending => [self::Approved, self::Rejected, self::Waitlisted, self::Withdrawn, self::Expired, self::ClosedDatePassed, self::CommuteArchived, self::Counteroffered, self::TermsChanged],
-            self::Waitlisted => [self::Approved, self::Rejected, self::Withdrawn, self::ClosedDatePassed, self::CommuteArchived, self::TermsChanged, self::Ended],
+            self::Pending => [self::Approved, self::Rejected, self::Waitlisted, self::Withdrawn, self::Expired, self::ClosedDatePassed, self::CommuteArchived, self::Counteroffered],
+            self::Waitlisted => [self::Approved, self::Rejected, self::Withdrawn, self::ClosedDatePassed, self::CommuteArchived, self::Ended],
             self::Counteroffered => [self::Approved, self::CounterofferDeclined, self::Withdrawn, self::Expired, self::ClosedDatePassed, self::CommuteArchived, self::Pending],
-            self::Approved => [self::Ended, self::Withdrawn, self::CommuteArchived, self::Waitlisted, self::TermsChanged],
+            self::Approved => [self::Ended, self::Withdrawn, self::CommuteArchived, self::Waitlisted],
             default => [],
         }, true);
     }

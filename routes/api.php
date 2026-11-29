@@ -176,7 +176,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('credits', [TestingDataController::class, 'credit']);
         Route::post('bookings/{booking}/fields', [TestingDataController::class, 'bookingFields']);
         Route::post('trips/{trip}/location/age', [TestingDataController::class, 'ageLocation']);
-        Route::post('change-proposals/{proposal}/expire', [TestingStatesController::class, 'expireProposal']);
+        Route::post('change-proposals/{proposal}/deadline', [TestingStatesController::class, 'proposalDeadline']);
+        Route::post('change-proposals/{proposal}/effective', [TestingStatesController::class, 'proposalEffective']);
         Route::post('pickup-requests/{pickupRequest}/expire', [TestingStatesController::class, 'expirePickupRequest']);
         Route::post('seat-requests/{seatRequest}/close', [TestingStatesController::class, 'closeSeatRequest']);
         Route::post('seat-requests/{seatRequest}/expire-now', [TestingStatesController::class, 'expireSeatRequestNow']);
@@ -849,18 +850,9 @@ Route::prefix('v1')->group(function (): void {
         Route::get('driver/commute-occurrences/{trip}/navigation-route', [NavigationRouteController::class, 'show']);
         Route::get('driver/seat-requests/{seatRequest}/route-preview', [NavigationRouteController::class, 'preview']);
 
-        /*
-         * Changing a commute people have already booked, with their agreement (Feature 03 v5 §6).
-         *
-         * 🔴 **The only path by which a published commute's departure or advertised stops change.**
-         * Everywhere else the answer is `COMMUTE_NOT_EDITABLE`, because people book specific days
-         * on the strength of both — v5 asks for a yes with every affected passenger's explicit
-         * agreement attached, and this is where that agreement is collected. A revision resets
-         * every answer; silence changes nothing; one refusal ends it.
-         */
+        Route::get('driver/commutes/{commute}/change-proposals/preview', [ChangeProposalController::class, 'preview']);
         Route::post('driver/commutes/{commute}/change-proposals', [ChangeProposalController::class, 'store']);
         Route::get('driver/change-proposals', [ChangeProposalController::class, 'index']);
-        Route::patch('driver/change-proposals/{proposal}', [ChangeProposalController::class, 'update']);
         Route::delete('driver/change-proposals/{proposal}', [ChangeProposalController::class, 'destroy']);
 
         Route::get('change-proposals', [ChangeProposalController::class, 'mine']);
@@ -926,6 +918,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('groups', [GroupController::class, 'index']);
         Route::get('groups/{group}', [GroupController::class, 'show']);
         Route::get('groups/{group}/members', [GroupController::class, 'members']);
+        Route::get('groups/{group}/leave-preview', [GroupController::class, 'leavePreview']);
         Route::post('groups/{group}/leave', [GroupController::class, 'leave']);
 
         Route::get('groups/{group}/absences', [GroupAbsenceController::class, 'index']);

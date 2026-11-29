@@ -700,6 +700,8 @@ return [
             'booking__answer_deadline_hours' => 'Time a driver has to answer a request',
             'commute__suggest_max_walk_minutes' => 'Longest walk to a suggested stop',
             'commute__first_trip_min_hours' => 'Notice before a new trip’s first drive',
+            'commute__change_notice_days' => 'Notice before a time or days change starts',
+            'commute__change_reminder_hours' => 'Reminder before a rider’s answer is due',
             'geo__walk_meters_per_minute' => 'Walking speed for walk estimates',
             'geo__walk_detour_factor_percent' => 'Walk detour factor (straight line to street)',
             'geo__walk_cache_days' => 'How long a real walking route is kept',

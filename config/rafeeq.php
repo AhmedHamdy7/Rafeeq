@@ -436,16 +436,6 @@ return [
 
     'group' => [
         /*
-         * How much warning a member owes the group before leaving.
-         *
-         * The point is not to trap anyone — it is that a driver who planned their
-         * month around four passengers should not discover on Sunday night that
-         * one of them is gone. Each group may set its own; this is the default a
-         * new group starts with, and it matches `commute_groups.notice_period_days`.
-         */
-        'default_notice_period_days' => 7,
-
-        /*
          * The longest planned absence. Beyond this it is not an absence, it is
          * leaving — and calling it an absence would keep a seat nominally held by
          * someone who is not coming back this term.
@@ -535,6 +525,8 @@ return [
     'commute' => [
         'suggest_max_walk_minutes' => 10,
         'first_trip_min_hours' => 24,
+        'change_notice_days' => 7,
+        'change_reminder_hours' => 24,
         /*
          * 🔴 The matching limits (COM-31, decision C8 of 2026-10-31). These used to be the driver's
          * own `maxDetourMinutes` / `maxWalkMinutes` per commute; they are now the platform's, and

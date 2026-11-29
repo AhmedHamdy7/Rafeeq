@@ -16,6 +16,8 @@ enum CancelCode: string
     case CancelledByPlatform = 'cancelled_by_platform';
     case VehicleReplaced = 'vehicle_replaced';
     case SwappedOut = 'swapped_out';
+    case ScheduleChanged = 'schedule_changed';
+    case TimeChangeLeft = 'time_change_left';
     case ActiveTripCancelled = 'active_trip_cancelled';
     case TripExpired = 'trip_expired';
     case NotStarted = 'not_started';
@@ -107,7 +109,7 @@ enum CancelCode: string
     {
         return in_array($this, [
             self::RemovedByDriver, self::DayCancelled, self::CommutePaused, self::CommuteDeleted,
-            self::CommuteEnded, self::CommuteStopped, self::CancelledByPlatform, self::VehicleReplaced, self::SwappedOut,
+            self::CommuteEnded, self::CommuteStopped, self::CancelledByPlatform, self::VehicleReplaced, self::SwappedOut, self::ScheduleChanged,
             self::ActiveTripCancelled, self::TripExpired, self::NotStarted, self::PassedYourStop, self::LateForPickup, self::DriverRunningLate,
         ], true);
     }

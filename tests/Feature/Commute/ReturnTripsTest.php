@@ -385,34 +385,6 @@ it('round 2, item 5: Home gives a Return seat her drop-off estimate', function (
         ->and($journey['dropoff']['estimatedArrivalLocal'] <= $journey['estimatedArrivalLocal'])->toBeTrue();
 });
 
-it('round 2, item 6: a change proposal on a Return carries the leave time and the direction', function () {
-    [, $return] = publishedPair($this->token, $this->vehicleId);
-    $pax = verifiedPassenger('01223335555', device: 'pax-6');
-
-    $returnTrip = ScheduledTrip::query()->where('commute_offer_id', $return)->orderBy('departure_at')->firstOrFail();
-
-    $booking = approveSeat($this->token, requestSeat($pax, $return, [
-        'scheduledTripId' => $returnTrip->id,
-        'pickup' => ['lat' => 30.0684, 'lng' => 31.1015, 'label' => 'Mehwar, Sheikh Zayed'],
-        'dropoff' => ['lat' => 30.0624, 'lng' => 31.3614, 'label' => 'Ring Road, Rehab exit'],
-    ])->assertStatus(201)->json('data.id'));
-
-    $proposal = rtAs($this->token)->postJson("/api/v1/driver/commutes/{$return}/change-proposals", [
-        'scheduledTripId' => $returnTrip->id,
-        'scope' => 'only_this_occurrence',
-        'promisedDepartureTime' => '17:15',
-    ])->assertStatus(201);
-
-    expect($proposal->json('data.direction'))->toBe('return')
-        ->and($proposal->json('data.changes.promisedDepartureTime'))->toBe('17:15:00')
-        ->and($proposal->json('data.previous.promisedDepartureTime'))->toBe('17:00:00');
-
-    $hers = rtAs($pax)->getJson("/api/v1/change-proposals?bookingId={$booking}")->assertOk()->json('data.0');
-
-    expect($hers['direction'])->toBe('return')
-        ->and($hers['changes']['promisedDepartureTime'])->toBe('17:15:00');
-});
-
 function returnRider(string $driverToken, string $returnId, string $phone, string $device): array
 {
     $pax = verifiedPassenger($phone, device: $device);
@@ -431,61 +403,6 @@ function minutesApart(string $from, string $to): int
 {
     return (int) round((strtotime("2000-01-01 {$to}") - strtotime("2000-01-01 {$from}")) / 60);
 }
-
-it('round 3, items 1 and 2: a Return proposal carries the arrival estimate and her own pickup times', function () {
-    [, $return] = publishedPair($this->token, $this->vehicleId);
-    $rider = returnRider($this->token, $return, '01223334444', 'pax-7');
-
-    $driver = rtAs($this->token)->postJson("/api/v1/driver/commutes/{$return}/change-proposals", [
-        'scheduledTripId' => $rider['trip']->id,
-        'scope' => 'only_this_occurrence',
-        'promisedDepartureTime' => '17:15',
-    ])->assertStatus(201);
-
-    $before = $driver->json('data.previous.estimatedArrivalTime');
-    $after = $driver->json('data.changes.estimatedArrivalTime');
-
-    expect($before)->not->toBeNull()
-        ->and(minutesApart($before, $after))->toBe(15);
-
-    $listed = collect(rtAs($this->token)->getJson('/api/v1/driver/change-proposals')->assertOk()->json('data'))->firstWhere('id', $driver->json('data.id'));
-    expect($listed['changes']['estimatedArrivalTime'])->toBe($after);
-
-    $hers = rtAs($rider['token'])->getJson("/api/v1/change-proposals?bookingId={$rider['bookingId']}")->assertOk()->json('data.0');
-
-    expect(minutesApart($hers['previous']['estimatedArrivalTime'], $hers['changes']['estimatedArrivalTime']))->toBe(15)
-        ->and($hers['previous']['estimatedArrivalTime'] <= $before)->toBeTrue()
-        ->and($hers['myPickup']['label'])->toBe('Mehwar, Sheikh Zayed')
-        ->and(minutesApart($hers['myPickup']['previousPickupLocal'], $hers['myPickup']['newPickupLocal']))->toBe(15);
-
-    $roster = $listed['passengers'][0];
-    expect($roster['previousPickupLocal'])->toBe($hers['myPickup']['previousPickupLocal'])
-        ->and($roster['newPickupLocal'])->toBe($hers['myPickup']['newPickupLocal']);
-
-    rtAs($this->token)->getJson("/api/v1/change-proposals/{$driver->json('data.id')}")->assertStatus(404);
-    $one = rtAs($rider['token'])->getJson("/api/v1/change-proposals/{$driver->json('data.id')}?bookingId={$rider['bookingId']}")->assertOk();
-    expect($one->json('data.myPickup.newPickupLocal'))->toBe($hers['myPickup']['newPickupLocal']);
-});
-
-it('round 3, item 1: a Going proposal has no arrival estimate', function () {
-    $going = publishedGoing($this->token, $this->vehicleId);
-    $pax = verifiedPassenger('01223333333', device: 'pax-8');
-    $trip = ScheduledTrip::query()->where('commute_offer_id', $going)->orderBy('departure_at')->firstOrFail();
-    $booking = approveSeat($this->token, requestSeat($pax, $going, ['scheduledTripId' => $trip->id])->assertStatus(201)->json('data.id'));
-
-    $proposal = rtAs($this->token)->postJson("/api/v1/driver/commutes/{$going}/change-proposals", [
-        'scheduledTripId' => $trip->id,
-        'scope' => 'only_this_occurrence',
-        'promisedArrivalTime' => '08:30',
-    ])->assertStatus(201);
-
-    expect($proposal->json('data.changes.estimatedArrivalTime'))->toBeNull()
-        ->and($proposal->json('data.previous.estimatedArrivalTime'))->toBeNull();
-
-    $hers = rtAs($pax)->getJson("/api/v1/change-proposals?bookingId={$booking}")->assertOk()->json('data.0');
-    expect($hers['changes']['estimatedArrivalTime'])->toBeNull()
-        ->and($hers)->toHaveKey('myPickup');
-});
 
 it('round 3, item 3: the driver\'s days say whether their time is already locked', function () {
     $going = publishedGoing($this->token, $this->vehicleId);

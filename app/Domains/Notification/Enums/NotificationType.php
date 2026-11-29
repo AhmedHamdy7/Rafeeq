@@ -288,39 +288,17 @@ enum NotificationType: string
      */
     case PickupSuggested = 'pickup_suggested';
 
-    /*
-     * The driver wants to change a commute people have already booked, and it cannot happen without
-     * every affected passenger's yes (Feature 03 v5 §6). Four messages, because the four moments
-     * are four different things to tell somebody.
-     */
+    case TimeChangeReceived = 'time_change_received';
 
-    /** "Your driver wants to change something. Have a look and decide." */
-    case ChangeProposalReceived = 'change_proposal_received';
+    case TimeChangeReminder = 'time_change_reminder';
 
-    /**
-     * 🔴 She changed what she is asking for, so any yes already given no longer counts.
-     *
-     * Its own message rather than a second `received`: somebody who already agreed has to know
-     * that her agreement was to the old version, or she will assume the thing she accepted is what
-     * happens.
-     */
-    case ChangeProposalRevised = 'change_proposal_revised';
+    case TimeChangeApplied = 'time_change_applied';
 
-    /** Everybody agreed and the change is now in force. */
-    case ChangeProposalApplied = 'change_proposal_applied';
+    case TimeChangeLeft = 'time_change_left';
 
-    /** Somebody said no, so nothing changed. Goes to the driver. */
-    case ChangeProposalRejected = 'change_proposal_rejected';
+    case TimeChangeAnswered = 'time_change_answered';
 
-    /**
-     * The commute she was queueing for changed its standing terms, so the waiting list was cleared
-     * and she is asked to apply again.
-     *
-     * 🔴 Not a refusal, and the wording must not read as one. Her application was not turned down —
-     * the thing she applied for is different now, and nobody can tell on her behalf whether the new
-     * times still suit her.
-     */
-    case WaitlistClearedByChange = 'waitlist_cleared_by_change';
+    case WaitlistTermsChanged = 'waitlist_terms_changed';
 
     /**
      * The same news, for the other reason it happens: the driver replaced her car, which starts a
@@ -570,11 +548,12 @@ enum NotificationType: string
             self::SwapOfferTaken,
             self::SeatSwappedOut,
             self::SeatCounterofferAnswered,
-            self::ChangeProposalReceived,
-            self::ChangeProposalRevised,
-            self::ChangeProposalApplied,
-            self::ChangeProposalRejected,
-            self::WaitlistClearedByChange,
+            self::TimeChangeReceived,
+            self::TimeChangeReminder,
+            self::TimeChangeApplied,
+            self::TimeChangeLeft,
+            self::TimeChangeAnswered,
+            self::WaitlistTermsChanged,
             self::TripDayCancelled,
             self::TripDayCancelledByPlatform,
             self::DepartureTimeChanged,

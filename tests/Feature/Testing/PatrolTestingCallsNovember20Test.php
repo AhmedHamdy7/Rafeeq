@@ -78,7 +78,7 @@ it('says where a test notification went', function () {
 
     Device::query()->where('user_id', $userId)->sole()->forceFill(['push_token' => 'fcm-token-for-the-test-abcdefgh'])->save();
 
-    $response = test()->flushHeaders()->withToken($rider)->postJson('/api/v1/testing/notifications', ['type' => 'waitlist_cleared_by_change'])
+    $response = test()->flushHeaders()->withToken($rider)->postJson('/api/v1/testing/notifications', ['type' => 'waitlist_terms_changed'])
         ->assertStatus(201)
         ->assertJsonPath('meta.inboxWritten', true)
         ->assertJsonPath('meta.pushAllowed', true)
@@ -93,7 +93,7 @@ it('says where a test notification went', function () {
         ->and($log['devices'][0]['hasPushToken'])->toBeTrue()
         ->and($log['devices'][0]['pushTokenEnd'])->toBe('abcdefgh')
         ->and($log['pushes'][0]['id'])->toBe($pushIds[0])
-        ->and($log['pushes'][0]['type'])->toBe('waitlist_cleared_by_change')
+        ->and($log['pushes'][0]['type'])->toBe('waitlist_terms_changed')
         ->and($log['pushes'][0]['state'])->toBeIn(['sent', 'failed', 'queued'])
         ->and($log)->toHaveKey('pushProviderConfigured');
 });
@@ -104,7 +104,7 @@ it('reads the push log when a stored token can no longer be decrypted', function
 
     Device::query()->where('user_id', $userId)->update(['push_token' => 'written-under-an-old-app-key']);
 
-    $response = test()->flushHeaders()->withToken($rider)->postJson('/api/v1/testing/notifications', ['type' => 'waitlist_cleared_by_change'])
+    $response = test()->flushHeaders()->withToken($rider)->postJson('/api/v1/testing/notifications', ['type' => 'waitlist_terms_changed'])
         ->assertStatus(201)
         ->assertJsonPath('meta.pushTokens', 1);
 
@@ -125,7 +125,7 @@ it('reads the push log when the push provider cannot start', function () {
     $userId = User::query()->where('phone_e164', '+201112223344')->value('id');
     Device::query()->where('user_id', $userId)->sole()->forceFill(['push_token' => 'fcm-token-for-the-test-abcdefgh'])->save();
 
-    test()->flushHeaders()->withToken($rider)->postJson('/api/v1/testing/notifications', ['type' => 'waitlist_cleared_by_change'])
+    test()->flushHeaders()->withToken($rider)->postJson('/api/v1/testing/notifications', ['type' => 'waitlist_terms_changed'])
         ->assertStatus(201);
 
     $log = test()->flushHeaders()->withToken($rider)->getJson('/api/v1/testing/push-log')->assertOk()->json('data');

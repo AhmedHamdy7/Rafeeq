@@ -51,6 +51,8 @@ final readonly class AddMemberToGroupAction
                 'committed_days_mask' => $committedDaysMask,
                 'left_at' => null,
                 'notice_given_at' => null,
+                'last_ride_date' => null,
+                'leave_reason_code' => null,
             ])->save();
 
             return $existing;

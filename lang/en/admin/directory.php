@@ -103,9 +103,5 @@ return [
         'every_week' => 'Every week',
     ],
     'change' => 'What changes',
-    'answers' => 'Answers',
-    'scopes' => [
-        'only_this_occurrence' => 'this day only',
-        'all_future_on_this_weekday' => 'every week',
-    ],
+    'answers' => 'Riders asked',
 ];

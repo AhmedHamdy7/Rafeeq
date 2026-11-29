@@ -14,9 +14,11 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\PickupRequestContext;
 use App\Domains\Booking\Support\PickupRequestExpiry;
 use App\Domains\Booking\Support\WaitingList;
+use App\Domains\Commute\Actions\ApplyChangeProposalAction;
 use App\Domains\Commute\Actions\CancelTripDayAction;
-use App\Domains\Commute\Actions\ProposeCommuteChangeAction;
+use App\Domains\Commute\Actions\CloseChangeAnswersAction;
 use App\Domains\Commute\Models\ChangeProposal;
+use App\Domains\Commute\Models\ChangeProposalRider;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
@@ -89,7 +91,31 @@ final class TestingStatesController extends Controller
     }
 
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::ChangeProposalNotLive, ErrorCode::ServiceUnavailable)]
-    public function expireProposal(Request $request, string $proposal): JsonResponse
+    public function proposalDeadline(Request $request, string $proposal, CloseChangeAnswersAction $answers): JsonResponse
+    {
+        $target = $this->liveProposal($request, $proposal);
+
+        ChangeProposalRider::query()
+            ->where('change_proposal_id', $target->getKey())
+            ->where('answer_by', '>', now())
+            ->update(['answer_by' => now()->subSecond()]);
+
+        $answers->close((string) $target->getKey());
+
+        return ApiResponse::success(ChangeProposalResource::forDriver([$target->fresh()->load('riders.passenger')])[0]);
+    }
+
+    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ChangeProposalNotLive, ErrorCode::ServiceUnavailable)]
+    public function proposalEffective(Request $request, string $proposal, ApplyChangeProposalAction $apply): JsonResponse
+    {
+        $target = $this->liveProposal($request, $proposal);
+
+        $apply->execute((string) $target->getKey());
+
+        return ApiResponse::success(ChangeProposalResource::forDriver([$target->fresh()->load('riders.passenger')])[0]);
+    }
+
+    private function liveProposal(Request $request, string $proposal): ChangeProposal
     {
         $user = TestAccounts::assertAllowed($request->user());
 
@@ -97,12 +123,9 @@ final class TestingStatesController extends Controller
             ?? throw DomainException::of(ErrorCode::NotFound);
 
         $isDriver = (string) $target->commuteOffer?->driver_profile_id === (string) $user->id;
-        $isPassenger = Booking::query()
-            ->where('passenger_user_id', $user->id)
-            ->whereIn('scheduled_trip_id', ScheduledTrip::query()->where('commute_offer_id', $target->commute_offer_id)->select('id'))
-            ->exists();
+        $isRider = $target->riders()->where('passenger_user_id', $user->id)->exists();
 
-        if (! $isDriver && ! $isPassenger) {
+        if (! $isDriver && ! $isRider) {
             throw DomainException::of(ErrorCode::NotFound);
         }
 
@@ -112,13 +135,7 @@ final class TestingStatesController extends Controller
             ]);
         }
 
-        if ($target->expires_at->isFuture()) {
-            $target->forceFill(['expires_at' => now()->subSecond()])->save();
-        }
-
-        ProposeCommuteChangeAction::expireOverdue($target->id);
-
-        return ApiResponse::success(new ChangeProposalResource($target->fresh()->load('scheduledTrip')));
+        return $target;
     }
 
     #[ApiErrors(ErrorCode::SeatRequestNotPending, ErrorCode::NotFound)]

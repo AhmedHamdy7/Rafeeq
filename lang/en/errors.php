@@ -69,6 +69,8 @@ return [
     'COMMUTE_INVALID_TRANSITION' => 'That change is not possible from the commute’s current state.',
     'COMMUTE_PAUSED' => 'This commute is paused. Resume it to accept requests.',
     'SEAT_REQUEST_GROUPED' => 'Both ways were asked together. Answer them together.',
+    'CHANGE_TOO_SOON' => 'Your riders need more notice for this change. Pick a later start date.',
+    'LAST_RIDE_DATE_INVALID' => 'Pick one of your own upcoming rides as your last ride.',
     'REQUEST_TOO_LATE' => 'It is too close to the pickup to ask. Pick another ride.',
     'RETURN_NOT_LINKED' => 'This trip has no way back to book with it.',
     'WAIT_ALREADY_EXTENDED' => 'You already waited 2 more minutes for this rider.',

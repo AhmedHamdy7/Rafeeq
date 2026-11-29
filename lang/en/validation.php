@@ -190,8 +190,8 @@ return [
             'format' => 'Please enter your name using Arabic or English letters only.',
         ],
         'change_proposal' => [
-            'required' => 'Change at least one of the departure time, the promised arrival or the pickup points.',
-            'pickup_scope' => 'Pickup points are shared across this commute’s weekdays, so changing them applies to all future occurrences.',
+            'required' => 'Change at least one of the days, the arrival time, the leave time or the pickup points.',
+            'one_time_days' => 'A one-time trip has no weekdays to change.',
         ],
         'search' => [
             'date_range' => 'Pick at most :days days in a row.',

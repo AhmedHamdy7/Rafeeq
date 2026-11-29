@@ -207,6 +207,8 @@ final class SettingsCatalogue
 
         'commute.first_trip_min_hours' => ['group' => 'commute', 'min' => 1, 'max' => 96, 'unit' => 'hours'],
         'commute.suggest_max_walk_minutes' => ['group' => 'commute', 'min' => 1, 'max' => 30, 'unit' => 'minutes'],
+        'commute.change_notice_days' => ['group' => 'commute', 'min' => 1, 'max' => 30, 'unit' => 'days'],
+        'commute.change_reminder_hours' => ['group' => 'commute', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
         'booking.answer_deadline_hours' => ['group' => 'booking', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
         'booking.answer_deadline_evening_hour' => ['group' => 'booking', 'min' => 12, 'max' => 23, 'unit' => 'hour_of_day'],
         'booking.late_request_window_minutes' => ['group' => 'booking', 'min' => 15, 'max' => 360, 'unit' => 'minutes'],

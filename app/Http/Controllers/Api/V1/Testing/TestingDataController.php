@@ -141,7 +141,7 @@ final class TestingDataController extends Controller
                 'waitlist' => SeatRequest::query()->whereKey($seatRequestIds)->where('status', SeatRequestStatus::Waitlisted->value)->count(),
                 'offers' => DB::table('seat_offers')->where(fn ($q) => $q->whereIn('seat_request_id', $seatRequestIds)->orWhereIn('scheduled_trip_id', $tripIds))->count(),
                 'demands' => DB::table('commute_demands')->where('passenger_user_id', $user->id)->count(),
-                'proposals' => DB::table('change_proposals')->where(fn ($q) => $q->whereIn('commute_offer_id', $offerIds)->orWhereIn('scheduled_trip_id', $tripIds))->count(),
+                'proposals' => DB::table('change_proposals')->where(fn ($q) => $q->whereIn('commute_offer_id', $offerIds)->orWhereIn('linked_commute_offer_id', $offerIds))->count(),
                 'pickupChanges' => DB::table('pickup_point_requests')->where(fn ($q) => $q->where('requested_by_user_id', $user->id)->orWhereIn('seat_request_id', $seatRequestIds))->count(),
                 'groups' => DB::table('commute_groups')->whereIn('commute_offer_id', $offerIds)->count() + DB::table('group_members')->where('user_id', $user->id)->count(),
                 'vehicles' => 0,

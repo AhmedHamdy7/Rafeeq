@@ -26,7 +26,7 @@ final class ListSeatRequestsRequest extends FormRequest
              * Comma-separated, any case: `PENDING,COUNTEROFFERED`. Each must be a seat-request
              * status (`PENDING` · `APPROVED` · `REJECTED` · `WAITLISTED` · `WITHDRAWN` · `EXPIRED` ·
              * `CLOSED_DATE_PASSED` · `COMMUTE_ARCHIVED` · `COUNTEROFFERED` · `COUNTEROFFER_DECLINED`
-             * · `TERMS_CHANGED` · `ENDED`). Left out: every request, as before.
+             * · `ENDED`). Left out: every request, as before.
              */
             'status' => ['nullable', 'string', 'max:300', function (string $attribute, mixed $value, \Closure $fail): void {
                 foreach (self::split($value) as $status) {

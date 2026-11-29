@@ -54,13 +54,13 @@ final class TestingTripsController extends Controller
     ];
 
     private const array NOTIFICATION_TYPES = [
-        NotificationType::WaitlistClearedByChange,
+        NotificationType::WaitlistTermsChanged,
         NotificationType::SeatOffered,
         NotificationType::SeatsOfferedByDriver,
-        NotificationType::ChangeProposalReceived,
-        NotificationType::ChangeProposalRevised,
-        NotificationType::ChangeProposalApplied,
-        NotificationType::ChangeProposalRejected,
+        NotificationType::TimeChangeReceived,
+        NotificationType::TimeChangeReminder,
+        NotificationType::TimeChangeApplied,
+        NotificationType::TimeChangeLeft,
         NotificationType::BookingCancelled,
     ];
 

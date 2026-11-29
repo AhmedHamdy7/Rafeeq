@@ -117,7 +117,7 @@ final class DriverRequestsStatesSeeder extends DriverHomeStatesSeeder
         foreach ([
             SeatRequestStatus::Approved, SeatRequestStatus::Rejected, SeatRequestStatus::Withdrawn,
             SeatRequestStatus::Expired, SeatRequestStatus::ClosedDatePassed, SeatRequestStatus::CommuteArchived,
-            SeatRequestStatus::Counteroffered, SeatRequestStatus::CounterofferDeclined, SeatRequestStatus::TermsChanged,
+            SeatRequestStatus::Counteroffered, SeatRequestStatus::CounterofferDeclined,
             SeatRequestStatus::Ended, SeatRequestStatus::Waitlisted,
         ] as $index => $status) {
             $request = $this->ask($offer, $this->rider(ucfirst(Str::camel($status->value)), 30 + $index, 4.5, 8), ['scheduled_trip_id' => $day->id]);

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Group\Models;
 
+use App\Domains\Group\Enums\GroupLeaveReason;
 use App\Domains\Group\Enums\GroupMemberRole;
 use App\Domains\Group\Enums\GroupMemberStatus;
 use App\Domains\Identity\Models\User;
@@ -28,6 +29,8 @@ class GroupMember extends Model
             'joined_at' => 'datetime',
             'left_at' => 'datetime',
             'notice_given_at' => 'datetime',
+            'last_ride_date' => 'date',
+            'leave_reason_code' => GroupLeaveReason::class,
         ];
     }
 
