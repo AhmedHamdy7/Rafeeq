@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'passenger_user_id', 'commute_offer_id', 'scheduled_trip_id', 'commitment',
-    'requested_days_mask', 'seats', 'meeting_preference', 'custom_pickup_place_id',
+    'requested_days_mask', 'dates', 'seats', 'meeting_preference', 'custom_pickup_place_id',
     'intro_message', 'agreed_to_rules_at', 'payment_type',
 ])]
 class SeatRequest extends Model
@@ -53,6 +53,7 @@ class SeatRequest extends Model
              */
             'requested_during_ride' => 'boolean',
             'requested_days_mask' => 'integer',
+            'dates' => 'array',
             'seats' => 'integer',
             'meeting_preference' => MeetingPreference::class,
 
@@ -236,5 +237,10 @@ class SeatRequest extends Model
         }
 
         return $this->displaced_at ?? $this->paused_at ?? $this->responded_at ?? $this->created_at;
+    }
+
+    public function isSingleDay(): bool
+    {
+        return $this->commitment === SeatRequestCommitment::OneRide && count($this->dates ?? []) <= 1;
     }
 }

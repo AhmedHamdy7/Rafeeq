@@ -187,6 +187,7 @@ final class SeatRequestResource extends JsonResource
              */
             'requestedDuringRide' => (bool) $this->requested_during_ride,
             'requestedDaysMask' => $this->requested_days_mask,
+            'dates' => $this->askedDates(),
             'seats' => $this->seats,
             'meetingPreference' => $this->meeting_preference->value,
 
@@ -606,5 +607,25 @@ final class SeatRequestResource extends JsonResource
         }
 
         return $days;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function askedDates(): ?array
+    {
+        $dates = $this->resource->dates;
+
+        if (! is_array($dates) || $dates === []) {
+            return null;
+        }
+
+        $out = [];
+
+        foreach ($dates as $date) {
+            $out[] = (string) $date;
+        }
+
+        return $out;
     }
 }

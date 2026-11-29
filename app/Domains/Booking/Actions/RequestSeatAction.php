@@ -24,6 +24,7 @@ use App\Domains\Booking\Support\SuggestedStop;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
@@ -31,6 +32,7 @@ use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Support\HardFilters;
+use App\Domains\Matching\Support\SearchCriteria;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Payment\Support\PassengerDebt;
@@ -314,6 +316,7 @@ final readonly class RequestSeatAction
             'scheduled_trip_id' => $trip?->id,
             'commitment' => $commitment->value,
             'requested_days_mask' => $input['requestedDaysMask'] ?? null,
+            'dates' => $commitment === SeatRequestCommitment::OneRide && ($input['dates'] ?? []) !== [] ? SearchCriteria::normaliseDates($input['dates']) : null,
             'seats' => $input['seats'] ?? 1,
             'meeting_preference' => $input['meetingPreference'] ?? MeetingPreference::forPickup($input['pickup'])->value,
             'custom_pickup_place_id' => $input['customPickupPlaceId'] ?? null,
@@ -361,6 +364,20 @@ final readonly class RequestSeatAction
      */
     private function tripFor(CommuteOffer $offer, array $input, SeatRequestCommitment $commitment): ?ScheduledTrip
     {
+        $dates = SearchCriteria::normaliseDates($input['dates'] ?? []);
+
+        if ($commitment === SeatRequestCommitment::OneRide && $dates !== []) {
+            return ScheduledTrip::query()
+                ->where('commute_offer_id', $offer->id)
+                ->whereIn('trip_date', $dates)
+                ->where('status', ScheduledTripStatus::Scheduled->value)
+                ->where('departure_at', '>', now())
+                ->orderByRaw('seats_taken >= seats_total')
+                ->orderBy('departure_at')
+                ->first()
+                ?? throw DomainException::of(ErrorCode::ValidationFailed, fields: ['dates' => [__('validation.exists', ['attribute' => 'dates'])]]);
+        }
+
         if (! isset($input['scheduledTripId'])) {
             if ($commitment === SeatRequestCommitment::OneRide) {
                 // A trial with no day is not a request anybody can answer.

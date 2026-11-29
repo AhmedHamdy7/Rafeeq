@@ -2747,6 +2747,11 @@ deserves to see *why* one ranked above the other:
 (**must be true**), `alternativeForBookingId` (optional), **`withReturn`** (optional, P-10), **`origin`**
 (optional `{lat, lng, label}`: where she searched from, so a suggested pickup can show her walk, P-18).
 
+**Some dates (P-05, Q-2).** Instead of `scheduledTripId`, a `one_ride` request may send `dates[]` (1–5
+`YYYY-MM-DD`; more answers `422 TOO_MANY_DATES`): **one** request, echoed back as `dates`. It is answered
+like a weekly one: approving books every date with a seat and puts each full date on the driver's
+waiting list (`skippedDays`). `dates` is `null` on other requests.
+
 **Both ways in one request (P-10).** When the trip page shows `linkedReturn` (the driver linked a way back),
 `withReturn: true` creates **two requests in one transaction**: this one, and one on the linked Return with
 the pickup and drop-off swapped, the same commitment and days (for a one-ride, the Return's trip on the same
@@ -6890,6 +6895,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 📅 **Some dates on a seat request (Q-2).** `POST /commutes/{commute}/seat-requests` takes `dates[]` with `commitment: one_ride` (`422 TOO_MANY_DATES` over 5); one request, booked date by date on approval, full dates waitlisted. Seat requests carry `dates`. |
 | 2026-12-02 | 🔎 **Backend brief, step 5: search (P-05 → P-08). Breaking.** 🔴 `dateFrom` / `dateTo` are gone: send `dates[]` (1–5 dates, `422 TOO_MANY_DATES`). Result cards add `fit`, `instantBook`, `isNewDriver`, `walkMinutes`, `walkIsEstimate`; `meta.nearestAlternative` on an empty search. **New `GET /search/commutes/preview`** (`route`, `count`). Demands: `POST` is idempotent (`200` with the existing one; `409 DEMAND_EXISTS` is no longer sent), `state`, `endedAt`, and `flipFromSeatRequestId` / `flipFromBookingId` to watch the way back; `match_found` carries `criteria`. |
 | 2026-12-02 | 🏠 **Backend brief, step 5: Home in one bounded call, places (BC-14, P-02 → P-04, P-09).** 🔴 **`GET /home` drops** `verification`, `demandAlert`, `topMatches` and `savedSearches`, and **adds** `watching {count, items[]}` and `recentSearches[]` (P-03). 🔴 **`GET /driver/home` drops** `laterThisWeek` (see `GET /driver/drives/week`) and `stats.avgDetourMinutes`, and **adds** `badges`. Each runs at most 12 queries; the trip page at most 8, with a 60 s per-trip cache. **`GET /me/recent-searches`** is one row per route with `matchCount`, `routeMatchCount`, `demandId`, `daysMask`, `arriveByLocal`, `leaveAtLocal`, `direction`. **6 new endpoints:** `GET /places/popular`, `GET|POST|PATCH|DELETE /me/places` (`409 PLACE_KIND_TAKEN`), staging `POST /testing/places/build-popular`. The leave-now walk starts at her saved Home (going) or Work (way back). |
 | 2026-11-30 | 🧩 **Step 4 follow-ups.** A drive whose scheduled time has passed but whose declared running-late time is still ahead counts as the next drive of a delete and as a drive of a pause from that day (priced from its scheduled time). Owed rides move off a booking a pause, delete or swap frees. The push `removed_from_commute` is gone (its only sender, the driver's remove-from-all-days, was removed in BC-17). One `card.updated` version per rider per Action. |

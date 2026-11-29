@@ -370,7 +370,7 @@ final readonly class ApproveSeatRequestAction
                     $request->requested_dropoff_label,
                 );
             } catch (DomainException $refused) {
-                if ($request->commitment === SeatRequestCommitment::OneRide) {
+                if ($request->isSingleDay()) {
                     throw $refused;
                 }
 
@@ -395,6 +395,7 @@ final readonly class ApproveSeatRequestAction
                 'scheduled_trip_id' => $day->getKey(),
                 'commitment' => SeatRequestCommitment::OneRide->value,
                 'requested_days_mask' => null,
+                'dates' => null,
                 'responded_at' => now(),
                 'expires_at' => null,
             ])->save();
@@ -405,9 +406,16 @@ final readonly class ApproveSeatRequestAction
 
     private function candidateTripIds(SeatRequest $request): array
     {
+        if ($request->commitment === SeatRequestCommitment::OneRide && ! $request->isSingleDay()) {
+            $dates = $request->dates ?? [];
+
+            return $this->upcomingTrips($request)
+                ->filter(fn (ScheduledTrip $trip) => in_array($trip->trip_date->toDateString(), $dates, true))
+                ->pluck('id')
+                ->all();
+        }
+
         if ($request->commitment === SeatRequestCommitment::OneRide) {
-            // A trial names its day. It was validated when the request was made,
-            // so a missing one here is a request that should never have existed.
             return $request->scheduled_trip_id === null
                 ? []
                 : [$request->scheduled_trip_id];
@@ -471,9 +479,7 @@ final readonly class ApproveSeatRequestAction
              */
             SameTimeBookings::assertNone($trip, $request->passenger_user_id);
         } catch (DomainException $refused) {
-            if ($request->commitment === SeatRequestCommitment::OneRide) {
-                // One day was asked for and it cannot be seated. There is nothing
-                // to skip on to, so the driver gets the real reason.
+            if ($request->isSingleDay()) {
                 throw $refused;
             }
 

@@ -7,8 +7,12 @@ use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Support\RequestedPoints;
 use App\Domains\Geo\Support\PointArea;
+use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Shared\Support\ErrorCode;
+use App\Http\Requests\Matching\SearchCommutesRequest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Asking a driver for a seat (Chapter 6, and the prototype's seat-request flow).
@@ -51,11 +55,14 @@ final class RequestSeatRequest extends FormRequest
 
             // Which day you want. Required for a trial; for a recurring request it
             // is the first day you would join.
-            'scheduledTripId' => ['required_if:commitment,trial', 'nullable', 'string', 'size:26'],
+            'scheduledTripId' => ['nullable', 'string', 'size:26'],
+
+            'dates' => ['sometimes', 'nullable', 'array', 'min:1'],
+            'dates.*' => ['date_format:Y-m-d', 'distinct'],
 
             // The days you are committing to, as a bitmask: Saturday 1, Sunday 2,
             // Monday 4, Tuesday 8, Wednesday 16, Thursday 32, Friday 64.
-            'requestedDaysMask' => ['required_if:commitment,recurring', 'nullable', 'integer', 'min:1', 'max:127'],
+            'requestedDaysMask' => ['required_if:commitment,every_week', 'nullable', 'integer', 'min:1', 'max:127'],
 
             // How many seats you need, if you are travelling with someone.
             'seats' => ['sometimes', 'integer', 'min:1', 'max:4'],
@@ -106,5 +113,16 @@ final class RequestSeatRequest extends FormRequest
             'origin.lng' => ['required_with:origin', 'numeric', 'between:-180,180'],
             'origin.label' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (): void {
+            $dates = $this->input('dates');
+
+            if (is_array($dates) && count($dates) > SearchCommutesRequest::MAX_TRAVEL_DAYS) {
+                throw DomainException::of(ErrorCode::TooManyDates, fields: ['dates' => [(string) SearchCommutesRequest::MAX_TRAVEL_DAYS]]);
+            }
+        });
     }
 }
