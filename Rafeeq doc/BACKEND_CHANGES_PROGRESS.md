@@ -414,7 +414,7 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 | D-05 verify only | **Checked** | trips `awaiting_verification` go live on `driver_verified` | `OneSetupTest` green |
 | D-06 drafts | **Done** | `stepsDone`/`stepsTotal` and `missing[]` on `GET /commutes`; start over = `DELETE` with `meta.undo`; the server fills the new draft from saved Home and Work (`PrefillDraftRouteAction`) | `CreateCommuteGapsTest` |
 | D-07 four items | **Done** | `groups[]` on `GET /driver/verification`; all four car photos are required to submit and count as the fourth item; `completed`/`of` count the four items; auto-submit on the last missing item | `VerificationGroupsTest`, `DriverApplicationAutoSubmitTest` |
-| D-08 read papers | **Done** | `DocumentReader` + `GoogleVisionDocumentReader` (null without a key), `PaperTextParser`, `POST /driver/documents/read` (3 s), `RereadPaper` on the queue, `declared*` on both uploads, both values on the dashboard, `seatsOnLicence`/`seatsOffered`, `ApproveCarLicenceAction` (plate), `AutoApproveCarRenewalAction` | `PaperTextParserTest`, `GoogleVisionDocumentReaderTest`, `DocumentReadTest`, `PaperReadingTest` |
+| D-08 papers | **Dropped by the owner; typed details kept** (2026-11-29) | `expiresAt` on both uploads and `make`, `model`, `colour`, `seats`, `plate` on the car licence (`PaperDetails`, encrypted `details`), `DOCUMENT_EXPIRED`, reviewer corrections on the dashboard, `seatsOnLicence`/`seatsOffered`, `ApproveCarLicenceAction` | `PaperDetailsTest` |
 | D-09 why refused | **Done** | `rejection_code`/`rejection_side`, `RejectionCode`, `rejection {reason, reasonCode, side, canRetake, talkToUs}`; dashboard pickers | `VerificationGroupsTest` |
 | D-10 demand count | **Done** | `demandCount` on road demand and the checking card | `TripsRidersNeedTest` |
 | D-11 road demand | **Done** | `RoadDemand`, `GET /commutes/{id}/road-demand` | `TripsRidersNeedTest` |
@@ -460,25 +460,27 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
     table rule, so it can be lifted without a schema change). `completed`/`of` count the four items. A driver approved
     before this reads `car_photos: missing` and stays verified. A replacement car doesn't need the photos (the rule is
     on submitting the application). `editableUntil` is `null` (editable until he submits).
-13. **D-08 reader:** the fast read is `TEXT_DETECTION` (3 s), the queued re-read `DOCUMENT_TEXT_DETECTION` with Arabic
-    and English hints (30 s, 3 tries). Both get the image with its metadata stripped. Confidence is Vision's average
-    block confidence, and 0 when nothing was understood. Reads are limited to 60 an hour per driver. What was read and
-    what he typed are encrypted and destroyed with the file.
+13. **D-08 names:** the `declared*` fields are now plain: `expiresAt` (the name the vehicle upload already had, so one
+    field carries the end date on both uploads), `make`, `model`, `colour`, `seats`, `plate`. The column is `details`
+    (encrypted, destroyed with the file). `2026_12_03_100200` renames it and drops `ocr_payload` and `read_at` from
+    both document tables, including the unused `ocr_payload` that predates D-08.
 14. **D-09:** staff pick the reason code (default `other`) and the side on the dashboard; `talkToUs` is
     `name_mismatch`.
 15. **Support chat:** read with `ticket.view`, reply with `ticket.resolve`; every reply and image opening is audited.
 16. **Last payment method:** the method of her latest payment with a method comes first; then the staff order.
-17. **D-08 values:** the order is his `declared*`, then the queued read. The reviewer sees both and can type the plate
-    riders will see. A plate that another car has refuses the approval (`DRIVER_DUPLICATE_DETECTED`). A car paper with
-    no end date takes the declared or read one at approval.
-18. **D-08 / D-35 renewals:** only the car licence has a renewal upload, so only it is approved by itself, when all of
-    these hold: every side uploaded again; every re-read in and at least the confidence setting; the end date in the
-    future and later than the approved one (none approved: a person checks); plate equal to the car's; every part of
-    the account name printed; make, model and colour equal where read; seats read not fewer than the approved seats;
-    no `declared*` disagreeing with the read. Anything else goes to the reviewer. An Arabic paper against a Latin
-    account name or make therefore goes to the reviewer.
-19. **D-08 seats:** "raise it to 4 once approved" is the existing seats change, capped by the reviewer's
-    `approvedSeats`. The dashboard shows the licence's seats beside that field; they don't cap the reviewer.
+17. **D-08 optional fields:** the server doesn't require any typed field, so a photo is never refused for a missing
+    one and the reviewer can fill it in. The app should ask for all of them. Car fields are ignored on other types.
+18. **D-08 corrections:** on the application, replacement-car and renewal screens the reviewer can correct the plate,
+    make, model, colour and seats on the licence; the end date too (on a renewal it is the required new date). A blank
+    box keeps what he typed. The approved plate (correction, else his) replaces the car's; make, model and colour
+    change only when the reviewer corrects them. A plate another car has refuses the approval
+    (`DRIVER_DUPLICATE_DETECTED`). A refused renewal forgets what he typed on it.
+    No renewal is approved without a person; `verification.auto_approve_confidence_percent` is removed.
+19. **D-08 end dates and seats:** an approved level ends on the reviewer's date, else (driving licence) the date from
+    the licence details, else the earliest future date typed on its photos. So an approved national ID now ends on its
+    typed date (only the ID and driving licence take one, and approving a re-sent paper drops a lapsed date). Correcting a driving licence's date also updates `licence_expiry`, which gates driving. "Raise it to 4
+    once approved" is the existing seats change, capped by the reviewer's `approvedSeats`; the licence seats don't cap
+    the reviewer.
 20. **D-06:** every new draft from `POST /commutes` starts from Home → Work (Work → Home for a way back), which covers
     Start over without the server having to remember that one happened. Home and Work within 200 m fill nothing.
 21. **Search budget:** measured as the other aggregates are, with the 60 s offer snapshots warm: 11 queries for a first
@@ -500,7 +502,5 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 
 - D-07: the driver app must upload all four car photos before this reaches staging or production; without them no new
   application can be submitted.
-- D-08: set `GOOGLE_VISION_API_KEY` on the servers (`DEPLOYMENT.md` §7). The parser is tested on sample text only;
-  check it on real Egyptian papers before relying on auto-approval.
 - D-04: drag-the-line via points and "Change" on Home or Work redrawing are the existing `PUT /commutes/{id}/route`;
   no new call.
