@@ -3,6 +3,7 @@
 namespace App\Domains\Payment\Models;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Driver\Support\DriverEarnings;
 use App\Domains\Identity\Models\User;
 use App\Domains\Payment\Enums\UnpaidRideStatus;
 use Database\Factories\UnpaidRideFactory;
@@ -47,5 +48,19 @@ class UnpaidRide extends Model
     public function driver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'driver_user_id')->withTrashed();
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $ride): void {
+            $before = $ride->getOriginal('settled_at');
+
+            DriverEarnings::queue(
+                (string) $ride->driver_user_id,
+                $ride->created_at,
+                $ride->settled_at,
+                $before instanceof \DateTimeInterface ? $before : null,
+            );
+        });
     }
 }

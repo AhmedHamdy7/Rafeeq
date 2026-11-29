@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **321 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **322 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**321 endpoints live** and tested, across the 47 designed screens:
+**322 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -841,6 +841,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /bookings/{booking}/dispute` | 4.7 Seat requests and bookings |
 | `GET /driver/bookings` | 4.7 Seat requests and bookings |
 | `GET /driver/trips` | 4.7 Seat requests and bookings |
+| `GET /driver/earnings` | 4.16 Money (screen 34, the group's `payments` tab, the Payments screen) |
 | `PATCH /driver/commutes/{commute}/seats` | 4.5 Commutes |
 | `GET /account/debt` | 4.16 Money |
 | `GET /account/debt/statements` | 4.16 Money |
@@ -5874,6 +5875,20 @@ totalPiastres, paidPiastres, status, drives, riders, payments[]}`. `status` is `
 `{id, method, at, amountPiastres, status (pending_confirmation · confirmed · part_paid · rejected), reasonCode, note}`.
 Ask for older weeks with an earlier `weekOf`.
 
+#### `GET /driver/earnings` — optional `?month=YYYY-MM` (default this month, Cairo), `?cursor=`, `?perPage=` (1–50, default 20)
+
+What he **kept** (D5.9, "October so far · EGP 1,836 · kept from 27 rides"). 🔴 **The YuGo fee is never in this
+payload** (it is on `GET /account/debt`). `{ month, keptPiastres, rides, weeks[], pastDrives }`:
+
+| Field | Meaning |
+|---|---|
+| `keptPiastres` · `rides` | The month's total kept and riders dropped off. Kept = his share of every seat at drop-off, minus a ride reported unpaid (on the day he reported it), plus an unpaid ride when it is collected or YuGo credits it. |
+| `weeks[]` | `{from, to, keptPiastres, soFar}` per Sat → Fri week, cut to the month, up to this week; `soFar` marks the week running now. |
+| `pastDrives` | `{items[], nextCursor}`: drives with riders dropped off, newest first, `{tripId, date, leg (going · return), riders, keptPiastres}`. Pass `nextCursor` back as `?cursor=` for more; `null` at the end. |
+
+Built from a daily rollup the server recomputes for that driver and day after every ledger change (queued, so
+a drop-off shows within seconds). `404` for somebody who is not a driver.
+
 #### `POST /account/debt/payments`
 
 `multipart/form-data`: `side`, `amountPiastres` (at least 100), `paymentMethodId` (an `id` from `paymentMethods`),
@@ -6788,6 +6803,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 💵 **Backend brief, step 4: earnings (D-32).** **1 new endpoint:** `GET /driver/earnings?month=YYYY-MM` → `keptPiastres`, `rides`, `weeks[]` and cursor-paged `pastDrives` (4.16); no fee anywhere in it. |
 | 2026-11-30 | 🧾 **Backend brief, step 4: the passenger's payments (P-40).** The passenger side of `GET /account/debt` gains `owedOn`, `thisMonth[]` (rides, fees and unpaid rides with `paid_cash` · `added_to_next` · `disputable` · `on_hold` · `dropped`) and `limits` (`maxDays`, `maxPiastres` from settings); `owedNowPiastres` includes unpaid rides owed to a driver. |
 | 2026-11-30 | 🔁 **Backend brief, step 4: changing plans (P-30, P-31, D-29's change part, BC-3). Breaking.** A change proposal now covers the whole trip (both directions) and **starts on its date**: `effectiveFrom` ≥ 7 days (`422 CHANGE_TOO_SOON`), with `daysMask`, `arriveByLocal` (going), `leaveAtLocal` (way back), `pickupPoints`, `note`. Each affected rider answers **`keep` · `leave`** by her own `answerBy` (8 PM on her last ride before the change); silence is `leave`. On the date it applies to everyone, leavers' seats are freed with no fee or record (`time_change_left`), dropped weekdays are cancelled (`schedule_changed`), and the **waiting list is kept**. 🔴 **Removed:** the revise call (`PATCH` on a driver proposal), `version`, `scope`, `scheduledTripId`, `tripId`/`tripDate`, `expiresAt`, `passengers[]`, `myResponse`, `bookingId` on proposals, answers `accepted` · `rejected` · `withdrawn`, statuses `REJECTED` · `EXPIRED`, seat-request status `TERMS_CHANGED`, pushes `change_proposal_received` · `_revised` · `_applied` · `_rejected` and `waitlist_cleared_by_change`, the testing `…/expire` call on proposals. **New:** `GET /driver/commutes/{commute}/change-proposals/preview`, `riders[]` on the driver's list, the rider's `answerBy`, `myPickup`, `lastRideIfLeaving`, arrival/leave times; pushes `time_change_received` (Keep riding · Leave for free), `time_change_reminder`, `time_change_left`, `time_change_applied`, `time_change_answered`, `waitlist_terms_changed`; testing `/testing/change-proposals/{proposal}/deadline` and `/effective`, job `proposals`. **Leaving a group (P-30):** `GET /groups/{group}/leave-preview`, `POST /groups/{group}/leave {lastRideDate, reasonCode}` (`422 LAST_RIDE_DATE_INVALID`); the group notice period and `noticePeriodDays` are gone. |
 | 2026-11-30 | 🗓️ **Backend brief, step 4 (changing plans), the Manage sheet. Breaking.** **New:** `GET /commutes/{commute}/upcoming-days`, `GET /commutes/{commute}/days/{date}/cancel-preview` and `POST /commutes/{commute}/days/{date}/cancel` (a day per leg, with Undo), `GET /commutes/{commute}/pause-preview`, `GET /commutes/{commute}/delete-preview`, staging `POST /testing/commutes/{commute}/pause/apply-now` (4.5, 4.17). 🔴 **Pause takes `{ from }`**: new requests close at once, the fee is charged at the tap by notice on the first day off, drives go on until `from`, riders are not put on a waiting list, and resume after `from` offers them their weekdays back first; resume before it cancels the pause and refunds the fee. 🔴 **Delete** archives both directions with Undo; the fee is on the next drive only (free at 24 h, 10 %, 25 % under 10 h); `409 COMMUTE_LIVE` replaces `COMMUTE_TRIP_IN_PROGRESS` on delete. New errors `409 COMMUTE_NOT_PAUSABLE`, `409 COMMUTE_LIVE`, `409 CAR_CHANGE_DROPS_RIDERS`. New pushes `commute_pausing`, `commute_pause_cancelled`, `commute_resumed_seat_back`, `vehicle_changing`; `vehicle_replaced_seat_cancelled` is no longer sent, and `commute_paused_seat_cancelled` only when a trip is stopped (a lapsed paper, a suspension, unpaid fee, staff), not for the driver's own pause. 🔴 **Activating another car keeps every booking** (BC-7). The booking detail adds `card`, `displacementReason`, `pausedFrom`, `lastRideBeforePause`, `stillYours`, `alternatives` (P-32); `GET /driver/home` adds `pause` (H15). **Removed (BC-17):** the commute cancel preview with `?action=`, the per-trip "Cancel today" preview and cancel, the driver's one-rider cancel and its preview (`PATCH /bookings/{booking}/cancel` is the passenger's only), the car replace preview and the two staging pause calls. |

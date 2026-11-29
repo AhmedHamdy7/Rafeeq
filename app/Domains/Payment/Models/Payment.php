@@ -4,6 +4,7 @@ namespace App\Domains\Payment\Models;
 
 use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Driver\Support\DriverEarnings;
 use App\Domains\Identity\Models\User;
 use App\Domains\Payment\Enums\PaymentTransactionStatus;
 use App\Domains\Payment\Enums\PaymentTransactionType;
@@ -64,5 +65,15 @@ class Payment extends Model
     public function isCash(): bool
     {
         return $this->payment_type === PaymentType::Cash;
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $payment): void {
+            DriverEarnings::queue(
+                Booking::query()->whereKey($payment->booking_id)->value('driver_profile_id'),
+                $payment->created_at,
+            );
+        });
     }
 }
