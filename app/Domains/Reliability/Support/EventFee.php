@@ -13,14 +13,15 @@ use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
 use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Trip\Enums\DisputeResolution;
+use Illuminate\Database\Eloquent\Builder;
 
 final class EventFee
 {
     public static function feeKinds(ReliabilityEventKind $kind): array
     {
         return match ($kind) {
-            ReliabilityEventKind::DriverCancelledBooking,
-            ReliabilityEventKind::DriverDisplacedPassenger,
+            ReliabilityEventKind::DriverCancelledBooking => [DriverFees::CANCEL, DriverFees::DELETE],
+            ReliabilityEventKind::DriverDisplacedPassenger => [DriverFees::CANCEL, DriverFees::PAUSE],
             ReliabilityEventKind::DriverCancelledDay => [DriverFees::CANCEL],
             ReliabilityEventKind::DriverAbandonedActiveTrip => [DriverFees::ACTIVE_CANCEL],
             ReliabilityEventKind::DriverLateCausedExit => [DriverFees::LATE],
@@ -42,14 +43,16 @@ final class EventFee
             ->where('user_id', $event->user_id)
             ->where('side', DebtSide::Driver->value)
             ->where('type', DebtEntryType::Fee->value)
-            ->whereIn('idempotency_key', array_map(fn (string $kind): string => "{$kind}:{$event->booking_id}", $kinds))
+            ->where(fn ($query) => self::matchKeys($query, $kinds, (string) $event->booking_id))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         foreach ($kinds as $kind) {
-            $entry = $entries->firstWhere('idempotency_key', "{$kind}:{$event->booking_id}");
-
-            if ($entry !== null && ! self::isVoided($entry)) {
-                return $entry;
+            foreach ($entries as $entry) {
+                if (self::keyKind((string) $entry->idempotency_key, (string) $event->booking_id) === $kind && ! self::isVoided($entry)) {
+                    return $entry;
+                }
             }
         }
 
@@ -58,7 +61,7 @@ final class EventFee
 
     public static function forEvents(iterable $events): array
     {
-        $keys = [];
+        $wanted = [];
 
         foreach ($events as $event) {
             if ($event->booking_id === null) {
@@ -66,22 +69,40 @@ final class EventFee
             }
 
             foreach (self::feeKinds($event->kind) as $kind) {
-                $keys[(string) $event->getKey()][] = "{$kind}:{$event->booking_id}";
+                $wanted[(string) $event->booking_id][$kind] = true;
             }
         }
 
-        if ($keys === []) {
+        if ($wanted === []) {
             return [];
         }
-
-        $all = array_merge(...array_values($keys));
 
         $entries = DebtEntry::query()
             ->where('side', DebtSide::Driver->value)
             ->where('type', DebtEntryType::Fee->value)
-            ->whereIn('idempotency_key', $all)
-            ->get()
-            ->keyBy('idempotency_key');
+            ->where(function ($query) use ($wanted): void {
+                foreach ($wanted as $bookingId => $kinds) {
+                    $query->orWhere(fn ($one) => self::matchKeys($one, array_keys($kinds), (string) $bookingId));
+                }
+            })
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $keys = [];
+
+        foreach ($events as $event) {
+            foreach (self::feeKinds($event->kind) as $kind) {
+                foreach ($entries as $entry) {
+                    if ($event->booking_id !== null && self::keyKind((string) $entry->idempotency_key, (string) $event->booking_id) === $kind) {
+                        $keys[(string) $event->getKey()][] = (string) $entry->idempotency_key;
+                    }
+                }
+            }
+        }
+
+        $all = $keys === [] ? [] : array_values(array_unique(array_merge(...array_values($keys))));
+        $entries = $entries->keyBy('idempotency_key');
 
         if ($entries->isEmpty()) {
             return [];
@@ -186,6 +207,31 @@ final class EventFee
                 'resolved_at' => now(),
                 'resolution_note' => mb_substr($note, 0, 255),
             ])->save());
+    }
+
+    /**
+     * @param  list<string>  $kinds
+     */
+    private static function matchKeys(Builder $query, array $kinds, string $bookingId): void
+    {
+        foreach ($kinds as $kind) {
+            $query->orWhere('idempotency_key', "{$kind}:{$bookingId}");
+
+            if (in_array($kind, [DriverFees::PAUSE, DriverFees::DELETE], true)) {
+                $query->orWhere('idempotency_key', 'like', "{$kind}:{$bookingId}:%");
+            }
+        }
+    }
+
+    private static function keyKind(string $key, string $bookingId): ?string
+    {
+        foreach ([DriverFees::CANCEL, DriverFees::PAUSE, DriverFees::DELETE, DriverFees::ACTIVE_CANCEL, DriverFees::LATE, DriverFees::NO_SHOW, DriverFees::PAYMENT_LIE] as $kind) {
+            if ($key === "{$kind}:{$bookingId}" || str_starts_with($key, "{$kind}:{$bookingId}:")) {
+                return $kind;
+            }
+        }
+
+        return null;
     }
 
     private static function reversalKey(DebtEntry $entry): string
