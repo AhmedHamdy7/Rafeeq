@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **322 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **325 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**322 endpoints live** and tested, across the 47 designed screens:
+**325 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -293,7 +293,7 @@ cancel a day.
 
 ### 1.14 Cheap revalidation (ETag) on Home
 
-`GET /home` and `GET /driver/home` answer an **`ETag`** header (`Cache-Control: private, no-cache`). Send it
+`GET /home`, `GET /driver/home` and `GET /driver/drives` answer an **`ETag`** header (`Cache-Control: private, no-cache`). Send it
 back as **`If-None-Match`** when the tab is shown again: an unchanged Home answers **`304`** with no body,
 and the server runs none of the Home queries. The tag changes on any change to your cards, any new inbox
 row, at midnight Cairo, and at the next time-driven change (a departure, a deadline, at most every
@@ -940,6 +940,9 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /groups/{group}/leave` | 4.10 Groups |
 | `GET /groups/{group}/members` | 4.10 Groups |
 | `GET /driver/home` | 4.11 Home aggregates |
+| `GET /driver/drives` | 4.11 Home aggregates |
+| `GET /driver/drives/today` | 4.11 Home aggregates |
+| `GET /driver/drives/week` | 4.11 Home aggregates |
 | `GET /home` | 4.11 Home aggregates |
 | `POST /undo/{token}` | 1.13 Undo |
 | `GET /ratings/pending` | 4.13 Ratings |
@@ -4842,6 +4845,25 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `stats.completedTrips` | |
 | `stats.avgDetourMinutes` | Averaged over approved custom pickups. `0` is true and means nobody has one; `null` means she has no commutes at all. |
 
+#### `GET /driver/drives` — the Drives tab in one call (D-28; D5.1–D5.1d, D7.3)
+
+ETag/`304` as Home (1.14). **At most 3 rows per section**, with `total` for "See all · N".
+
+| Key | Meaning |
+|---|---|
+| `requests` | `{needsYou, rows[], waitingList}`, or **`null` when nobody is waiting for his answer** (hide the section). Rows are the pending requests, best fit first then nearest deadline: `{seatRequestId, firstName, kind (one_ride · every_week), leg (going · return), daysLabel ("Sun 6 Dec" for one ride, "Sun–Thu" or "Sun, Tue" for every week, in the request's language), fit (fits · costs)}`. `waitingList` counts riders on his waiting lists. |
+| `today` | `{date, items[], total}`. Each drive `{tripId, date, leg, leaveAtLocal, destinationLabel, riders, seatsTaken, seatsTotal, card}` (`card` is 1.15). |
+| `draft` | His unfinished setup, or `null`: `{commuteId, stepsDone, stepsTotal (3: route, days and time, car and seats), legs[] {leg, label, state (set · not_published)}}`. |
+| `trips` | `{items[], total}`: each trip `{commuteId, label ("Rehab → Smart Village"), daysLabel, legs (going, return), seats, status, pausedFrom}`; a going trip and its linked way back are one item. `status`: `paused` once the pause has started, `pausing` while a pause is scheduled for a later date (new requests are closed, drives go on), else `open`. The full list is `GET /commutes`. |
+| `week` | This week, Sat → Fri Cairo: `{from, to, days[] {date, drives[]}, total, noDrives[]}`. `days` are the next days with drives from today (at most 3); `total` counts the week's drives; `noDrives` lists the dates with none. |
+| `fee` | `{soFarPiastres, projectedPiastres, dueAt}`: owed now, owed once this week's booked riders are dropped off, and when it is due. |
+| `ridersNeedTrip` | `{items[], total}`: trips riders need near him (D-43, step 5). Empty for now. |
+
+#### `GET /driver/drives/today` · `GET /driver/drives/week` — optional `?from=YYYY-MM-DD` (any day of the week; default this week)
+
+The See all lists: every drive today (`{date, items[], total}`), and every day of that Sat → Fri week (`{from, to,
+days[], total, noDrives[]}`), with the drive shape above.
+
 ## 4.12 Safety (screens 16, 26, 32, 44)
 
 > SOS, trusted contacts, incident reports with evidence, blocking somebody, and sharing a live trip.
@@ -6803,6 +6825,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 🚗 **Backend brief, step 4: the Drives tab (D-28).** **3 new endpoints:** `GET /driver/drives` (requests, today, draft, trips, week, fee, ridersNeedTrip; at most 3 rows per section with `total`; ETag/304) and the See all lists `GET /driver/drives/today` and `GET /driver/drives/week?from=` (4.11). |
 | 2026-11-30 | 💵 **Backend brief, step 4: earnings (D-32).** **1 new endpoint:** `GET /driver/earnings?month=YYYY-MM` → `keptPiastres`, `rides`, `weeks[]` and cursor-paged `pastDrives` (4.16); no fee anywhere in it. |
 | 2026-11-30 | 🧾 **Backend brief, step 4: the passenger's payments (P-40).** The passenger side of `GET /account/debt` gains `owedOn`, `thisMonth[]` (rides, fees and unpaid rides with `paid_cash` · `added_to_next` · `disputable` · `on_hold` · `dropped`) and `limits` (`maxDays`, `maxPiastres` from settings); `owedNowPiastres` includes unpaid rides owed to a driver. |
 | 2026-11-30 | 🔁 **Backend brief, step 4: changing plans (P-30, P-31, D-29's change part, BC-3). Breaking.** A change proposal now covers the whole trip (both directions) and **starts on its date**: `effectiveFrom` ≥ 7 days (`422 CHANGE_TOO_SOON`), with `daysMask`, `arriveByLocal` (going), `leaveAtLocal` (way back), `pickupPoints`, `note`. Each affected rider answers **`keep` · `leave`** by her own `answerBy` (8 PM on her last ride before the change); silence is `leave`. On the date it applies to everyone, leavers' seats are freed with no fee or record (`time_change_left`), dropped weekdays are cancelled (`schedule_changed`), and the **waiting list is kept**. 🔴 **Removed:** the revise call (`PATCH` on a driver proposal), `version`, `scope`, `scheduledTripId`, `tripId`/`tripDate`, `expiresAt`, `passengers[]`, `myResponse`, `bookingId` on proposals, answers `accepted` · `rejected` · `withdrawn`, statuses `REJECTED` · `EXPIRED`, seat-request status `TERMS_CHANGED`, pushes `change_proposal_received` · `_revised` · `_applied` · `_rejected` and `waitlist_cleared_by_change`, the testing `…/expire` call on proposals. **New:** `GET /driver/commutes/{commute}/change-proposals/preview`, `riders[]` on the driver's list, the rider's `answerBy`, `myPickup`, `lastRideIfLeaving`, arrival/leave times; pushes `time_change_received` (Keep riding · Leave for free), `time_change_reminder`, `time_change_left`, `time_change_applied`, `time_change_answered`, `waitlist_terms_changed`; testing `/testing/change-proposals/{proposal}/deadline` and `/effective`, job `proposals`. **Leaving a group (P-30):** `GET /groups/{group}/leave-preview`, `POST /groups/{group}/leave {lastRideDate, reasonCode}` (`422 LAST_RIDE_DATE_INVALID`); the group notice period and `noticePeriodDays` are gone. |

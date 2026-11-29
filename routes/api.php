@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\Driver\CommuteController;
 use App\Http\Controllers\Api\V1\Driver\CommuteDayController;
 use App\Http\Controllers\Api\V1\Driver\DriverApplicationController;
+use App\Http\Controllers\Api\V1\Driver\DriverDrivesController;
 use App\Http\Controllers\Api\V1\Driver\DriverEarningsController;
 use App\Http\Controllers\Api\V1\Driver\VehicleController;
 use App\Http\Controllers\Api\V1\Group\GroupAbsenceController;
@@ -831,6 +832,9 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('driver/trips', [DriverTripController::class, 'index']);
         Route::get('driver/earnings', [DriverEarningsController::class, 'show']);
+        Route::get('driver/drives', [DriverDrivesController::class, 'show'])->middleware('etag.aggregate:driver_drives');
+        Route::get('driver/drives/today', [DriverDrivesController::class, 'today']);
+        Route::get('driver/drives/week', [DriverDrivesController::class, 'week']);
         Route::get('driver/bookings', [BookingController::class, 'forDriver']);
         Route::patch('driver/commutes/{commute}/seats', [CommuteController::class, 'changeSeats']);
 

@@ -417,6 +417,9 @@ it('generates a document describing every /v1 route', function () {
         'POST /v1/testing/swaps/{swap}/age',
         'GET /v1/driver/trips',
         'GET /v1/driver/earnings',
+        'GET /v1/driver/drives',
+        'GET /v1/driver/drives/today',
+        'GET /v1/driver/drives/week',
         'PATCH /v1/driver/commutes/{commute}/seats',
         /*
          * The money. Her debt to RAFEEQ, its weekly statement and "I paid" (PAY-08 → PAY-17), and
