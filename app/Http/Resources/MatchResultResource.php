@@ -9,6 +9,8 @@ use App\Domains\Geo\Models\Area;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Support\MatchResult;
 use App\Domains\Matching\Support\PassengerStanding;
+use App\Domains\Matching\Support\SearchCriteria;
+use App\Domains\Matching\Support\SearchFit;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -39,6 +41,8 @@ final class MatchResultResource extends JsonResource
      */
     private ?PassengerStanding $standing = null;
 
+    private ?SearchFit $fit = null;
+
     /**
      * A page of results, with the viewer's own standing worked out once for all of them.
      *
@@ -50,8 +54,10 @@ final class MatchResultResource extends JsonResource
      *
      * @param  array<int, MatchResult>  $results
      */
-    public static function page(array $results, ?User $viewer): AnonymousResourceCollection
+    public static function page(array $results, ?User $viewer, ?SearchCriteria $criteria = null): AnonymousResourceCollection
     {
+        $fit = $criteria === null ? null : new SearchFit($results, $viewer, $criteria);
+
         $days = [];
 
         foreach ($results as $result) {
@@ -69,6 +75,7 @@ final class MatchResultResource extends JsonResource
         foreach ($results as $result) {
             $row = new self($result);
             $row->standing = $standing;
+            $row->fit = $fit;
             $rows[] = $row;
         }
 
@@ -229,6 +236,11 @@ final class MatchResultResource extends JsonResource
             // The other days of the same commute that also fit, so one commute is
             // one card rather than twenty near-identical ones.
             'otherDays' => $otherDays,
+            'fit' => $this->fit?->fitFor($this->resource),
+            'instantBook' => $this->fit?->instantBook($this->resource) ?? false,
+            'isNewDriver' => (int) ($driver->user->stats?->rating_count_as_driver ?? 0) === 0,
+            'walkMinutes' => (int) round($this->score->walkMinutes),
+            'walkIsEstimate' => true,
         ];
     }
 

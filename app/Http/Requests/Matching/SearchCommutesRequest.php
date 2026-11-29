@@ -13,6 +13,8 @@ use App\Domains\Geo\Support\PointArea;
 use App\Domains\Matching\Support\PlaceLabels;
 use App\Domains\Matching\Support\SearchArea;
 use App\Domains\Matching\Support\SearchCriteria;
+use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Shared\Support\ErrorCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -82,15 +84,15 @@ final class SearchCommutesRequest extends FormRequest
              * Tuesday 8, Wednesday 16, Thursday 32, Friday 64. Sunday to Thursday
              * is 62.
              */
-            'daysMask' => ['required_without:dateFrom', 'integer', 'min:1', 'max:127'],
+            'daysMask' => ['required_without:dates', 'integer', 'min:1', 'max:127'],
 
             /*
-             * Travel dates, `YYYY-MM-DD` on Cairo's calendar: one day, or up to 5 days in a row, from
-             * today to 90 days ahead. Returns commutes with a trip on at least one of them. They win
-             * over `daysMask` when both are sent.
+             * "Some dates" (P-05): 1 to 5 travel dates, `YYYY-MM-DD` on Cairo's calendar, from today to
+             * 90 days ahead, consecutive or not. Only trips on these dates come back. They win over
+             * `daysMask`. More than 5 answers `422 TOO_MANY_DATES`.
              */
-            'dateFrom' => ['nullable', 'date_format:Y-m-d'],
-            'dateTo' => ['nullable', 'date_format:Y-m-d', 'required_with:dateFrom'],
+            'dates' => ['sometimes', 'array', 'min:1'],
+            'dates.*' => ['date_format:Y-m-d', 'distinct'],
 
             /*
              * Arrive by, `HH:MM` on your own clock: a commute fits when its promised arrival that day
@@ -170,26 +172,27 @@ final class SearchCommutesRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($validator->errors()->isNotEmpty() || $this->input('dateFrom') === null) {
+            $dates = $this->input('dates');
+
+            if ($validator->errors()->isNotEmpty() || ! is_array($dates) || $dates === []) {
                 return;
             }
 
+            if (count($dates) > self::MAX_TRAVEL_DAYS) {
+                throw DomainException::of(ErrorCode::TooManyDates, fields: ['dates' => [(string) self::MAX_TRAVEL_DAYS]]);
+            }
+
             $today = CarbonImmutable::now('Africa/Cairo')->startOfDay();
-            $from = CarbonImmutable::parse((string) $this->input('dateFrom'), 'Africa/Cairo');
-            $to = CarbonImmutable::parse((string) $this->input('dateTo'), 'Africa/Cairo');
+            $last = $today->addDays(self::MAX_DAYS_AHEAD);
 
-            if ($from->lt($today)) {
-                $validator->errors()->add('dateFrom', __('validation.after_or_equal', ['attribute' => 'dateFrom', 'date' => $today->toDateString()]));
-            }
+            foreach (SearchCriteria::normaliseDates($dates) as $date) {
+                $day = CarbonImmutable::parse($date, 'Africa/Cairo');
 
-            if ($to->lt($from)) {
-                $validator->errors()->add('dateTo', __('validation.after_or_equal', ['attribute' => 'dateTo', 'date' => 'dateFrom']));
-            } elseif ($from->diffInDays($to) + 1 > self::MAX_TRAVEL_DAYS) {
-                $validator->errors()->add('dateTo', __('validation.custom.search.date_range', ['days' => self::MAX_TRAVEL_DAYS]));
-            }
+                if ($day->lt($today) || $day->gt($last)) {
+                    $validator->errors()->add('dates', __('validation.between.numeric', ['attribute' => 'dates', 'min' => $today->toDateString(), 'max' => $last->toDateString()]));
 
-            if ($to->gt($today->addDays(self::MAX_DAYS_AHEAD))) {
-                $validator->errors()->add('dateTo', __('validation.before_or_equal', ['attribute' => 'dateTo', 'date' => $today->addDays(self::MAX_DAYS_AHEAD)->toDateString()]));
+                    return;
+                }
             }
         });
     }

@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Domains\Geo\Models\Area;
 use App\Domains\Matching\Models\SearchHistory;
+use App\Domains\Matching\Support\SearchCriteria;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -75,8 +76,7 @@ final class RecentSearchResource extends JsonResource
                     isset($this->criteria['minSeatsOpen']),
                     fn (): int => (int) $this->criteria['minSeatsOpen'],
                 ),
-                'dateFrom' => $this->when(isset($this->criteria['dateFrom']), fn (): string => (string) $this->criteria['dateFrom']),
-                'dateTo' => $this->when(isset($this->criteria['dateTo']), fn (): string => (string) $this->criteria['dateTo']),
+                'dates' => $this->when(isset($this->criteria['dates']), fn (): array => $this->dates()),
                 'wantsReturnTrip' => (bool) ($this->criteria['wantsReturnTrip'] ?? false),
                 // B4: a recent Return search reopens as one.
                 'direction' => (string) ($this->criteria['direction'] ?? 'going'),
@@ -145,5 +145,13 @@ final class RecentSearchResource extends JsonResource
         }
 
         return $keys;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function dates(): array
+    {
+        return SearchCriteria::normaliseDates($this->criteria['dates'] ?? []);
     }
 }

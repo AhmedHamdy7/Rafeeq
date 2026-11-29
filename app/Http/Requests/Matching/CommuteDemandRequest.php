@@ -16,9 +16,16 @@ class CommuteDemandRequest extends FormRequest
 {
     public function rules(): array
     {
+        if ($this->flipsARide()) {
+            return [
+                'flipFromSeatRequestId' => ['nullable', 'string', 'required_without:flipFromBookingId'],
+                'flipFromBookingId' => ['nullable', 'string', 'required_without:flipFromSeatRequestId'],
+            ];
+        }
+
         $rules = (new SearchCommutesRequest)->rules();
 
-        unset($rules['dateFrom'], $rules['dateTo'], $rules['minSeatsOpen']);
+        unset($rules['dates'], $rules['dates.*'], $rules['minSeatsOpen']);
         $rules['daysMask'] = ['required', 'integer', 'min:1', 'max:127'];
 
         /*
@@ -34,7 +41,7 @@ class CommuteDemandRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($validator->errors()->isNotEmpty()) {
+            if ($validator->errors()->isNotEmpty() || $this->flipsARide()) {
                 return;
             }
 
@@ -112,5 +119,20 @@ class CommuteDemandRequest extends FormRequest
     public function places(): PlaceLabels
     {
         return PlaceLabels::fromInput($this->validated());
+    }
+
+    public function flipsARide(): bool
+    {
+        return $this->filled('flipFromSeatRequestId') || $this->filled('flipFromBookingId');
+    }
+
+    /**
+     * @return array{kind: string, id: string}
+     */
+    public function flipFrom(): array
+    {
+        return $this->filled('flipFromBookingId')
+            ? ['kind' => 'booking', 'id' => (string) $this->input('flipFromBookingId')]
+            : ['kind' => 'seat_request', 'id' => (string) $this->input('flipFromSeatRequestId')];
     }
 }

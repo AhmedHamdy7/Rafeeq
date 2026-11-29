@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Geo\Models\Area;
 use App\Domains\Geo\Models\Place;
+use App\Domains\Matching\Enums\CommuteDemandStatus;
 use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Matching\Support\DemandMatchCount;
 use Illuminate\Http\Request;
@@ -111,6 +112,12 @@ final class CommuteDemandResource extends JsonResource
             // When this stops looking for a match. A request nobody matched for
             // two months is no longer what the person wants.
             'expiresAt' => $this->expires_at?->toIso8601String(),
+            'state' => match ($this->status) {
+                CommuteDemandStatus::Active => 'watching',
+                CommuteDemandStatus::Paused => 'paused',
+                default => 'stopped',
+            },
+            'endedAt' => $this->ended_at?->toIso8601String(),
             'createdAt' => $this->created_at->toIso8601String(),
         ];
     }

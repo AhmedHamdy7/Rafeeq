@@ -77,9 +77,8 @@ final readonly class SearchCriteria
         public bool $arriveBy = false,
         /** "Seats open" (review item 15): only days with at least this many free seats. */
         public ?int $minSeatsOpen = null,
-        /** Travel dates (review item 18), Cairo dates, at most 5 days. They win over `days`. */
-        public ?string $dateFrom = null,
-        public ?string $dateTo = null,
+        /** @var list<string> */
+        public array $dates = [],
         /** Google area ids of each end (review item 8), for the same-area step. */
         public ?string $originAreaId = null,
         public ?string $destinationAreaId = null,
@@ -96,7 +95,7 @@ final readonly class SearchCriteria
 
     public function hasDates(): bool
     {
-        return $this->dateFrom !== null && $this->dateTo !== null;
+        return $this->dates !== [];
     }
 
     public function withGoogleAreas(?string $originAreaId, ?string $destinationAreaId): self
@@ -126,15 +125,14 @@ final readonly class SearchCriteria
      */
     public static function fromArray(array $input): self
     {
-        $dateFrom = $input['dateFrom'] ?? null;
-        $dateTo = $input['dateTo'] ?? $dateFrom;
+        $dates = self::normaliseDates($input['dates'] ?? []);
         $arriveBy = isset($input['arriveBy']) ? self::withSeconds($input['arriveBy']) : null;
 
         return new self(
             origin: new Coordinate((float) $input['origin']['lat'], (float) $input['origin']['lng']),
             destination: new Coordinate((float) $input['destination']['lat'], (float) $input['destination']['lng']),
-            days: $dateFrom !== null
-                ? self::daysOf((string) $dateFrom, (string) $dateTo)
+            days: $dates !== []
+                ? self::daysOf($dates)
                 : DaysMask::fromBits((int) $input['daysMask']),
             arrivalWindowStart: $arriveBy ?? self::withSeconds($input['arrivalWindowStart'] ?? self::DAY_START),
             arrivalWindowEnd: $arriveBy ?? self::withSeconds($input['arrivalWindowEnd'] ?? self::DAY_END),
@@ -152,8 +150,7 @@ final readonly class SearchCriteria
             tier: isset($input['tier']) ? VehicleTier::from($input['tier']) : null,
             arriveBy: true,
             minSeatsOpen: isset($input['minSeatsOpen']) ? (int) $input['minSeatsOpen'] : null,
-            dateFrom: $dateFrom,
-            dateTo: $dateFrom === null ? null : $dateTo,
+            dates: $dates,
             direction: CommuteDirection::fromInput($input['direction'] ?? null) ?? CommuteDirection::Going,
             leaveAt: isset($input['leaveAt']) ? self::withSeconds((string) $input['leaveAt']) : null,
         );
@@ -163,15 +160,29 @@ final readonly class SearchCriteria
 
     public const string DAY_END = '23:59:59';
 
-    private static function daysOf(string $from, string $to): DaysMask
+    /**
+     * @param  list<string>  $dates
+     */
+    private static function daysOf(array $dates): DaysMask
     {
         $bits = 0;
 
-        for ($day = CarbonImmutable::parse($from); $day->lte(CarbonImmutable::parse($to)); $day = $day->addDay()) {
-            $bits |= DaysMask::bitForDate($day);
+        foreach ($dates as $date) {
+            $bits |= DaysMask::bitForDate(CarbonImmutable::parse($date));
         }
 
-        return DaysMask::fromBits(max(1, $bits));
+        return DaysMask::fromBits($bits);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function normaliseDates(mixed $dates): array
+    {
+        $dates = array_values(array_unique(array_map(fn ($date): string => substr((string) $date, 0, 10), is_array($dates) ? $dates : [])));
+        sort($dates);
+
+        return $dates;
     }
 
     /**
@@ -209,8 +220,7 @@ final readonly class SearchCriteria
             'womenOnly' => $this->womenOnly ?: null,
             'tier' => $this->tier?->value,
             'minSeatsOpen' => $this->minSeatsOpen,
-            'dateFrom' => $this->dateFrom,
-            'dateTo' => $this->dateTo,
+            'dates' => $this->dates,
             'direction' => $this->direction->value,
             'leaveAt' => $this->leaveAt === null ? null : substr($this->leaveAt, 0, 5),
         ], fn (mixed $value): bool => $value !== null && $value !== []);
@@ -255,8 +265,7 @@ final readonly class SearchCriteria
             ...($this->isAreaSearch() ? [$this->originArea?->placeId ?? 'point', $this->destinationArea?->placeId ?? 'point'] : []),
             $this->arriveBy ? 'arrive-by' : 'pickup',
             $this->minSeatsOpen ?? 'any-seats',
-            $this->dateFrom ?? 'no-from',
-            $this->dateTo ?? 'no-to',
+            $this->dates === [] ? 'no-dates' : implode(',', $this->dates),
             $this->originAreaId ?? 'no-origin-area',
             $this->destinationAreaId ?? 'no-destination-area',
             $this->direction->value,

@@ -6,6 +6,7 @@ use App\Domains\Matching\Actions\SaveCommuteDemandAction;
 use App\Domains\Matching\Enums\CommuteDemandStatus;
 use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Matching\Models\MatchNotification;
+use App\Domains\Matching\Support\FlippedRide;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
@@ -61,11 +62,17 @@ final class CommuteDemandController extends Controller
         return ApiResponse::success(new CommuteDemandResource($owned->load(CommuteDemandResource::relations())));
     }
 
-    #[ApiErrors(ErrorCode::DemandExists, ErrorCode::ValidationFailed)]
+    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ValidationFailed)]
     public function store(CommuteDemandRequest $request, SaveCommuteDemandAction $action): JsonResponse
     {
-        if (! $request->wantsReturnDemand()) {
-            $demand = $action->execute($request->user(), $request->criteria(), $request->places());
+        if ($request->flipsARide() || ! $request->wantsReturnDemand()) {
+            $demand = $request->flipsARide()
+                ? $action->execute($request->user(), FlippedRide::criteria($request->user(), $request->flipFrom()), null)
+                : $action->execute($request->user(), $request->criteria(), $request->places());
+
+            if (! $demand->wasRecentlyCreated) {
+                return ApiResponse::success(new CommuteDemandResource($demand->load(CommuteDemandResource::relations())));
+            }
 
             return ApiResponse::success(new CommuteDemandResource($demand->load(CommuteDemandResource::relations())), status: 201);
         }
@@ -98,7 +105,7 @@ final class CommuteDemandController extends Controller
      * `{ "paused": true }` alone pauses it; the whole request again replaces it. A cancelled one is
      * gone from her point of view, so it answers 404 like one that never existed.
      */
-    #[ApiErrors(ErrorCode::NotFound, ErrorCode::DemandExists, ErrorCode::ValidationFailed)]
+    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ValidationFailed)]
     public function update(UpdateCommuteDemandRequest $request, string $demand, SaveCommuteDemandAction $action): JsonResponse
     {
         $owned = $this->owned($request, $demand);

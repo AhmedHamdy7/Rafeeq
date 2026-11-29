@@ -126,34 +126,29 @@ it('returns full commutes unless a minimum of open seats is asked for', function
 | Item 18 — travel dates
 */
 
-it('searches a range of travel dates and says which of them the commute runs', function () {
+it('searches some dates and says which of them the commute runs (P-05)', function () {
     reviewPublishedCommute($this->driverToken, $this->vehicleId);
     $token = passenger('01112223344');
 
     $days = ScheduledTrip::query()->orderBy('trip_date')->pluck('trip_date')->map(fn ($d) => $d->toDateString())->values();
-    $from = CarbonImmutable::parse($days[0]);
-    $to = $from->addDays(4);
+    $asked = [$days[0], $days[2], CarbonImmutable::parse($days[0])->addDays(1)->toDateString()];
 
-    $card = search($token, ['dateFrom' => $from->toDateString(), 'dateTo' => $to->toDateString(), 'daysMask' => 1])
-        ->assertOk()->json('data.0');
+    $card = search($token, ['dates' => $asked, 'daysMask' => 1])->assertOk()->json('data.0');
 
-    $expected = $days->filter(fn (string $d) => $d <= $to->toDateString())->values()->all();
-
-    expect($card['matchedDates'])->toBe($expected);
+    expect($card['matchedDates'])->toBe(array_values(array_intersect($days->all(), $asked)))
+        ->and($card['fit']['daysAsked'])->toBe(3)
+        ->and(collect($card['fit']['days'])->pluck('date')->all())->toBe(collect($asked)->sort()->values()->all());
 });
 
-it('refuses a travel range longer than five days, in the past, or past 90 days', function () {
+it('refuses more than five dates, a past date or one past 90 days', function () {
     $token = passenger('01112223344');
     $today = CarbonImmutable::now('Africa/Cairo');
+    $six = collect(range(0, 5))->map(fn (int $i) => $today->addDays($i * 2)->toDateString())->all();
 
-    search($token, ['dateFrom' => $today->toDateString(), 'dateTo' => $today->addDays(5)->toDateString()])
-        ->assertStatus(422)->assertJsonStructure(['error' => ['fields' => ['dateTo']]]);
-    search($token, ['dateFrom' => $today->subDay()->toDateString(), 'dateTo' => $today->toDateString()])
-        ->assertStatus(422)->assertJsonStructure(['error' => ['fields' => ['dateFrom']]]);
-    search($token, ['dateFrom' => $today->addDays(89)->toDateString(), 'dateTo' => $today->addDays(91)->toDateString()])
-        ->assertStatus(422);
-    search($token, ['dateFrom' => $today->toDateString(), 'dateTo' => $today->addDays(4)->toDateString()])
-        ->assertOk();
+    search($token, ['dates' => $six])->assertStatus(422)->assertJsonPath('error.code', 'TOO_MANY_DATES');
+    search($token, ['dates' => [$today->subDay()->toDateString()]])->assertStatus(422)->assertJsonStructure(['error' => ['fields' => ['dates']]]);
+    search($token, ['dates' => [$today->addDays(91)->toDateString()]])->assertStatus(422);
+    search($token, ['dates' => array_slice($six, 0, 5)])->assertOk();
 });
 
 /*

@@ -71,7 +71,7 @@ final class HardFilters
                 ->whereRaw('(seats_total - seats_taken) >= ?', [$criteria->seatsNeeded]))
             ->when(
                 $criteria->hasDates(),
-                fn (Builder $days) => $days->whereBetween('trip_date', [$criteria->dateFrom, $criteria->dateTo]),
+                fn (Builder $days) => $days->whereIn('trip_date', $criteria->dates),
                 fn (Builder $days) => $days->whereHas('commuteSchedule', fn (Builder $schedule) => $schedule
                     ->whereRaw('(days_mask & ?) > 0', [$criteria->days->value])),
             );

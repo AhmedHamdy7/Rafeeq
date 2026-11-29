@@ -10,8 +10,6 @@ use App\Domains\Matching\Jobs\MatchNewDemand;
 use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Matching\Support\PlaceLabels;
 use App\Domains\Matching\Support\SearchCriteria;
-use App\Domains\Shared\Exceptions\DomainException;
-use App\Domains\Shared\Support\ErrorCode;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -36,7 +34,11 @@ final readonly class SaveCommuteDemandAction
 
     public function execute(User $passenger, SearchCriteria $criteria, ?PlaceLabels $labels = null): CommuteDemand
     {
-        $this->assertNotDuplicate($passenger->id, $criteria);
+        $existing = $this->duplicateOf($passenger->id, $criteria);
+
+        if ($existing !== null) {
+            return $existing;
+        }
 
         $demand = new CommuteDemand;
 
@@ -68,12 +70,20 @@ final readonly class SaveCommuteDemandAction
         $rematch = false;
 
         if ($criteria !== null) {
-            $this->assertNotDuplicate($demand->passenger_user_id, $criteria, $demand->id);
+            $existing = $this->duplicateOf($demand->passenger_user_id, $criteria, $demand->id);
+
+            if ($existing !== null) {
+                $this->cancel($demand);
+
+                return $existing->refresh();
+            }
+
             $this->fillCriteria($demand, $criteria, $labels);
             $rematch = true;
 
             if ($demand->status === CommuteDemandStatus::Expired) {
                 $demand->status = CommuteDemandStatus::Active->value;
+                $demand->ended_at = null;
             }
 
             $demand->expires_at = self::freshExpiry();
@@ -85,6 +95,7 @@ final readonly class SaveCommuteDemandAction
 
         if ($paused === false && in_array($demand->status, [CommuteDemandStatus::Paused, CommuteDemandStatus::Expired], true)) {
             $demand->status = CommuteDemandStatus::Active->value;
+            $demand->ended_at = null;
             $demand->expires_at = self::freshExpiry();
             $rematch = true;
         }
@@ -113,9 +124,9 @@ final readonly class SaveCommuteDemandAction
         }
     }
 
-    private function assertNotDuplicate(string $passengerId, SearchCriteria $criteria, ?string $except = null): void
+    private function duplicateOf(string $passengerId, SearchCriteria $criteria, ?string $except = null): ?CommuteDemand
     {
-        $existing = CommuteDemand::query()
+        return CommuteDemand::query()
             ->where('passenger_user_id', $passengerId)
             ->whereIn('status', [CommuteDemandStatus::Active->value, CommuteDemandStatus::Paused->value, CommuteDemandStatus::Expired->value])
             ->where('days_mask', $criteria->days->value)
@@ -128,15 +139,11 @@ final readonly class SaveCommuteDemandAction
                 fn ($query) => $query->whereNull('leave_at'),
             )
             ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
-            ->get(['id', 'origin_lat', 'origin_lng', 'dest_lat', 'dest_lng'])
+            ->get()
             ->first(fn (CommuteDemand $demand): bool => round((float) $demand->origin_lat, 3) === round($criteria->origin->lat, 3)
                 && round((float) $demand->origin_lng, 3) === round($criteria->origin->lng, 3)
                 && round((float) $demand->dest_lat, 3) === round($criteria->destination->lat, 3)
                 && round((float) $demand->dest_lng, 3) === round($criteria->destination->lng, 3));
-
-        if ($existing !== null) {
-            throw DomainException::of(ErrorCode::DemandExists, fields: ['demandId' => [(string) $existing->id]]);
-        }
     }
 
     /**
@@ -161,6 +168,7 @@ final readonly class SaveCommuteDemandAction
     public function cancel(CommuteDemand $demand): CommuteDemand
     {
         $demand->status = CommuteDemandStatus::Cancelled->value;
+        $demand->ended_at = now();
         $demand->paired_demand_id = null;
         $demand->save();
 
@@ -232,6 +240,6 @@ final readonly class SaveCommuteDemandAction
             ->where('status', CommuteDemandStatus::Active->value)
             ->whereNotNull('expires_at')
             ->where('expires_at', '<=', now())
-            ->update(['status' => CommuteDemandStatus::Expired->value]);
+            ->update(['status' => CommuteDemandStatus::Expired->value, 'ended_at' => now()]);
     }
 }

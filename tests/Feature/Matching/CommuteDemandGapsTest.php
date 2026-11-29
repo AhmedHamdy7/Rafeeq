@@ -64,17 +64,22 @@ it('loads one demand for its owner only, and not once deleted', function () {
     asDemandOwner($this->paxToken, 'GET', "/api/v1/commute-demands/{$id}")->assertNotFound();
 });
 
-it('refuses the same demand twice and names the one she has', function () {
+it('answers the watch she already has instead of a second one, and merges an edit into it (P-08)', function () {
     $id = postDemand($this->paxToken)->assertStatus(201)->json('data.id');
 
     postDemand($this->paxToken)
-        ->assertStatus(409)
-        ->assertJsonPath('error.code', 'DEMAND_EXISTS')
-        ->assertJsonPath('error.fields.demandId.0', $id);
+        ->assertOk()
+        ->assertJsonPath('data.id', $id)
+        ->assertJsonPath('data.state', 'watching');
 
     $second = postDemand($this->paxToken, ['daysMask' => 1])->assertStatus(201)->json('data.id');
 
-    asDemandOwner($this->paxToken, 'PATCH', "/api/v1/commute-demands/{$second}", demandBody())->assertStatus(409);
+    asDemandOwner($this->paxToken, 'PATCH', "/api/v1/commute-demands/{$second}", demandBody())
+        ->assertOk()
+        ->assertJsonPath('data.id', $id);
+
+    expect(CommuteDemand::query()->findOrFail($second)->status)->toBe(CommuteDemandStatus::Cancelled)
+        ->and(CommuteDemand::query()->findOrFail($second)->ended_at)->not->toBeNull();
 });
 
 it('refuses a demand from a place to itself, in her language', function () {

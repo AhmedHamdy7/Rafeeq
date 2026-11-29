@@ -59,6 +59,7 @@ class CommuteDemand extends Model
             'vehicle_tier' => VehicleTier::class,
             'status' => CommuteDemandStatus::class,
             'expires_at' => 'datetime',
+            'ended_at' => 'datetime',
             'last_notified_at' => 'datetime',
         ];
     }

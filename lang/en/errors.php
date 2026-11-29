@@ -79,6 +79,7 @@ return [
     'UNPAID_REPORT_NOT_ALLOWED' => 'You can no longer report this ride as unpaid.',
     'KEEP_NOT_ALLOWED' => 'The driver asked you to use the new pickup.',
     'PLACE_KIND_TAKEN' => 'You already saved a place of this kind.',
+    'TOO_MANY_DATES' => 'Pick at most 5 dates.',
     'COMMUTE_NOT_TAKING_REQUESTS' => 'This trip is not taking new riders right now.',
     'COMMUTE_NOT_PAUSABLE' => 'This trip cannot be paused: it is not live, or a pause is already set.',
     'COMMUTE_LIVE' => 'This trip cannot be deleted while one of its drives is live. End that drive first.',

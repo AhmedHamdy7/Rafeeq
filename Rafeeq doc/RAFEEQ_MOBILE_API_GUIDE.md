@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **331 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **332 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**331 endpoints live** and tested, across the 47 designed screens:
+**332 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -828,6 +828,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /places` | 4.6 Search, demands, saved searches |
 | `GET /places/suggestions` | 4.6 Search, demands, saved searches |
 | `GET /places/popular` | 4.6 Search, demands, saved searches |
+| `GET /search/commutes/preview` | 4.6 Search, demands, saved searches |
 | `GET /me/places` | 4.6 Search, demands, saved searches |
 | `POST /me/places` | 4.6 Search, demands, saved searches |
 | `PATCH /me/places/{place}` | 4.6 Search, demands, saved searches |
@@ -2409,6 +2410,31 @@ above: both directions are archived with Undo, and the riders are told and freed
 `destination[label]`, `destination[placeId]` — they change nothing about the search; they are kept
 on her recent search so the row can say "New Cairo → Smart Village" (DISCOVER-8).
 
+**Some dates (P-05):** `dates[]` (1–5 `YYYY-MM-DD` on Cairo's calendar, today to 90 days ahead,
+consecutive or not) instead of `daysMask`; only trips on those dates come back. More than 5 answers
+`422 TOO_MANY_DATES`. A seat request from such a search is one `one_ride` request per date.
+
+**Result card (P-06)** adds `fit {summary[], label, days[] {date, weekday, state: seat|full|no_drive},
+daysWithSeat, daysAsked}`, `instantBook`, `isNewDriver` and `walkMinutes` with `walkIsEstimate: true`.
+`summary` holds at most 2 codes, in order: `shortest_walk` · `earliest_arrival` · `cheapest` ·
+`all_your_days` · `your_days:{n}` · `full_on_your_days` · `waiting_list`. `label` is `best_walk` (one
+result at most: the shortest walk with a seat) · `every_day` · `waiting_list` · `cheapest` ·
+`your_morning_driver` (way-back searches: the driver of her booked morning ride) · `null`. For a
+weekly search the asked dates are the next date of each asked weekday. `instantBook` is whether she
+would be booked at once (P-12). `isNewDriver`: no visible ratings yet, show "New". The walk is an
+estimate, never a route call per result.
+
+**Nothing found (P-07):** `meta.nearestAlternative` is `{count, arriveByLocal, leaveAtLocal,
+minutesLater}` for the first of +30 and +60 minutes that has trips ("2 trips arrive by 8:30 AM ·
+Thirty minutes later"), else `null`. On a way-back search it moves `leaveAt` instead.
+
+#### `GET /search/commutes/preview` — active, profile complete
+
+The live line on the search sheet (P-05b): the same query as `GET /search/commutes` →
+`{route {km, minutes, polyline} | null, count}` ("Rehab City → Smart Village · 27 km · about 52 min ·
+Show 5 trips"). The route is cached per pair of ends and the count per criteria (5 minutes, cooled when
+supply near her start changes), so a repeat costs no provider call. Debounce changes by 300 ms.
+
 **Area search (2026-11-14):** send `origin[areaPlaceId]` and/or `destination[areaPlaceId]` (a place with
 `isArea: true` from `GET /places`) to match commutes with a suggested point or route inside that area's
 radius. `meta.scope` is `point` or `area`. Area searches are not kept in recent searches. Every result
@@ -2506,7 +2532,11 @@ stops Rafeeq being an auction on people.
 - The whole request again — exactly the `POST` body — **replaces** it (matched again, fresh
   `expiresAt`), with `paused` optional beside it.
 
-**Duplicates:** a `POST` (or full `PATCH`) with the same ends (to ~100 m), days and window as another of her live demands answers `409 DEMAND_EXISTS` with `fields.demandId: ["01…"]` — open that one.
+**Watching is idempotent (P-08):** a `POST` with the same ends (to ~100 m), days and window as one of her demands answers **`200` with that demand** (a new one is `201`); a `PATCH` that would make it equal another one cancels the edited demand and answers the other. `409 DEMAND_EXISTS` is no longer sent.
+
+**`state`** is `watching` · `paused` · `stopped` (expired or stopped by her); **`endedAt`** is when it stopped, else `null`; "Until 25 Dec" is `expiresAt`.
+
+**Watch the way back (P-08, P3.4e, P5.6g):** `POST /commute-demands {flipFromSeatRequestId}` or `{flipFromBookingId}` saves the reversed route, a way-back (`direction: return`) demand from her drop-off to her pickup area on that ride's days. `404` for somebody else's ride. The `match_found` push carries `data.criteria` (JSON of the demand's search) so the app opens its results.
 
 **`GET /commute-demands/{demand}`** — one demand, the same shape with `matchCount`. Owner only; `404` for anyone else's or a deleted one.
 
@@ -6860,6 +6890,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🔎 **Backend brief, step 5: search (P-05 → P-08). Breaking.** 🔴 `dateFrom` / `dateTo` are gone: send `dates[]` (1–5 dates, `422 TOO_MANY_DATES`). Result cards add `fit`, `instantBook`, `isNewDriver`, `walkMinutes`, `walkIsEstimate`; `meta.nearestAlternative` on an empty search. **New `GET /search/commutes/preview`** (`route`, `count`). Demands: `POST` is idempotent (`200` with the existing one; `409 DEMAND_EXISTS` is no longer sent), `state`, `endedAt`, and `flipFromSeatRequestId` / `flipFromBookingId` to watch the way back; `match_found` carries `criteria`. |
 | 2026-12-02 | 🏠 **Backend brief, step 5: Home in one bounded call, places (BC-14, P-02 → P-04, P-09).** 🔴 **`GET /home` drops** `verification`, `demandAlert`, `topMatches` and `savedSearches`, and **adds** `watching {count, items[]}` and `recentSearches[]` (P-03). 🔴 **`GET /driver/home` drops** `laterThisWeek` (see `GET /driver/drives/week`) and `stats.avgDetourMinutes`, and **adds** `badges`. Each runs at most 12 queries; the trip page at most 8, with a 60 s per-trip cache. **`GET /me/recent-searches`** is one row per route with `matchCount`, `routeMatchCount`, `demandId`, `daysMask`, `arriveByLocal`, `leaveAtLocal`, `direction`. **6 new endpoints:** `GET /places/popular`, `GET|POST|PATCH|DELETE /me/places` (`409 PLACE_KIND_TAKEN`), staging `POST /testing/places/build-popular`. The leave-now walk starts at her saved Home (going) or Work (way back). |
 | 2026-11-30 | 🧩 **Step 4 follow-ups.** A drive whose scheduled time has passed but whose declared running-late time is still ahead counts as the next drive of a delete and as a drive of a pause from that day (priced from its scheduled time). Owed rides move off a booking a pause, delete or swap frees. The push `removed_from_commute` is gone (its only sender, the driver's remove-from-all-days, was removed in BC-17). One `card.updated` version per rider per Action. |
 | 2026-11-30 | 💱 **Backend brief, step 4: re-pricing on the commission start date (BC-15).** No new endpoint. 🔴 **When staff change the commission rate or minimum on the dashboard, every future drive is re-priced with the new split** (`GET /commutes/{commute}/price`, `keepPiastres` / `feePiastres` and the plan follow); **a rider already booked keeps her seat price**, only the YuGo fee and what the driver keeps on her seat move. A nightly sweep (`pricing:reprice-future-trips`) catches any drive missed. |

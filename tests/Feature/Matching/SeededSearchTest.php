@@ -45,7 +45,7 @@ it('answers the reported request with the seeded commute, not a 500', function (
 it('skips a commute whose stored route cannot be read, instead of failing the search', function () {
     CommuteOffer::query()->firstOrFail()->forceFill(['route_polyline' => '}_p~iF~ps|U_ulL'])->saveQuietly();
 
-    Log::shouldReceive('warning')->once()->withArgs(fn (string $message) => str_contains($message, 'cannot be read'));
+    Log::shouldReceive('warning')->atLeast()->once()->withArgs(fn (string $message) => str_contains($message, 'cannot be read'));
 
     reportedSearch()->assertOk()->assertJsonPath('meta.matched', 0);
 });

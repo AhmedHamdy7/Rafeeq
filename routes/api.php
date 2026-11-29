@@ -52,6 +52,7 @@ use App\Http\Controllers\Api\V1\Search\MatchOpenedController;
 use App\Http\Controllers\Api\V1\Search\RecentSearchController;
 use App\Http\Controllers\Api\V1\Search\SavedSearchController;
 use App\Http\Controllers\Api\V1\Search\SearchController;
+use App\Http\Controllers\Api\V1\Search\SearchPreviewController;
 use App\Http\Controllers\Api\V1\Testing\TestingCasesController;
 use App\Http\Controllers\Api\V1\Testing\TestingController;
 use App\Http\Controllers\Api\V1\Testing\TestingDataController;
@@ -640,6 +641,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('users/{user}/avatar', [AvatarController::class, 'show']);
 
         Route::get('search/commutes', [SearchController::class, 'commutes']);
+        Route::get('search/commutes/preview', SearchPreviewController::class);
         Route::get('search/commutes/browse', BrowseCommutesController::class);
 
         /*

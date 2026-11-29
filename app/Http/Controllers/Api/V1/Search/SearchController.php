@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Search;
 
 use App\Domains\Matching\Actions\RecordRecentSearchAction;
 use App\Domains\Matching\Actions\SearchCommutesAction;
+use App\Domains\Matching\Support\NearestAlternative;
 use App\Domains\Matching\Support\SearchRateLimit;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
@@ -42,16 +43,17 @@ final class SearchController extends Controller
         }
 
         $response = ApiResponse::success(
-            MatchResultResource::page($results, $request->user()),
+            MatchResultResource::page($results, $request->user(), $criteria),
             meta: [
                 'matched' => count($results),
                 'areaMatched' => count($areaMatches),
                 'scope' => $criteria->isAreaSearch() ? 'area' : 'point',
+                'nearestAlternative' => $results === [] && $areaMatches === [] ? NearestAlternative::for($request->user(), $criteria) : null,
             ],
         );
 
         $payload = $response->getData(true);
-        $payload['areaMatches'] = MatchResultResource::page($areaMatches, $request->user())->resolve($request);
+        $payload['areaMatches'] = MatchResultResource::page($areaMatches, $request->user(), $criteria)->resolve($request);
 
         return $response->setData($payload);
     }

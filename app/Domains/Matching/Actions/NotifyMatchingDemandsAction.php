@@ -99,6 +99,7 @@ final readonly class NotifyMatchingDemandsAction
                         'matchKind' => $result->matchKind(),
                         'areaId' => $result->areaId,
                         'direction' => $offer->direction->value,
+                        'criteria' => json_encode(self::criteriaFor($demand)->toArray(), JSON_UNESCAPED_UNICODE) ?: null,
                     ], fn (?string $value): bool => $value !== null),
                     wording: match (true) {
                         $isReturn && $area !== null => 'match_found_return_in_area',

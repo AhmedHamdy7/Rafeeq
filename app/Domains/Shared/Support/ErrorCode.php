@@ -107,6 +107,7 @@ enum ErrorCode: string
     case ReturnNotLinked = 'RETURN_NOT_LINKED';
     case KeepNotAllowed = 'KEEP_NOT_ALLOWED';
     case PlaceKindTaken = 'PLACE_KIND_TAKEN';
+    case TooManyDates = 'TOO_MANY_DATES';
     case WaitAlreadyExtended = 'WAIT_ALREADY_EXTENDED';
     case RunningLateCap = 'RUNNING_LATE_CAP';
     case RunningLateTooLate = 'RUNNING_LATE_TOO_LATE';
@@ -488,6 +489,7 @@ enum ErrorCode: string
             // 422: fixed by choosing cash.
             self::PaymentTypeNotAvailable => 422,
 
+            self::TooManyDates,
             self::CommuteIncomplete,
             self::CommuteNotGoing,
             self::CommuteRouteInvalid,
