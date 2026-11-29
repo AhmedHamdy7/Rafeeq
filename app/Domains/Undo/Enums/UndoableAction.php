@@ -2,9 +2,9 @@
 
 namespace App\Domains\Undo\Enums;
 
+use App\Domains\Undo\Actions\RevertCommuteSwapAction;
 use App\Domains\Undo\Actions\RevertSeatRequestApproveAction;
 use App\Domains\Undo\Actions\RevertSeatRequestCounterofferAction;
-use App\Domains\Undo\Actions\RevertCommuteSwapAction;
 use App\Domains\Undo\Actions\RevertSeatRequestRejectAction;
 use App\Domains\Undo\Actions\RevertWaitlistRemoveAction;
 use App\Domains\Undo\Contracts\RevertsAction;
