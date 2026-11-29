@@ -53,6 +53,17 @@ return [
      * to a reviewer who is deciding — never a verdict about the person.
      */
     'queue' => [
+        'reason_code' => 'What is wrong',
+        'reason_side' => 'Which side',
+        'reason_codes' => [
+            'blurry' => 'Blurry photo',
+            'glare' => 'Glare on the paper',
+            'expired' => 'The paper has ended',
+            'name_mismatch' => 'Name does not match',
+            'not_a_licence' => 'Not the right paper',
+            'other' => 'Something else',
+        ],
+        'sides' => ['both' => 'Both sides', 'front' => 'Front', 'back' => 'Back'],
         'title' => 'Identity verification',
         'waiting' => '{0} Nothing waiting for review.|{1} :count person waiting.|[2,*] :count people waiting.',
         'empty' => 'The queue is empty.',

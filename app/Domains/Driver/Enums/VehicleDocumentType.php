@@ -18,6 +18,24 @@ enum VehicleDocumentType: string
     case Insurance = 'insurance';
     case Inspection = 'inspection';
 
+    case CarPhotoFront = 'car_photo_front';
+    case CarPhotoBack = 'car_photo_back';
+    case CarPhotoInside = 'car_photo_inside';
+    case CarPhotoPlate = 'car_photo_plate';
+
+    /**
+     * @return list<self>
+     */
+    public static function carPhotos(): array
+    {
+        return [self::CarPhotoFront, self::CarPhotoBack, self::CarPhotoInside, self::CarPhotoPlate];
+    }
+
+    public function isCarPhoto(): bool
+    {
+        return in_array($this, self::carPhotos(), true);
+    }
+
     /** Any of the registration images — the one car paper the five driver items need. */
     public function isRegistration(): bool
     {

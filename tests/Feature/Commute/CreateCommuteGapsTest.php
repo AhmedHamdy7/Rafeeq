@@ -285,6 +285,21 @@ it('lets a driver hold several drafts, and discards one out of the list', functi
     test()->withToken($token)->getJson('/api/v1/commutes?status=nonsense')->assertStatus(422);
 });
 
+it('shows a draft its progress and lets him start over with Undo (D-06)', function () {
+    $token = approvedDriver();
+    $id = minimalCommute($token)->json('data.id');
+
+    $draft = test()->withToken($token)->getJson('/api/v1/commutes?status=draft')->assertOk()->json('data.0');
+
+    expect($draft['stepsTotal'])->toBe(3)
+        ->and($draft['stepsDone'])->toBeInt()->toBeLessThan(3)
+        ->and($draft['missing'])->toBeArray()->not->toBeEmpty();
+
+    test()->withToken($token)->deleteJson("/api/v1/commutes/{$id}")
+        ->assertOk()
+        ->assertJsonStructure(['meta' => ['undo']]);
+});
+
 it('refuses an unknown preference key', function () {
     $token = approvedDriver();
     $id = minimalCommute($token)->json('data.id');

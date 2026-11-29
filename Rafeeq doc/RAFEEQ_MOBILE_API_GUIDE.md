@@ -1821,6 +1821,20 @@ Publishing a commute (4.5) still needs `verified:government_id`.
 **The five-item checklist your driver card is drawn from.** Reachable **without** any verification,
 on purpose: it is the screen that explains what is missing.
 
+**Four items in any order (D-07).** `groups[]` is the D1.4 list: `id_selfie` (parts `government_id`, `selfie`),
+`driving_licence`, `car_licence` (part `vehicle_registration`) and `car_photos` (parts `front` · `back` · `inside` ·
+`plate`, uploaded with `POST /driver/vehicles/{vehicle}/documents` as `type` `car_photo_front` · `car_photo_back` ·
+`car_photo_inside` · `car_photo_plate`). Each `{key, state, parts[] {key, state}, editable, editableUntil, rejection}`;
+`state` is `missing` · `added` · `checking` · `approved` · `action_needed` · `expired`. `editable` stays `true` until
+he submits (`editableUntil` is `null`: there is no deadline). The application **sends itself** when the last required
+item is added ("That's everything"); `expectedHours` (24) is how long the check takes. Car photos are accepted and
+shown but **not required** to submit yet.
+
+**Why an item was refused (D-09).** `rejection` (on each group, and on each of `items[]`) is `null` unless that item
+needs action: `{reason, reasonCode (blurry · glare · expired · name_mismatch · not_a_licence · other), side (front ·
+back · null for both), canRetake, talkToUs}`. `talkToUs` is `true` for `name_mismatch`: open the support chat
+(`POST /support/conversation/messages` with `context` naming the item, A-10) instead of the camera.
+
 ```
 { overall: "action_required", completed: 3, of: 5, licenceExpiresAt: null,
   actionItem: { key: "driving_licence", status: "action_needed", rejectionReason: "The licence photo is too blurry to read." },
@@ -2027,6 +2041,7 @@ the reviewer sets the registration expiry (PROF-30).
 | `registration_front` · `registration_back` | **The car licence, both sides (F2-4).** The only car paper required. |
 | `registration` | One image of it — what the app sent before F2-4. Still accepted and still enough on its own. |
 | `insurance` · `inspection` | Accepted, **never required**: they block nothing — not submit, approval or activate (F2-15). |
+| `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate` | The four car photo slots (D-07). Accepted, not required yet. A new photo clears a car-details refusal. |
 
 No car photos (dropped 2026-10-31).
 
@@ -2055,7 +2070,7 @@ What the Create Commute form needs before its first call. An unverified driver c
 
 The caller's own commutes, drafts included. Full shape in 4.5. `?status=` filters, comma-separated in
 any case: `?status=draft` is how a saved draft comes back. A driver can hold several drafts. A
-discarded draft is not listed. A driver with no commutes gets an empty list. 🔴 **Not the passenger's
+discarded draft is not listed. A driver with no commutes gets an empty list. Each commute carries `missing[]` (what still stands between it and publishing) and, on a draft, `stepsDone` of `stepsTotal` (3: route, days and time, car and seats; `null` once published) for "Setup · 2 of 3" (D-06). **Start over** is `DELETE /commutes/{commute}` on the draft, which answers `meta.undo` ("Old draft cleared · Undo"); the new draft starts from his saved Home and Work (`GET /me/places`). 🔴 **Not the passenger's
 detail call** — a passenger reads a commute with `GET /commutes/{commute}/public` (4.6).
 
 #### `POST /commutes` — active, profile complete
@@ -6075,7 +6090,7 @@ it is paid (driver: nothing overdue; passenger: nothing owed).
 | `payments[]` | Her last ten "I paid"s, newest first: `id`, `side`, `paymentMethodId`, `amountPiastres`, `reference` (optional, what she typed), `owedPiastres` (owed when she sent it), `status` (`pending_confirmation` · `confirmed` · `part_paid` · `rejected`), `hasReceipt`, `reasonCode` (on `part_paid` / `rejected`: `amount_short` · `unreadable` · `not_found` · `duplicate` · `wrong_recipient` · `other`), `receivedPiastres` (what arrived and came off; `null` when nothing did), `stillOwedPiastres` (owed right after the decision), `decisionNote`, `createdAt`, `decidedAt`. D5.7f reads "The screenshot shows EGP 50, and EGP 51 is owed" from `receivedPiastres` and `stillOwedPiastres`. 🔒 The receipt itself is never returned. |
 | `coupons[]` | Her last ten coupons (PAY-34): `id`, `side`, `valuePiastres`, `bookingId`, `createdAt`. Already taken off her debt. |
 | `reference` | Her own payment reference (`NOUR-2443` style), stable for ever; the InstaPay note. |
-| `paymentMethods[]` | How to pay, **in display order**, set by staff on the dashboard (Money → Payment methods) without an app release: `id` (send it back as `paymentMethodId`), `type` (`instapay` · `vodafone_cash` · anything else: show the details to copy and go to the screenshot step), `label`, `subtitle`, `payTo`, `reference` (`null` when the method has no note), `openUrl` (InstaPay: only an `https` link on `ipn.eg`; `null` → copy buttons only), `ussd` (Vodafone Cash: the dial code filled with what she owes, in whole pounds; `#` must be sent as `%23`; `null` when nothing is owed), `instructions`, `logoUrl`. Texts are in the request's language. No `feePiastres`: YuGo absorbs the transfer fee. `[]` when staff have switched every method off; on a server with the testing API on and none switched on, two test methods. |
+| `paymentMethods[]` | How to pay, **in display order**, set by staff on the dashboard (Money → Payment methods) without an app release: `id` (send it back as `paymentMethodId`), `type` (`instapay` · `vodafone_cash` · anything else: show the details to copy and go to the screenshot step), `label`, `subtitle`, `payTo`, `reference` (`null` when the method has no note), `openUrl` (InstaPay: only an `https` link on `ipn.eg`; `null` → copy buttons only), `ussd` (Vodafone Cash: the dial code filled with what she owes, in whole pounds; `#` must be sent as `%23`; `null` when nothing is owed), `instructions`, `logoUrl`, `lastUsed`. **The method she paid with last comes first** (`lastUsed: true`), then the staff order. Texts are in the request's language. No `feePiastres`: YuGo absorbs the transfer fee. `[]` when staff have switched every method off; on a server with the testing API on and none switched on, two test methods. |
 
 Each side:
 
@@ -7063,6 +7078,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🪪 **Backend brief, step 5: verification in four items, why an item was refused, draft progress (D-06, D-07, D-09).** `GET /driver/verification` adds `groups[]` (`id_selfie`, `driving_licence`, `car_licence`, `car_photos` with four named slots), each with `state`, `parts[]`, `editable`, `rejection`, and `expectedHours`. Vehicle document types `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`. Each refused item carries `rejection {reason, reasonCode, side, canRetake, talkToUs}`. `GET /commutes` adds `stepsDone`/`stepsTotal` on drafts. `GET /account/debt` lists the payment method paid with last first (`paymentMethods[].lastUsed`). |
 | 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat, reading papers (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **9 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, `POST /driver/documents/read`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
 | 2026-12-02 | 🔁 **Backend brief, step 5: change car without dropping anyone (D-36, P-32).** **2 new endpoints:** `GET /driver/vehicles/{vehicle}/seat-plan` and `POST /bookings/{booking}/seat-move/decline`. `POST /driver/vehicles/{vehicle}/activate` takes `moves[]` and `keepOldCar[]`; a moved rider gets `seat_moved`; the old car can keep a weekday (per-weekday car schedule). |
 | 2026-12-02 | 🚘 **Backend brief, step 5: driver profile, car papers, reliability (D-33, D-35, D-37, D-39).** **2 new endpoints:** `GET /driver/profile` (ETag) and `GET /driver/vehicles/{vehicle}` (`papers[]`). Paper reminders at 30 and 7 days (`daysLeft`); `paper_renewed` on an approved renewal. Reliability adds `counts`; 🔴 `events[].weight` is `full` · `light` (number in `points`); appeals take `reasonCode` and show `answerBy`. |

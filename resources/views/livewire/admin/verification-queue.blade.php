@@ -64,7 +64,19 @@
 
                         @if ($openId === $card['id'])
                             <form wire:submit="requestInfo('{{ $card['id'] }}')" class="ad-confirm">
-                                {{-- 🔒 Shown to the person verbatim, so the placeholder asks for something actionable. --}}
+                                <div class="ad-field">
+                                    <select class="ad-input" wire:model="reasonCode" aria-label="{{ __('admin.queue.reason_code') }}">
+                                        @foreach (\App\Domains\Verification\Enums\RejectionCode::cases() as $code)
+                                            <option value="{{ $code->value }}">{{ __('admin.queue.reason_codes.'.$code->value) }}</option>
+                                        @endforeach
+                                    </select>
+                                    <select class="ad-input" wire:model="reasonSide" aria-label="{{ __('admin.queue.reason_side') }}">
+                                        <option value="">{{ __('admin.queue.sides.both') }}</option>
+                                        <option value="front">{{ __('admin.queue.sides.front') }}</option>
+                                        <option value="back">{{ __('admin.queue.sides.back') }}</option>
+                                    </select>
+                                </div>
+                                                                {{-- 🔒 Shown to the person verbatim, so the placeholder asks for something actionable. --}}
                                 <div class="ad-field">
                                     <textarea class="ad-textarea" wire:model="reason" rows="3" required
                                               aria-label="{{ __('admin.queue.reason_placeholder') }}"

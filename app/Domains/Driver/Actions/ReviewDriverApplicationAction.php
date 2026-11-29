@@ -21,6 +21,7 @@ use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Verification\Actions\ReviewVerificationAction;
+use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
@@ -180,6 +181,8 @@ final readonly class ReviewDriverApplicationAction
         AdminUser $reviewer,
         VehicleRejectedItem $item,
         string $reason,
+        ?RejectionCode $code = null,
+        ?string $side = null,
     ): DriverProfile {
         $this->assertDecidable($profile);
 
@@ -189,7 +192,7 @@ final readonly class ReviewDriverApplicationAction
             ]);
         }
 
-        return DB::transaction(function () use ($profile, $vehicle, $reviewer, $item, $reason): DriverProfile {
+        return DB::transaction(function () use ($profile, $vehicle, $reviewer, $item, $reason, $code, $side): DriverProfile {
             $previous = $profile->status;
             $previousVehicleStatus = $vehicle->verification_status;
 
@@ -197,6 +200,8 @@ final readonly class ReviewDriverApplicationAction
                 'verification_status' => VehicleVerificationStatus::Rejected->value,
                 'rejected_item' => $item->value,
                 'rejection_reason' => $reason,
+                'rejection_code' => ($code ?? RejectionCode::Other)->value,
+                'rejection_side' => $side,
             ])->save();
 
             VerificationLog::create([

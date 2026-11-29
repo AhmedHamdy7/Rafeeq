@@ -2,6 +2,7 @@
 
 namespace App\Domains\Payment\Support;
 
+use App\Domains\Payment\Models\DebtPayment;
 use App\Domains\Payment\Models\FeePaymentMethod;
 use App\Domains\Shared\Support\TestAccounts;
 use App\Domains\Shared\Testing\HiddenInstapay;
@@ -36,7 +37,7 @@ final class FeePaymentMethods
     }
 
     /**
-     * @return list<array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, logoUrl: string|null}>
+     * @return list<array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, logoUrl: string|null, lastUsed: bool}>
      */
     public static function forDebt(?string $userId, int $owedPiastres, string $reference, ?string $locale = null): array
     {
@@ -51,10 +52,14 @@ final class FeePaymentMethods
             $methods = self::testMethods();
         }
 
-        return $methods
-            ->map(fn (FeePaymentMethod $method): array => self::present($method, $owedPiastres, $reference, $locale))
-            ->values()
-            ->all();
+        $last = $userId === null ? null : DebtPayment::query()->where('user_id', $userId)->whereNotNull('payment_method_id')->latest('created_at')->orderByDesc('id')->value('payment_method_id');
+        $listed = [];
+
+        foreach ($methods->sortBy(fn (FeePaymentMethod $method): int => (string) $method->key === $last ? 0 : 1)->values() as $method) {
+            $listed[] = self::present($method, $owedPiastres, $reference, $locale, (string) $method->key === $last);
+        }
+
+        return $listed;
     }
 
     public static function isAllowedOpenUrl(string $type, ?string $url): bool
@@ -75,9 +80,9 @@ final class FeePaymentMethods
     }
 
     /**
-     * @return array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, logoUrl: string|null}
+     * @return array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, logoUrl: string|null, lastUsed: bool}
      */
-    private static function present(FeePaymentMethod $method, int $owedPiastres, string $reference, string $locale): array
+    private static function present(FeePaymentMethod $method, int $owedPiastres, string $reference, string $locale, bool $lastUsed): array
     {
         $ar = $locale === 'ar';
         $amount = (string) intdiv(max(0, $owedPiastres) + 99, 100);
@@ -100,6 +105,7 @@ final class FeePaymentMethods
             'ussd' => $method->ussd_template === null || $method->ussd_template === '' || $owedPiastres <= 0 ? null : $fill($method->ussd_template),
             'instructions' => $fill($ar ? ($method->instructions_ar ?: $method->instructions) : $method->instructions),
             'logoUrl' => $method->logo_url === null || $method->logo_url === '' ? null : $method->logo_url,
+            'lastUsed' => $lastUsed,
         ];
     }
 

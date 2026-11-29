@@ -4,6 +4,7 @@ namespace App\Domains\Verification\Models;
 
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Identity\Models\User;
+use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationMethod;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
@@ -28,6 +29,7 @@ class UserVerification extends Model
     {
         return [
             'type' => VerificationType::class,
+            'rejection_code' => RejectionCode::class,
             'status' => VerificationStatus::class,
             'method' => VerificationMethod::class,
             'reviewed_at' => 'datetime',

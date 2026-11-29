@@ -17,6 +17,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Support\VehicleSettings;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Verification\Actions\ReviewVerificationAction;
+use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
@@ -64,6 +65,10 @@ class DriverApplications extends Component
     public ?string $openId = null;
 
     public string $reason = '';
+
+    public string $reasonCode = 'other';
+
+    public string $reasonSide = '';
 
     public ?string $carRejectionVehicleId = null;
 
@@ -257,6 +262,8 @@ class DriverApplications extends Component
         $this->validate([
             'reason' => ['required', 'string', 'min:10', 'max:255'],
             'carRejectionItem' => ['required', Rule::enum(VehicleRejectedItem::class)],
+            'reasonCode' => ['required', Rule::enum(RejectionCode::class)],
+            'reasonSide' => ['nullable', 'in:front,back'],
         ], attributes: ['reason' => __('admin.queue.reason')]);
 
         $profile = $this->pending($id);
@@ -270,7 +277,7 @@ class DriverApplications extends Component
         try {
             $before = ['status' => $profile->status->value, 'verification_status' => $vehicle->verification_status?->value];
 
-            $action->rejectVehicle($profile, $vehicle, $admin, $item, $this->reason);
+            $action->rejectVehicle($profile, $vehicle, $admin, $item, $this->reason, RejectionCode::from($this->reasonCode), $this->reasonSide === '' ? null : $this->reasonSide);
 
             AdminActionLog::record(
                 $admin,

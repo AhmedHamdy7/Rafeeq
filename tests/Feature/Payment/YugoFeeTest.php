@@ -116,6 +116,16 @@ it('lists the switched-on payment methods in order, filled with the amount owed 
         ->and($arabic['paymentMethods'][0]['label'])->toBe('فودافون كاش');
 });
 
+it('lists the method he paid with last first (step 5)', function () {
+    owe($this->driver->id, 5_050);
+    DebtPayment::factory()->create(['user_id' => $this->driver->id, 'payment_method_id' => 'vodafone_cash']);
+
+    $methods = feeDebt($this->driverToken)['paymentMethods'];
+
+    expect(array_column($methods, 'id'))->toBe(['vodafone_cash', 'instapay'])
+        ->and(array_column($methods, 'lastUsed'))->toBe([true, false]);
+});
+
 it('never hands the app an InstaPay link outside ipn.eg', function () {
     FeePaymentMethod::query()->where('key', 'instapay')->update(['open_url' => 'https://ipn.eg.evil.example/S/x']);
 

@@ -6,10 +6,12 @@ use App\Domains\Admin\Enums\AdminPermission;
 use App\Domains\Admin\Support\AdminActionLog;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Verification\Actions\ReviewVerificationAction;
+use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
 use App\Domains\Verification\Support\VerificationQueue as Queue;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -56,6 +58,10 @@ class VerificationQueue extends Component
     /** The reason being typed for "Ask info", per verification id. */
     public string $reason = '';
 
+    public string $reasonCode = 'other';
+
+    public string $reasonSide = '';
+
     public function mount(): void
     {
         $this->authorizeTo(AdminPermission::VerificationView);
@@ -101,6 +107,8 @@ class VerificationQueue extends Component
          */
         $this->validate([
             'reason' => ['required', 'string', 'min:10', 'max:255'],
+            'reasonCode' => ['required', Rule::enum(RejectionCode::class)],
+            'reasonSide' => ['nullable', 'in:front,back'],
         ], attributes: ['reason' => __('admin.queue.reason')]);
 
         $verification = $this->pending($id);
@@ -109,7 +117,7 @@ class VerificationQueue extends Component
         try {
             $before = ['status' => $verification->status->value];
 
-            $action->requestMoreInfo($verification, $admin, $this->reason);
+            $action->requestMoreInfo($verification, $admin, $this->reason, RejectionCode::from($this->reasonCode), $this->reasonSide === '' ? null : $this->reasonSide);
 
             AdminActionLog::record(
                 $admin,

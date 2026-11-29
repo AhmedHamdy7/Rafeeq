@@ -3,6 +3,8 @@
 namespace App\Http\Resources;
 
 use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Enums\CommuteLocationType;
+use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Support\CommuteChecklist;
@@ -78,6 +80,8 @@ final class CommuteOfferResource extends JsonResource
             'archivedAt' => $this->archived_at?->toIso8601String(),
             // What still stands between this draft and being publishable.
             'missing' => CommuteChecklist::forReview($this->resource),
+            'stepsDone' => $this->stepsDone(),
+            'stepsTotal' => 3,
             'locations' => CommuteLocationResource::collection($this->whenLoaded('locations')),
             'schedule' => new CommuteScheduleResource($this->whenLoaded('schedule')),
             'weekdays' => CommuteWeekdayResource::collection($this->whenLoaded('weekdaySchedules')),
@@ -88,5 +92,18 @@ final class CommuteOfferResource extends JsonResource
             'firstTripSkipped' => $this->when($this->resource->relationLoaded('schedule'), fn (): ?string => FirstTrips::for($this->resource)['skipped']),
             'upcomingTrips' => ScheduledTripResource::collection($this->whenLoaded('scheduledTrips')),
         ];
+    }
+
+    private function stepsDone(): ?int
+    {
+        if ($this->status !== CommuteOfferStatus::Draft || ! $this->resource->relationLoaded('locations') || ! $this->resource->relationLoaded('schedule')) {
+            return null;
+        }
+
+        $route = $this->locations->contains('type', CommuteLocationType::Origin) && $this->locations->contains('type', CommuteLocationType::Destination);
+        $days = (int) ($this->schedule?->days_mask ?? 0) > 0;
+        $seats = (int) $this->seats_total > 0 && $this->vehicle_id !== null;
+
+        return (int) $route + (int) $days + (int) $seats;
     }
 }

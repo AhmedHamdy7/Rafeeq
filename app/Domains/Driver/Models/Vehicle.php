@@ -7,6 +7,7 @@ use App\Domains\Driver\Enums\Transmission;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleTier;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
+use App\Domains\Verification\Enums\RejectionCode;
 use Database\Factories\VehicleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -28,6 +29,7 @@ class Vehicle extends Model
     {
         return [
             'registration_renewal_submitted_at' => 'datetime',
+            'rejection_code' => RejectionCode::class,
             'year' => 'integer',
             'seats' => 'integer',
             /*

@@ -590,7 +590,7 @@ final readonly class DriverHome
                 'actionItem' => $verification['actionItem'] ?? null,
             ]],
             DriverCardReason::VerificationChecking => ['checking' => [
-                'expectedHours' => 24,
+                'expectedHours' => DriverChecklist::EXPECTED_HOURS,
                 'demandCount' => $this->demandOnAwaiting($commutes),
             ]],
             DriverCardReason::FeeDue => ['debt' => ['owedPiastres' => $standing->owedPiastres(), 'dueAt' => $standing->dueAt()->toIso8601String()]],

@@ -11,6 +11,7 @@ use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
@@ -102,7 +103,7 @@ final readonly class ReviewVerificationAction
      * @param  string  $reason  shown to the person verbatim, so it has to tell
      *                          them what to do differently
      */
-    public function requestMoreInfo(UserVerification $verification, AdminUser $reviewer, string $reason): UserVerification
+    public function requestMoreInfo(UserVerification $verification, AdminUser $reviewer, string $reason, ?RejectionCode $code = null, ?string $side = null): UserVerification
     {
         $this->assertUnderReview($verification);
 
@@ -112,7 +113,7 @@ final readonly class ReviewVerificationAction
             ]);
         }
 
-        return DB::transaction(function () use ($verification, $reviewer, $reason): UserVerification {
+        return DB::transaction(function () use ($verification, $reviewer, $reason, $code, $side): UserVerification {
             // `action_needed`, not `rejected`: the person can fix this and try
             // again, and the Verification Centre shows it as a row with
             // something to do rather than a dead end.
@@ -120,6 +121,8 @@ final readonly class ReviewVerificationAction
             $verification->reviewed_by = $reviewer->id;
             $verification->reviewed_at = now();
             $verification->rejection_reason = $reason;
+            $verification->rejection_code = ($code ?? RejectionCode::Other)->value;
+            $verification->rejection_side = $side;
             $verification->save();
 
             $this->recomputeTrustLevel->execute($verification->user);

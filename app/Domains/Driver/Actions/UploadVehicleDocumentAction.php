@@ -87,6 +87,10 @@ final readonly class UploadVehicleDocumentAction
                 $this->clearRejection->execute($profile, $vehicle, VehicleRejectedItem::Registration);
             }
 
+            if ($type->isCarPhoto()) {
+                $this->clearRejection->execute($profile, $vehicle, VehicleRejectedItem::Details);
+            }
+
             return $document;
         });
     }

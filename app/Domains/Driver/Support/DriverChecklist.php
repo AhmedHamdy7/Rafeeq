@@ -11,6 +11,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Models\VehicleDocument;
 use App\Domains\Identity\Enums\AccountStatus;
 use App\Domains\Identity\Models\User;
+use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\IdentityDocument;
@@ -43,6 +44,8 @@ use Illuminate\Support\Facades\Cache;
  */
 final class DriverChecklist
 {
+    public const int EXPECTED_HOURS = 24;
+
     /**
      * @return array{
      *     overall: string,
@@ -52,6 +55,8 @@ final class DriverChecklist
      *     licenceExpiresAt: string|null,
      *     actionItem: array{key: string, status: string, rejectionReason: string|null}|null,
      *     suspensionReason: string|null,
+     *     groups: list<array{key: string, state: string, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>,
+     *     expectedHours: int,
      * }
      */
     public static function for(User $user): array
@@ -84,6 +89,7 @@ final class DriverChecklist
             foreach ($items as $index => $item) {
                 $items[$index]['status'] = 'suspended';
                 $items[$index]['rejectionReason'] = null;
+                $items[$index]['rejection'] = null;
             }
         }
 
@@ -95,6 +101,120 @@ final class DriverChecklist
             'licenceExpiresAt' => self::licenceExpiry($verifications, $profile)?->toIso8601String(),
             'actionItem' => self::actionItem($items, $profile),
             'suspensionReason' => $profile?->status === DriverProfileStatus::Suspended ? $profile->rejection_reason : null,
+            'groups' => self::groups($items, $vehicle, $profile),
+            'expectedHours' => self::EXPECTED_HOURS,
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return list<array{key: string, state: string, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>
+     */
+    private static function groups(array $items, ?Vehicle $vehicle, ?DriverProfile $profile): array
+    {
+        $byKey = [];
+
+        foreach ($items as $item) {
+            $byKey[(string) $item['key']] = $item;
+        }
+
+        $editable = $profile === null || in_array($profile->status, [DriverProfileStatus::Draft, DriverProfileStatus::Rejected], true);
+        $photos = $vehicle?->documents->filter(fn ($document): bool => $document->type->isCarPhoto())->keyBy(fn ($document): string => $document->type->value) ?? collect();
+        $photoParts = [];
+
+        foreach (VehicleDocumentType::carPhotos() as $slot) {
+            $photoParts[] = [
+                'key' => substr($slot->value, strlen('car_photo_')),
+                'state' => match (true) {
+                    ! $photos->has($slot->value) => 'missing',
+                    ($byKey['vehicle_details']['status'] ?? null) === 'approved' => 'approved',
+                    ($byKey['vehicle_details']['status'] ?? null) === 'under_review' => 'checking',
+                    default => 'added',
+                },
+            ];
+        }
+
+        $groups = [];
+
+        foreach ([
+            'id_selfie' => ['government_id', 'selfie'],
+            'driving_licence' => ['driving_licence'],
+            'car_licence' => ['vehicle_registration'],
+        ] as $key => $members) {
+            $parts = [];
+            $rejection = null;
+
+            foreach ($members as $member) {
+                $item = $byKey[$member] ?? ['status' => 'not_started'];
+                $parts[] = ['key' => $member, 'state' => self::state((string) $item['status'])];
+                $rejection ??= $item['rejection'] ?? null;
+            }
+
+            $groups[] = [
+                'key' => $key,
+                'state' => self::worst(array_column($parts, 'state')),
+                'parts' => $parts,
+                'editableUntil' => null,
+                'editable' => $editable,
+                'rejection' => $rejection,
+            ];
+        }
+
+        $groups[] = [
+            'key' => 'car_photos',
+            'state' => ($byKey['vehicle_details']['status'] ?? null) === 'action_needed' ? 'action_needed' : self::worst(array_column($photoParts, 'state')),
+            'parts' => $photoParts,
+            'editableUntil' => null,
+            'editable' => $editable,
+            'rejection' => $byKey['vehicle_details']['rejection'] ?? null,
+        ];
+
+        return $groups;
+    }
+
+    private static function state(string $status): string
+    {
+        return match ($status) {
+            'not_started' => 'missing',
+            'in_progress' => 'added',
+            'under_review' => 'checking',
+            'approved' => 'approved',
+            'expired' => 'expired',
+            default => 'action_needed',
+        };
+    }
+
+    /**
+     * @param  list<string>  $states
+     */
+    private static function worst(array $states): string
+    {
+        foreach (['action_needed', 'expired', 'missing', 'added', 'checking'] as $state) {
+            if (in_array($state, $states, true)) {
+                return $state;
+            }
+        }
+
+        return 'approved';
+    }
+
+    /**
+     * @return array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null
+     */
+    private static function rejection(bool $rejected, ?string $reason, ?RejectionCode $code, ?string $side): ?array
+    {
+        if (! $rejected) {
+            return null;
+        }
+
+        $code ??= RejectionCode::Other;
+
+        return [
+            'reason' => $reason,
+            'reasonCode' => $code->value,
+            'side' => $side,
+            'canRetake' => $code->canRetake(),
+            'talkToUs' => $code->talkToUs(),
         ];
     }
 
@@ -224,6 +344,7 @@ final class DriverChecklist
             'status' => $status,
             'rejectionReason' => $verification?->rejection_reason,
             'expiresAt' => $expiry?->toIso8601String(),
+            'rejection' => self::rejection($status === 'action_needed', $verification?->rejection_reason, $verification?->rejection_code, $verification?->rejection_side),
         ];
     }
 
@@ -271,6 +392,7 @@ final class DriverChecklist
             },
             'rejectionReason' => self::carRejection($vehicle, VehicleRejectedItem::Registration),
             'expiresAt' => $document?->expires_at?->toIso8601String(),
+            'rejection' => self::rejection($vehicle !== null && self::isRejected($vehicle, VehicleRejectedItem::Registration), $vehicle?->rejection_reason, $vehicle?->rejection_code, $vehicle?->rejection_side),
         ];
     }
 
@@ -290,6 +412,7 @@ final class DriverChecklist
             },
             'rejectionReason' => self::carRejection($vehicle, VehicleRejectedItem::Details),
             'expiresAt' => null,
+            'rejection' => self::rejection($vehicle !== null && self::isRejected($vehicle, VehicleRejectedItem::Details), $vehicle?->rejection_reason, $vehicle?->rejection_code, $vehicle?->rejection_side),
         ];
     }
 

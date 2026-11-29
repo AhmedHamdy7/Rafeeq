@@ -138,6 +138,18 @@
                                             <form wire:submit="rejectCar('{{ $application->user_id }}')" class="ad-confirm">
                                                 <p class="ad-hint" style="margin:0 0 8px">{{ __('notifications.driver_items.'.$carRejectionItem) }}</p>
                                                 <div class="ad-field">
+                                    <select class="ad-input" wire:model="reasonCode" aria-label="{{ __('admin.queue.reason_code') }}">
+                                        @foreach (\App\Domains\Verification\Enums\RejectionCode::cases() as $code)
+                                            <option value="{{ $code->value }}">{{ __('admin.queue.reason_codes.'.$code->value) }}</option>
+                                        @endforeach
+                                    </select>
+                                    <select class="ad-input" wire:model="reasonSide" aria-label="{{ __('admin.queue.reason_side') }}">
+                                        <option value="">{{ __('admin.queue.sides.both') }}</option>
+                                        <option value="front">{{ __('admin.queue.sides.front') }}</option>
+                                        <option value="back">{{ __('admin.queue.sides.back') }}</option>
+                                    </select>
+                                </div>
+                                                                                <div class="ad-field">
                                                     <textarea class="ad-textarea" wire:model="reason" rows="3" required
                                                               aria-label="{{ __('admin.queue.reason_placeholder') }}"
                                                               placeholder="{{ __('admin.queue.reason_placeholder') }}"></textarea>
