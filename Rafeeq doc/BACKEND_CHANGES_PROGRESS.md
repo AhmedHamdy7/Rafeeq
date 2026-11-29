@@ -388,7 +388,7 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 | P-09 per-trip cache | **Done** | `TripPageSnapshot` (60 s, model-event invalidation) | `TripPageTest` |
 | A-07 Activity targets | **Done** | `NotificationTargets`, `target {kind, id, card}` on every type | `ActivityTargetsTest` |
 | A-08 groups for every push type | **Done** | every `NotificationType` has a group | `ActivityTargetsTest`, `NotificationsTest` |
-| A-10 support chat | **Done** | `support_conversations`, `support_messages`, `SupportChatAction`, `GET /support/conversation`, `GET|POST /support/conversation/messages`, `support_reply`, Reverb `support.message`; dashboard **Support chat** page (`SupportChats`) | `SupportChatTest` |
+| A-10 support chat | **Done** | `app/Domains/SupportChat` (from `main`), `GET /support/chat`, `POST /support/chat/messages` (`body`, `image`, `context`), `POST /support/chat/read`, `expectedReplyMinutes`, `support_reply`, Reverb `support.message`; dashboard **Support chat** page | `SupportChatTest` |
 | P-01 Home | **Done** | `PassengerHome` | `HomeScreenTest`, `HomeJourneyStatesTest`, `AggregateBudgetTest` |
 | P-02 popular places | **Done** | `PopularPlaces` | `PopularPlacesTest` |
 | P-03 recent searches, counts | **Done** | `RecentSearches`, `SearchCounts`, `SupplyVersion` | `RecentSearchCountsTest`, `RecentSearchTest` |
@@ -466,7 +466,7 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
     both document tables, including the unused `ocr_payload` that predates D-08.
 14. **D-09:** staff pick the reason code (default `other`) and the side on the dashboard; `talkToUs` is
     `name_mismatch`.
-15. **Support chat:** read with `ticket.view`, reply with `ticket.resolve`; every reply and image opening is audited.
+15. **Support chat:** read with `ticket.view`, reply with `ticket.resolve`; every reply and image opening is audited. One *open* conversation per member: when staff close it, her next message starts a new one and the old one stays as history. A conversation is created by her first message, not by opening the screen.
 16. **Last payment method:** the method of her latest payment with a method comes first; then the staff order.
 17. **D-08 optional fields:** the server doesn't require any typed field, so a photo is never refused for a missing
     one and the reviewer can fill it in. The app should ask for all of them. Car fields are ignored on other types.
@@ -504,3 +504,26 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
   application can be submitted.
 - D-04: drag-the-line via points and "Change" on Home or Work redrawing are the existing `PUT /commutes/{id}/route`;
   no new call.
+
+## Merge of main (support chat, campaigns)
+
+`main` (2026-11-28) brought its own support chat and the dashboard campaigns.
+
+- **Kept:** `main`'s support chat (`app/Domains/SupportChat`, `2026_11_28_120000_create_support_chat_tables.php`, its
+  three `/support/chat` endpoints, dashboard page, saved replies, support hours and out-of-hours reply) and campaigns.
+- **Deleted:** the step 5 support chat: `app/Domains/Support`, `2026_12_02_101000_create_support_conversations.php`,
+  `SupportConversationController`, `SendSupportMessageRequest`, the three `/support/conversation` routes, the
+  `SupportChats` page, its view, route, menu entry and texts, and `tests/Feature/Support/SupportChatTest.php`.
+  No server outside a developer machine had run that migration (`main` and `staging` don't have it).
+- **Added to `main`'s support chat for A-10** (`2026_12_03_110000_add_context_and_image_to_support_messages.php`):
+  `context` and one `image` on a message (`body` is optional with an image), `hasImage` and `context` on every
+  message, `expectedReplyMinutes` from `support.expected_reply_minutes`, the context and photo on the dashboard,
+  audit of every reply and photo opening, and the `support_reply` outbox `dedupeKey`.
+- **`support_reply`** is in the `messages` group (A-08), so she can turn its push off. `main` had it always on.
+- **Campaigns:** `campaign_service` is in a new group, `reminders`, on by default and not locked (owner,
+  2026-11-29: service reminders alert people). `campaign_marketing` is in `news`, off by default, and as on `main`
+  it is not written to the inbox either while `news` is off. Sends go through the outbox with
+  `dedupeKey = campaign:{deliveryId}`; the delivery names its inbox row in advance so read counts still work.
+- **Left as it was:** the campaign sending hours (09:00–21:00) and batch size are constants, not dashboard settings.
+  Campaign sends share the outbox's high-priority queue with ride-day pushes, as announcements do; a large
+  campaign could delay them, so a separate queue is worth adding before the member base grows.
