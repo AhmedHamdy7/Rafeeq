@@ -377,6 +377,7 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/driver/vehicles/{vehicle}/seat-plan',
         'POST /v1/bookings/{booking}/seat-move/decline',
         'GET /v1/commutes/{commute}/road-demand',
+        'GET /v1/commutes/{commute}/road-pickups',
         'GET /v1/driver/trips-riders-need',
         'GET /v1/driver/trips-riders-need/{clusterKey}',
         'POST /v1/driver/trips-riders-need/{clusterKey}/draft',

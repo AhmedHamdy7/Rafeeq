@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Booking\Models\SeatOffer;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
@@ -74,7 +75,7 @@ it('lets a driver switch to a smaller car when every day offers fewer seats than
     expect(Vehicle::query()->whereKey($smaller->id)->value('is_active'))->toBeTruthy();
 });
 
-it('still refuses the switch when one day offers the default seats', function () {
+it('caps the default seats when a smaller car takes over and nobody loses a seat (D-36)', function () {
     $driver = approvedDriver('01020001009', 'driver');
 
     [$commuteId] = nov20Commute($driver, '01020001009', ['seatsTotal' => 3], ['perDay' => [
@@ -83,9 +84,9 @@ it('still refuses the switch when one day offers the default seats', function ()
 
     $smaller = secondApprovedCar($driver, 2);
 
-    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/vehicles/{$smaller->id}/activate")
-        ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_SEATS_EXCEED_APPROVED');
+    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/vehicles/{$smaller->id}/activate")->assertOk();
+
+    expect((int) CommuteOffer::query()->findOrFail($commuteId)->seats_total)->toBe(2);
 });
 
 function secondApprovedCar(string $token, int $seats): Vehicle

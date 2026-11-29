@@ -4,13 +4,18 @@ namespace App\Domains\Matching\Support;
 
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Matching\Jobs\RefreshDemandPoints;
 use App\Domains\Matching\Jobs\TellRidersTripIsLive;
+use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Matching\Models\DemandTrip;
 
 final class RidersNeedPublishing
 {
     public static function register(): void
     {
+        CommuteDemand::saved(fn () => RefreshDemandPoints::dispatch()->afterCommit());
+        CommuteDemand::deleted(fn () => RefreshDemandPoints::dispatch()->afterCommit());
+
         CommuteOffer::saved(function (CommuteOffer $offer): void {
             if (! $offer->wasChanged('status') || $offer->status !== CommuteOfferStatus::Active) {
                 return;

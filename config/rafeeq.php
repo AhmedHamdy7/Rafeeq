@@ -542,6 +542,9 @@ return [
          *   Beyond that a request can't be sent.
          */
         'max_pickup_points' => 3,
+        'demand_corridor_meters' => 1500,
+        'own_stops_max_added_minutes' => 10,
+        'own_stops_max_added_meters' => 5000,
         'max_dropoff_points' => 3,
         'match_radius_meters' => 1500,
         'far_radius_meters' => 3000,

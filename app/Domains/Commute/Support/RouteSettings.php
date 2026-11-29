@@ -61,6 +61,21 @@ final class RouteSettings
         return max(1, (int) self::get('commute.max_pickup_points'));
     }
 
+    public static function demandCorridorMeters(): int
+    {
+        return max(1, (int) self::get('commute.demand_corridor_meters'));
+    }
+
+    public static function ownStopsMaxAddedMinutes(): int
+    {
+        return max(0, (int) self::get('commute.own_stops_max_added_minutes'));
+    }
+
+    public static function ownStopsMaxAddedMeters(): int
+    {
+        return max(0, (int) self::get('commute.own_stops_max_added_meters'));
+    }
+
     /** The most distinct drop-off stops one commute takes — suggested by the driver, or on one day. */
     public static function maxDropoffStops(): int
     {

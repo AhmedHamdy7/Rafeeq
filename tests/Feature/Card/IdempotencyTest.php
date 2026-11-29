@@ -77,6 +77,7 @@ it('takes the header on every push-callable POST that exists today', function ()
 
     expect($routes)->toBe([
         'POST api/v1/bookings/{booking}/attendance',
+        'POST api/v1/bookings/{booking}/seat-move/decline',
         'POST api/v1/bookings/{booking}/skip',
         'POST api/v1/change-proposals/{proposal}/respond',
         'POST api/v1/driver/seat-request-groups/{group}/approve',

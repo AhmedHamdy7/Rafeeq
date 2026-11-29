@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **352 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **353 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**352 endpoints live** and tested, across the 47 designed screens:
+**353 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -825,6 +825,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /commutes/{commute}/route-preview` | 4.5 Commutes (driver) |
 | `GET /commutes/{commute}/price` | 4.5 Commutes (driver) |
 | `GET /commutes/{commute}/road-demand` | 4.5 Commutes (driver) |
+| `GET /commutes/{commute}/road-pickups` | 4.5 Commutes (driver) |
 | `GET /driver/trips-riders-need` | 4.5 Commutes (driver) |
 | `GET /driver/trips-riders-need/{clusterKey}` | 4.5 Commutes (driver) |
 | `POST /driver/trips-riders-need/{clusterKey}/draft` | 4.5 Commutes (driver) |
@@ -2252,6 +2253,18 @@ commute's existing days keep their old price until the horizon reaches new ones.
 `COMMUTE_INCOMPLETE` (422) with `error.fields.missing` (`route` or `vehicle`) when either isn't there
 yet. `VEHICLE_SEATS_NOT_APPROVED` (409) while the car has not been reviewed — nothing for the driver to
 fix, he waits for the review. The form carries on without a price; publishing is what's refused.
+
+#### `GET /commutes/{commute}/road-pickups` — active, profile complete
+
+Pickups where riders wait (D-04, D1.2): `{road {polyline, km, minutes}, suggested[] {id, label, lat, lng, riders,
+offRoadMinutes}, moreRiders, candidates[] {id, label, lat, lng, riders, addedMinutes, tooFar}, maxPickups,
+pickupsLeft}`. Points come from riders watching a road within `commute.demand_corridor_meters` (1500 m) of his,
+going toward his end, each **snapped to a public place** (a gate, mall, market or station) — never a rider's home;
+riders are counted, never named. Most riders first, then fewest minutes. Only the 6 shown are timed; `suggested` are
+on his road (≤ 1 min), `candidates` add minutes, `tooFar` past the whole-trip cap
+(`commute.own_stops_max_added_minutes` 10, `commute.own_stops_max_added_meters` 5000). `moreRiders` counts riders at
+points not shown. Adding one is `PUT /commutes/{commute}/route` with `pickups[]`. `422 COMMUTE_INCOMPLETE` without a
+start and an end.
 
 #### `GET /commutes/{commute}/road-demand` — active, profile complete
 
@@ -7078,6 +7091,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 📍 **Backend brief, step 5: pickups where riders wait (D-04).** **1 new endpoint:** `GET /commutes/{commute}/road-pickups` (suggested and candidate pickups snapped to public places, riders counted, `tooFar` past the whole-trip cap). New settings `commute.demand_corridor_meters`, `commute.own_stops_max_added_minutes`, `commute.own_stops_max_added_meters`. |
 | 2026-12-02 | 🪪 **Backend brief, step 5: verification in four items, why an item was refused, draft progress (D-06, D-07, D-09).** `GET /driver/verification` adds `groups[]` (`id_selfie`, `driving_licence`, `car_licence`, `car_photos` with four named slots), each with `state`, `parts[]`, `editable`, `rejection`, and `expectedHours`. Vehicle document types `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`. Each refused item carries `rejection {reason, reasonCode, side, canRetake, talkToUs}`. `GET /commutes` adds `stepsDone`/`stepsTotal` on drafts. `GET /account/debt` lists the payment method paid with last first (`paymentMethods[].lastUsed`). |
 | 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat, reading papers (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **9 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, `POST /driver/documents/read`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
 | 2026-12-02 | 🔁 **Backend brief, step 5: change car without dropping anyone (D-36, P-32).** **2 new endpoints:** `GET /driver/vehicles/{vehicle}/seat-plan` and `POST /bookings/{booking}/seat-move/decline`. `POST /driver/vehicles/{vehicle}/activate` takes `moves[]` and `keepOldCar[]`; a moved rider gets `seat_moved`; the old car can keep a weekday (per-weekday car schedule). |

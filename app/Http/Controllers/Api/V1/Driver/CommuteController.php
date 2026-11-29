@@ -37,6 +37,7 @@ use App\Domains\Geo\Support\DrawableRoad;
 use App\Domains\Geo\ValueObjects\Route;
 use App\Domains\Identity\Enums\Capability;
 use App\Domains\Matching\Support\RoadDemand;
+use App\Domains\Matching\Support\RoadPickups;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -560,6 +561,15 @@ final class CommuteController extends Controller
     {
         return DriverProfile::query()->whereKey($request->user()->id)->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
+    }
+
+    #[ApiErrors(ErrorCode::CommuteIncomplete, ErrorCode::NotFound)]
+    public function roadPickups(Request $request, string $commute, GeoQueryEngine $geo): JsonResponse
+    {
+        $offer = $this->owned($request, $commute);
+        $pickups = (new RoadPickups($geo))->for($offer) ?? throw DomainException::of(ErrorCode::CommuteIncomplete, fields: ['missing' => ['route']]);
+
+        return ApiResponse::success($pickups);
     }
 
     #[ApiErrors(ErrorCode::NotFound)]

@@ -78,6 +78,9 @@ final class SettingsCatalogue
         'commute.on_way_trip_minutes' => ['group' => 'commute', 'min' => 0, 'max' => 90, 'unit' => 'minutes'],
         'commute.far_trip_minutes' => ['group' => 'commute', 'min' => 0, 'max' => 90, 'unit' => 'minutes'],
         'commute.max_pickup_points' => ['group' => 'commute', 'min' => 1, 'max' => 6, 'unit' => 'stops'],
+        'commute.demand_corridor_meters' => ['group' => 'commute', 'min' => 100, 'max' => 10000, 'unit' => 'meters'],
+        'commute.own_stops_max_added_minutes' => ['group' => 'commute', 'min' => 0, 'max' => 60, 'unit' => 'minutes'],
+        'commute.own_stops_max_added_meters' => ['group' => 'commute', 'min' => 0, 'max' => 50000, 'unit' => 'meters'],
         'commute.max_dropoff_points' => ['group' => 'commute', 'min' => 1, 'max' => 6, 'unit' => 'stops'],
         'commute.schedule_lock_hours' => ['group' => 'commute', 'min' => 1, 'max' => 48, 'unit' => 'hours'],
         // D1 of 2026-11-23: a Return fits "Leave at T" when it leaves between T and T + this.

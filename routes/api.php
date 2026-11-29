@@ -455,6 +455,7 @@ Route::prefix('v1')->group(function (): void {
              */
             Route::get('{commute}/price', [CommuteController::class, 'price']);
             Route::get('{commute}/road-demand', [CommuteController::class, 'roadDemand']);
+            Route::get('{commute}/road-pickups', [CommuteController::class, 'roadPickups']);
         });
 
     /*
