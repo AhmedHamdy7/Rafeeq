@@ -867,9 +867,9 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/seat-offers` | 4.7 Seat requests and bookings |
 | `DELETE /driver/seat-offers/{offer}` | 4.7 Seat requests and bookings |
 | `GET /driver/commute-occurrences/{trip}/navigation-route` | 4.7 Seat requests and bookings |
+| `GET /driver/commutes/{commute}/change-proposals/preview` | 4.7 Seat requests and bookings |
 | `POST /driver/commutes/{commute}/change-proposals` | 4.7 Seat requests and bookings |
 | `GET /driver/change-proposals` | 4.7 Seat requests and bookings |
-| `PATCH /driver/change-proposals/{proposal}` | 4.7 Seat requests and bookings |
 | `DELETE /driver/change-proposals/{proposal}` | 4.7 Seat requests and bookings |
 | `GET /change-proposals` | 4.7 Seat requests and bookings |
 | `GET /change-proposals/{proposal}` | 4.7 Seat requests and bookings |
@@ -935,6 +935,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /groups/{group}/absences` | 4.10 Groups |
 | `POST /groups/{group}/absences` | 4.10 Groups |
 | `DELETE /groups/{group}/absences/{absence}` | 4.10 Groups |
+| `GET /groups/{group}/leave-preview` | 4.10 Groups |
 | `POST /groups/{group}/leave` | 4.10 Groups |
 | `GET /groups/{group}/members` | 4.10 Groups |
 | `GET /driver/home` | 4.11 Home aggregates |
@@ -1026,7 +1027,8 @@ fails if this list and the running routes ever disagree in either direction.
 | `DELETE /testing/content/{key}` | 4.17 Testing (staging only) |
 | `POST /testing/trips/{trip}/location/age` | 4.17 Testing (staging only) |
 | `POST /testing/push` | 4.17 Testing (staging only) |
-| `POST /testing/change-proposals/{proposal}/expire` | 4.17 Testing (staging only) |
+| `POST /testing/change-proposals/{proposal}/deadline` | 4.17 Testing (staging only) |
+| `POST /testing/change-proposals/{proposal}/effective` | 4.17 Testing (staging only) |
 | `POST /testing/seat-requests/{seatRequest}/close` | 4.17 Testing (staging only) |
 | `POST /testing/seat-requests/{seatRequest}/expire-now` | 4.17 Testing (staging only) |
 | `POST /testing/trips/{trip}/cancel-by-platform` | 4.17 Testing (staging only) |
@@ -3049,81 +3051,65 @@ can refuse a call you already built.
 **The way a published commute DOES change** is the change-proposal flow below, which exists for
 exactly this: every affected passenger has to say yes.
 
-#### Change proposals — the only way a published commute's times or stops move
+#### Change proposals — change days or times from a start date (P-31, D-29, BC-3)
 
-🔴 `PUT /commutes/{commute}/route` and `/schedule` answer `409 COMMUTE_NOT_EDITABLE` on anything
-that is not a draft, and that has not changed. To move a **published** commute's departure, promised
-arrival or advertised pickup points, the driver sends a **proposal** and every affected confirmed
-passenger must accept it (Feature 03 v5 §6).
+🔴 `PUT /commutes/{commute}/route` and `/schedule` still answer `409 COMMUTE_NOT_EDITABLE` on a published
+trip. To move its days, arrival time, way-back leave time or stops, the driver sends a **change proposal**.
+It **starts on its date** (`effectiveFrom`, at least `commute.change_notice_days` = 7 days ahead) and covers
+the whole trip: both directions when a way back is linked. Each affected rider decides for herself:
+**Keep riding** or **Leave for free**. Nobody can block it, and silence counts as leaving.
 
 | Rule | What it means for your screens |
 |---|---|
-| **One combined request** | Several fields move together because they only make sense together. There is **no partial accept** — the passenger gets `Accept all` / `Reject`. |
-| **Silence changes nothing** | A passenger who never answers blocks it indefinitely, until the proposal expires. Do not imply a timeout approves it. |
-| **One refusal ends it** | The proposal goes to `REJECTED`. The driver can revise and ask again. |
-| **A revision resets every answer** | `version` increments. An answer counts only for the version it was given on — **warn the driver before she revises**, and re-read before letting a passenger answer. |
-| **The last yes applies it immediately** | There is no separate Apply step. The response that completes unanimity returns `status: APPLIED` (`PENDING` → `APPLIED`, or → `REJECTED` / `EXPIRED`). After that, `withdrawn` answers `409 CHANGE_PROPOSAL_NOT_LIVE`. |
-| **One answer per passenger** | A recurring rider holds one booking per affected weekday; her single answer counts for **all** of them. The driver's `passengers[]` still lists one row per day. |
-| **Expires at the affected morning's departure** | `expiresAt`. A proposal about this morning is meaningless once the car has gone. |
+| **Who is asked** | A rider is affected when she has a confirmed seat from `effectiveFrom` on a direction whose time or stops change, or on a weekday the new `daysMask` drops. Riders on an untouched direction are not asked (`unaffectedLegs`). Someone who books after it was sent is asked by the next sweep. |
+| **Her deadline** | `answerBy`: 8 PM Cairo on **her own** last ride before `effectiveFrom` (any of her weekdays, either direction), or 8 PM the evening before `effectiveFrom` if she has none. She can change her answer until then. A reminder (`time_change_reminder`) goes 24 h before (`commute.change_reminder_hours`). |
+| **No answer** | At `answerBy` she is set to `leave` and gets `time_change_left`. |
+| **On `effectiveFrom`** (00:00 Cairo) | The trip's weekday template and every drive from that date get the new days, times and stops. A dropped weekday's drives are cancelled (`cancelledReason: schedule_changed`, no fee for anyone). Leavers' seats from that date are cancelled with **no fee, no warning and nothing on either record** (`cancelledReason: time_change_left`), on both directions; their membership ends after their last ride, and the freed weekdays are offered as weekly seats to everyone waiting (P-19). Keepers and the driver get `time_change_applied`. |
+| **Waiting list** | **Kept.** Everyone waiting gets `waitlist_terms_changed`; later seat offers show the new times. Only a dropped weekday's waiting entries go. |
+| **One at a time** | One `PENDING` proposal per trip (either direction): `409 CHANGE_PROPOSAL_ALREADY_OPEN`. To change it, withdraw it (`DELETE`) and send a new one. There is no revise and no `version`. |
 
-**`POST /driver/commutes/{commute}/change-proposals`** — **Request:** `scheduledTripId`, `scope`
-(`only_this_occurrence` · `all_future_on_this_weekday`), optional `effectiveFrom`, and at least one
-of `departureTime` · `promisedArrivalTime` · `pickupPoints[]` (`{lat, lng, address}`). Send
-`promisedArrivalTime`: the departure is worked out from it when the change applies. **With nobody
-confirmed on those days it applies at once**, answering `201` with `status: APPLIED`.
+Statuses: `PENDING` → `APPLIED`, or `WITHDRAWN`.
+
+**`GET /driver/commutes/{commute}/change-proposals/preview`** — the same fields as the send, as query parameters.
+Nothing is saved. → `{ affected[] { firstName, leg, weekdays[], previousPickupLocal, newPickupLocal, answerBy, answerByLocal }, unaffectedLegs[], answerBy, answerByLocal, effectiveFrom }` — one row per rider per direction ("Way back riders aren't affected · Send to 3 riders"); the top `answerBy` is the latest of the riders'. `newPickupLocal` is `null` on a weekday the change drops. First names only.
+
+**`POST /driver/commutes/{commute}/change-proposals`** — **Request:** `effectiveFrom` (`YYYY-MM-DD`), optional
+`note` (≤ 500), and at least one of `daysMask` (1–127, both directions), `arriveByLocal` (`HH:MM`, the **going**
+direction's arrival), `leaveAtLocal` (`HH:MM`, the **way back**'s leave time), `pickupPoints[]` (`{lat, lng, address}`,
+the stops of the trip in the URL). → `201`, the driver's shape below.
 
 | Refusal | When |
 |---|---|
-| `409 CHANGE_PROPOSAL_ALREADY_OPEN` | She already has one `PENDING`. Edit that one. A `REJECTED` one does not block: sending a new proposal closes it as `WITHDRAWN`. |
-| `422 COMMUTE_ROUTE_INVALID` | A pickup point is too far from the route: `fields["pickups.{index}"]`. Two checks, both against the route the commute drives today: more than **3 km** from it (`commute.far_radius_meters`), or more than the platform's detour minutes out of the way. The same refusal when the change would apply at once. |
-| `422` | Nothing actually changed, or `pickupPoints` with `only_this_occurrence`: the commute has **one** advertised route across its weekdays, so moving the stops applies to all future occurrences of that weekday. |
+| `422 CHANGE_TOO_SOON` | `effectiveFrom` is under 7 days away: `fields.earliestEffectiveFrom`. |
+| `409 CHANGE_PROPOSAL_ALREADY_OPEN` | One is already `PENDING` on this trip. |
+| `422 COMMUTE_ROUTE_INVALID` | A stop is too far from the route: `fields["pickups.{index}"]`. |
+| `409 COMMUTE_SCHEDULE_OVERLAP` | The new times clash with another of his trips. |
+| `409 COMMUTE_NOT_EDITABLE` | The trip isn't active. |
+| `422` | Nothing changes, `arriveByLocal` with no going direction, `leaveAtLocal` with no way back, or `daysMask` on a one-time trip. |
 
-**`GET /driver/change-proposals`** — her pending view, optional `?commuteId=`. Adds `affectedCount`, `acceptedCount`, and
-`passengers[]` with `bookingId`, `passengerFirstName`, `tripDate`, `pickupLabel`, `previousPickupLocal`, `newPickupLocal` and `response` of `ACCEPTED` ·
-`AWAITING_RESPONSE` · `REJECTED` · `WITHDRAWN`.
+The proposal: `id`, `commuteId`, `linkedCommuteId`, `direction`, `status`, `effectiveFrom`, `note`,
+`changes` and `previous` (each `{daysMask, weekdays[], arriveByLocal, leaveAtLocal, pickupPoints[]}`, `null` when not
+part of it), `appliedAt`, `withdrawnAt`, `createdAt`.
 
-On a **Return** proposal that moves the leave time, `changes` and `previous` also carry
-`estimatedArrivalTime` (`H:i:s`, local): the end of the route under the new and the old leave time
-on the driver's payloads, **her drop-off** on the passenger's. `null` on a Going proposal and on one
-that doesn't move the time. The passenger's proposals (`GET /change-proposals`,
-`GET /change-proposals/{proposal}`) carry **`myPickup`** `{label, previousPickupLocal,
-newPickupLocal}` (`H:i:s`), the same times the driver sees for her in `passengers[]`;
-`newPickupLocal` is `null` when the change doesn't move her pickup, and `myPickup` is `null` when her
-booking is no longer live.
+**`GET /driver/change-proposals`** — his proposals (paginated, optional `?commuteId=`, either direction). Adds
+`affectedCount`, `keepCount`, `leaveCount`, `waitingCount` and `riders[] { firstName, legs[], weekdays[], response:
+keep|waiting|leave, respondedAt, answerBy, lastRideDate }` (D5.4b "Agreed · Thu 22 Oct"). `lastRideDate` is set for
+leavers only. 🔒 First names only; never a phone, a gender or a full name.
 
-🔴 **A proposal for a day inside the lock is not refused.** That is what a proposal is for (COM-17):
-every confirmed passenger on it must accept, and with none it applies at once. The lock is
-`commute.schedule_lock_hours` before departure (12 by default, an admin setting). The driver's own
-`upcomingTrips[]` rows carry `timeLocked` (already inside the lock) and `timeLockedAt` (UTC, when it
-locks). A one-day proposal changes `tripDate`; an all-future one starts at `effectiveFrom`.
+**`DELETE /driver/change-proposals/{proposal}`** — withdraw. `409 CHANGE_PROPOSAL_NOT_LIVE` once it isn't `PENDING`.
 
-**`PATCH /driver/change-proposals/{proposal}`** — revise. Same body. Bumps `version` and **resets
-every answer**, including ones already given.
+**`GET /change-proposals`** — the `PENDING` proposals she is asked about. **`GET /change-proposals/{proposal}`** — one,
+whatever its status, for a rider who was asked; `404` for anyone else. Her shape adds `card` (A-01), `driver
+{firstName}`, `response` (`keep` · `leave` · `null`), `respondedAt`, `answerBy`, `answerByLocal`, `legs[]`, `weekdays[]`,
+`lastRideIfLeaving` (her last ride before the change), `myPickup {previousPickupLocal, newPickupLocal}` (her first ride
+from `effectiveFrom`, `Y-m-d H:i:s`; `null` once applied), `previousArrivalLocal` / `newArrivalLocal` (going) and
+`previousLeaveLocal` / `newLeaveLocal` (way back), `H:i:s`.
 
-**`DELETE /driver/change-proposals/{proposal}`** — take it back.
+**`POST /change-proposals/{proposal}/respond`** — **Request:** `response` of `keep` · `leave` (A-03 `Idempotency-Key`;
+the push's Keep riding · Leave for free buttons call it). Changeable until `answerBy`; after it, or once applied,
+`409 CHANGE_PROPOSAL_NOT_LIVE` (`fields.status`, `fields.answerBy`). The driver gets `time_change_answered`.
 
-**`GET /change-proposals`** — what the caller is being asked to agree to, with `changes` against
-`previous` for the highlighted comparison, her own `bookingId`, and `myResponse`. **`?bookingId=`**
-keeps only the ones about that booking of hers, with that `bookingId`.
-
-**`GET /change-proposals/{proposal}`** — one proposal in the same shape, **whatever its status**
-(`PENDING` · `APPLIED` · `REJECTED` · `EXPIRED` · `WITHDRAWN`), so the `change_proposal_*` pushes
-always open something. Readable by a passenger who answered it or who holds a booking on one of its
-days; `404` for anybody else. Same privacy as the list: nothing about how the others answered.
-
-**`POST /change-proposals/{proposal}/respond`** — **Request:** `response` of `accepted` ·
-`rejected` · `withdrawn` (take an acceptance back before it applies). `404` if she has no confirmed
-booking on an affected day.
-
-> 🔒 **A passenger is never told how the others answered.** No roster, no `acceptedCount`, no
-> affected count on her view. She is being asked about her own morning; who else is in the car and
-> whether they agreed is not a fact about her journey, and showing it would turn a schedule change
-> into social pressure from people she may not have met.
->
-> 🔴 **`all_future_on_this_weekday` clears the whole waiting list once applied** — and notifies
-> everybody on it (`waitlist_cleared_by_change`) to apply again, their requests moving to
-> `TERMS_CHANGED`. Even the ones that still look compatible: we cannot tell from a 07:05 application
-> whether 07:30 works for her. **Nothing is cleared if the proposal is rejected or never applies.**
+> 🔒 **A rider never sees how the others answered** — no roster or counts on her view.
 
 #### `GET /driver/seat-requests/{seatRequest}/counteroffer-options` — active, profile complete
 
@@ -3825,7 +3811,7 @@ What a decision moves:
 | Field | Meaning |
 |---|---|
 | `id`, `commuteId`, `tripId` | `tripId` is set for a trial request. |
-| `status` | `PENDING` · `APPROVED` · `REJECTED` · `WAITLISTED` · `WITHDRAWN` · `EXPIRED` · `CLOSED_DATE_PASSED` · `COMMUTE_ARCHIVED` · `COUNTEROFFERED` · `COUNTEROFFER_DECLINED` · `TERMS_CHANGED` · `ENDED`. `ENDED` means the approval outlived the membership it created — it frees the slot so the person can ask to rejoin. `EXPIRED` is now only an unanswered request on a moving car (3 minutes) or a day the driver called off; `CLOSED_DATE_PASSED` is a one-day request whose day went by; `COMMUTE_ARCHIVED` is a deleted commute. |
+| `status` | `PENDING` · `APPROVED` · `REJECTED` · `WAITLISTED` · `WITHDRAWN` · `EXPIRED` · `CLOSED_DATE_PASSED` · `COMMUTE_ARCHIVED` · `COUNTEROFFERED` · `COUNTEROFFER_DECLINED` · `ENDED`. `ENDED` means the approval outlived the membership it created — it frees the slot so the person can ask to rejoin. `EXPIRED` is now only an unanswered request on a moving car (3 minutes) or a day the driver called off; `CLOSED_DATE_PASSED` is a one-day request whose day went by; `COMMUTE_ARCHIVED` is a deleted commute. |
 | `kind` | 🔴 `seat_request` · `waitlist_application` — what she is asking for (see "A full day" above). Branch on it in both apps. |
 | `hasOtherConfirmedCommute` | Only on `GET /driver/seat-requests`; absent elsewhere. |
 | `pickup` | `{lat, lng, label, source, suggestionId, estimatedAt, estimatedLocal}` — the point she chose; `source` is `driver_suggestion` · `custom_map` · `driver_counteroffer`. `estimated*` (DISCOVER-13): when the car should reach it on the day in view — **her own view only**, `null` in the driver's. |
@@ -3917,6 +3903,8 @@ What a decision moves:
 | `cancelled_by_platform` | YuGo staff cancelled that one day. Show "Canceled by YuGo". No fee for her. Staff do it from the dashboard (ADM-09). |
 | `vehicle_replaced` | The driver replaced the car | `CANCELLED_BY_DRIVER` |
 | `swapped_out` | The driver swapped a waiting rider in for her (D-18). No fee, nothing on her record | `REMOVED_BY_SWAP` |
+| `schedule_changed` | A time change (P-31) dropped that weekday from its start date. No fee for anyone | `CANCELLED_BY_DRIVER` |
+| `time_change_left` | She left for free at a time change (P-31): her seats from its start date. No fee, nothing on either record | `CANCELLED_BY_PASSENGER` |
 | `active_trip_cancelled` | The run was stopped after it set off (`cancel-active`); read `wasAboard` and `tripCancelReason` | `ENDED_EARLY` or `CANCELLED_BY_DRIVER` |
 | `trip_expired` | The driver never started (+20 min) | `EXITED_DUE_TO_DRIVER_DELAY` |
 | `not_started` · `passed_your_stop` · `late_for_pickup` | She left with no fee because the driver let her down (`exit-without-fee`), the same values as `driverDelay` | `EXITED_DUE_TO_DRIVER_DELAY` |
@@ -4677,7 +4665,6 @@ home. There is no access level at which somebody outside the group can read it.
 | `name` | The group's name. |
 | `status` | `ACTIVE` · `PAUSED` · `DISBANDED`. |
 | `minCommitmentDaysPerWeek` | What this group expects of a recurring member. |
-| `noticePeriodDays` | How much warning a member owes before leaving. |
 | `onTimePct` | Computed from completed trips. `0` until there are any. |
 | `ridesTogetherCount` | How many mornings this group has actually shared. Show this rather than "founded 3 weeks ago". |
 | `seatsOpenNextTrip` | Seats free on the next day. |
@@ -4693,14 +4680,34 @@ home. There is no access level at which somebody outside the group can read it.
 | `status` | `active` · `notice_given` · `left` · `removed`. |
 | `committedDaysMask` | Which days this member travels. |
 | `joinedAt` / `leftAt` | |
-| `leavesOn` | The date their notice completes, when `notice_given`. |
+| `leavesOn` | Her last ride with the group, while `NOTICE_GIVEN` (she chose it when leaving); `null` otherwise. |
 | `person` | See 5.1. |
+
+#### `GET /groups/{group}/leave-preview` — active, profile complete
+
+Stop riding (P-30, P6.2). Optional `?lastRideDate=YYYY-MM-DD`. → `{ ridesLeft: [dates], lastRideDate, feePiastres }`:
+`ridesLeft` are her upcoming ride dates with this driver (this direction and its linked way back), for "Sun 18 · Tue 20 ·
+Thu 22"; `feePiastres` is what leaving after `lastRideDate` costs (no date: leaving before her next ride). It is `0`
+when the first ride she gives up is at least 12 h away (`fees.late_cancel_hours`); under that, the existing late-cancel
+rules price **that one ride** (the same figure as its `cancel-preview`). `422 LAST_RIDE_DATE_INVALID` when the date
+isn't one of `ridesLeft`.
 
 #### `POST /groups/{group}/leave` — active, profile complete
 
-Gives notice. The member stays until the notice period completes — a driver who planned her month
-around four passengers should not discover on Sunday night that one is gone. A **driver cannot
-leave her own group** (`GROUP_DRIVER_CANNOT_LEAVE`, 403); she pauses or archives the commute.
+**Request:** `reasonCode` (`times_changed` · `moved` · `found_another` · `the_ride` · `other`, required) and optional
+`lastRideDate` (one of `ridesLeft`). Her rides up to `lastRideDate` stay; every later one, on both directions, is
+cancelled at once (`cancelledReason: left_group`), free unless the first one is under 12 h away (late-cancel rules on
+that ride only). Each freed weekday is offered as a weekly seat to everyone waiting (P-19). → the membership:
+`NOTICE_GIVEN` with `leavesOn = lastRideDate` while she still has rides, `LEFT` when she keeps none; the daily
+`memberships:roll-forward` moves `NOTICE_GIVEN` to `LEFT` after her last ride.
+
+🔒 `reasonCode` is stored for YuGo staff only. The driver is never told why, and gets no push: he sees the seat free.
+
+| Refusal | When |
+|---|---|
+| `422 LAST_RIDE_DATE_INVALID` | `lastRideDate` isn't one of her rides (`fields.ridesLeft`). |
+| `409 GROUP_NOTICE_ALREADY_GIVEN` | She is already leaving (`fields.leavesOn`). |
+| `403 GROUP_DRIVER_CANNOT_LEAVE` | The driver; he pauses or deletes the trip. |
 
 #### `GET` / `POST` / `DELETE /groups/{group}/absences/{absence}` — active, profile complete, paginated
 
@@ -5534,8 +5541,12 @@ hold must still be able to read the notice that says so.
 | `commute_resumed_seat_back` | a rider who lost her seat to a pause, on resume | her seat offers (`source: driver_resume`) | `commuteId`, `fromDate` |
 | `vehicle_changing` | each booked rider when the driver activates another car (BC-7) | her booking | `bookingId`, `commuteId`, `fromDate` |
 | `commute_deleted_seat_cancelled` | passenger (**not** on any list), once per rider after the undo window | her bookings; `alternatives { count, fromDate }` on the booking | `commuteId`, `bookingId`, `fromDate` |
-| `change_proposal_received` · `_revised` · `_applied` · `_rejected` | passenger / driver | the proposal (`GET /change-proposals/{proposal}` with the `changeProposalId`, for a passenger) | `changeProposalId` (+ `bookingId` / `commuteId`) |
-| `waitlist_cleared_by_change` | passenger | the commute; **Reapply** fills the form from `GET /seat-requests/{seatRequest}` with the `seatRequestId` (status `TERMS_CHANGED`) and `GET /commutes/{commute}/public` | `commuteId`, `seatRequestId`, `changeProposalId` |
+| `time_change_received` | passenger asked about a change (P-31) | the proposal (`GET /change-proposals/{proposal}`); buttons **Keep riding** · **Leave for free** call `POST /change-proposals/{proposal}/respond` with `keep` / `leave` | `changeProposalId`, `commuteId`, `answerBy`, `effectiveFrom` |
+| `time_change_reminder` | passenger who hasn't answered, 24 h before her `answerBy` | the proposal | `changeProposalId`, `answerBy` |
+| `time_change_left` | passenger who didn't answer by `answerBy` | the proposal | `changeProposalId`, `commuteId`, `lastRideDate` |
+| `time_change_applied` | keepers and the driver, on `effectiveFrom` | the proposal (passenger) / the trip (driver) | `changeProposalId`, `commuteId` |
+| `time_change_answered` | driver (group `riders_answers`) | his proposal (`GET /driver/change-proposals`) | `changeProposalId`, `commuteId`, `response` (`keep` · `leave`) |
+| `waitlist_terms_changed` | passenger on the waiting list, on `effectiveFrom` | the request; she stays on the list | `commuteId`, `seatRequestId`, `changeProposalId`, `effectiveFrom` |
 | `departure_time_changed` | driver | that day | `scheduledTripId`, `commuteId` |
 | `match_found` | passenger | the match | `commuteId`, `demandId` |
 | `trip_starts_in_hour` · `trip_starts_soon` | `trip_starts_in_hour`: driver and each confirmed passenger; `trip_starts_soon`: passengers only | the trip | `tripId` + `bookingId` (passenger) or `commuteId` (driver) |
@@ -6031,7 +6042,7 @@ in the last 7 days (the rule takes the latest of all of them).
 Runs one scheduled job now and answers `{job, command, exitCode, output}`. It runs for the whole server, as the
 schedule does. `name`: `generate-trips`, `roll-memberships`, `match-demands`, `expire-demands`, `expire-requests`,
 `reveal-ratings`, `rating-reminders`, `trip-reminders`, `auto-finish-trips`, `sweep-delays`, `settle-cash`,
-`sweep-debts`, `warn-licences`, `stop-licences`, `warn-registrations`, `stop-registrations`. Anything else: `404`.
+`sweep-debts`, `warn-licences`, `stop-licences`, `warn-registrations`, `stop-registrations`, `proposals` (`proposals:remind-and-close`: asks late riders, reminds, closes answers at `answerBy`, applies changes due). Anything else: `404`.
 
 #### `POST /testing/attendance`
 
@@ -6162,9 +6173,9 @@ it is not `ACTIVE`: the job never expires a `PAUSED` one either, so resume it fi
 #### `POST /testing/notifications`
 
 `{ "type": "…", "data"?: { … }, "params"?: { … } }`. Writes one inbox row for the caller, and the
-push, exactly as the server would. `type` is one of `waitlist_cleared_by_change` · `seat_offered` ·
-`seats_offered_by_driver` · `change_proposal_received` · `change_proposal_revised` ·
-`change_proposal_applied` · `change_proposal_rejected` · `booking_cancelled`. `data` keys are
+push, exactly as the server would. `type` is one of `waitlist_terms_changed` · `seat_offered` ·
+`seats_offered_by_driver` · `time_change_received` · `time_change_reminder` ·
+`time_change_applied` · `time_change_left` · `booking_cancelled`. `data` keys are
 `offerId` · `seatRequestId` · `bookingId` · `changeProposalId` · `commuteId` · `tripId`, and the first
 three must be the caller's own (`422` with `fields.data.<key>` otherwise). `params` fills the text
 (`name`, `date`, `days`; defaults `Nour`, today, `3`). Answers the notification, or `null` when her
@@ -6418,9 +6429,17 @@ No body → the pickup-change row, now `status: "EXPIRED"`, with both notificati
 every-minute sweep would. The commute's driver or the passenger who asked; anybody else `404`. Only
 a `PENDING` or `SUGGESTED_ALTERNATIVE` row, else `409 PICKUP_REQUEST_NOT_PENDING`.
 
-#### `POST /testing/change-proposals/{proposal}/expire`
+#### `POST /testing/change-proposals/{proposal}/deadline`
 
-No body → the proposal as the driver's list shows it, now `status: "EXPIRED"`. The driver of the commute, or a passenger with a booking on it. Only a `PENDING` (or `REJECTED`) one, else `409 CHANGE_PROPOSAL_NOT_LIVE`. `expiresAt` becomes now, and the same sweep that runs every minute (`requests:expire`) closes it. Both sides then read it as expired on `GET /driver/change-proposals` and `GET /change-proposals/{proposal}`.
+No body. Moves every rider's `answerBy` on a `PENDING` proposal to now and runs the close step of
+`proposals:remind-and-close`: riders with no answer become `leave` and get `time_change_left`. → the driver's shape.
+The driver or a rider who was asked; anybody else `404`. `409 CHANGE_PROPOSAL_NOT_LIVE` when it isn't `PENDING`.
+
+#### `POST /testing/change-proposals/{proposal}/effective`
+
+No body. Applies a `PENDING` proposal now, exactly as the sweep does at 00:00 on `effectiveFrom` (silent riders are
+closed first): drives from `effectiveFrom` take the new days and times, leavers' seats are freed and offered, the
+waiting list is told. → the driver's shape, `status: "APPLIED"`. Same access and refusal as `/deadline`.
 
 #### `POST /testing/seat-requests/{seatRequest}/expire-now`
 
@@ -6744,6 +6763,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 🔁 **Backend brief, step 4: changing plans (P-30, P-31, D-29's change part, BC-3). Breaking.** A change proposal now covers the whole trip (both directions) and **starts on its date**: `effectiveFrom` ≥ 7 days (`422 CHANGE_TOO_SOON`), with `daysMask`, `arriveByLocal` (going), `leaveAtLocal` (way back), `pickupPoints`, `note`. Each affected rider answers **`keep` · `leave`** by her own `answerBy` (8 PM on her last ride before the change); silence is `leave`. On the date it applies to everyone, leavers' seats are freed with no fee or record (`time_change_left`), dropped weekdays are cancelled (`schedule_changed`), and the **waiting list is kept**. 🔴 **Removed:** the revise call (`PATCH` on a driver proposal), `version`, `scope`, `scheduledTripId`, `tripId`/`tripDate`, `expiresAt`, `passengers[]`, `myResponse`, `bookingId` on proposals, answers `accepted` · `rejected` · `withdrawn`, statuses `REJECTED` · `EXPIRED`, seat-request status `TERMS_CHANGED`, pushes `change_proposal_received` · `_revised` · `_applied` · `_rejected` and `waitlist_cleared_by_change`, the testing `…/expire` call on proposals. **New:** `GET /driver/commutes/{commute}/change-proposals/preview`, `riders[]` on the driver's list, the rider's `answerBy`, `myPickup`, `lastRideIfLeaving`, arrival/leave times; pushes `time_change_received` (Keep riding · Leave for free), `time_change_reminder`, `time_change_left`, `time_change_applied`, `time_change_answered`, `waitlist_terms_changed`; testing `/testing/change-proposals/{proposal}/deadline` and `/effective`, job `proposals`. **Leaving a group (P-30):** `GET /groups/{group}/leave-preview`, `POST /groups/{group}/leave {lastRideDate, reasonCode}` (`422 LAST_RIDE_DATE_INVALID`); the group notice period and `noticePeriodDays` are gone. |
 | 2026-11-30 | 🗓️ **Backend brief, step 4 (changing plans), the Manage sheet. Breaking.** **New:** `GET /commutes/{commute}/upcoming-days`, `GET /commutes/{commute}/days/{date}/cancel-preview` and `POST /commutes/{commute}/days/{date}/cancel` (a day per leg, with Undo), `GET /commutes/{commute}/pause-preview`, `GET /commutes/{commute}/delete-preview`, staging `POST /testing/commutes/{commute}/pause/apply-now` (4.5, 4.17). 🔴 **Pause takes `{ from }`**: new requests close at once, the fee is charged at the tap by notice on the first day off, drives go on until `from`, riders are not put on a waiting list, and resume after `from` offers them their weekdays back first; resume before it cancels the pause and refunds the fee. 🔴 **Delete** archives both directions with Undo; the fee is on the next drive only (free at 24 h, 10 %, 25 % under 10 h); `409 COMMUTE_LIVE` replaces `COMMUTE_TRIP_IN_PROGRESS` on delete. New errors `409 COMMUTE_NOT_PAUSABLE`, `409 COMMUTE_LIVE`, `409 CAR_CHANGE_DROPS_RIDERS`. New pushes `commute_pausing`, `commute_pause_cancelled`, `commute_resumed_seat_back`, `vehicle_changing`; `vehicle_replaced_seat_cancelled` is no longer sent, and `commute_paused_seat_cancelled` only when a trip is stopped (a lapsed paper, a suspension, unpaid fee, staff), not for the driver's own pause. 🔴 **Activating another car keeps every booking** (BC-7). The booking detail adds `card`, `displacementReason`, `pausedFrom`, `lastRideBeforePause`, `stillYours`, `alternatives` (P-32); `GET /driver/home` adds `pause` (H15). **Removed (BC-17):** the commute cancel preview with `?action=`, the per-trip "Cancel today" preview and cancel, the driver's one-rider cancel and its preview (`PATCH /bookings/{booking}/cancel` is the passenger's only), the car replace preview and the two staging pause calls. |
 | 2026-11-29 | 🚗 **Backend brief, step 3 (ride day and cash). Breaking.** 🔴 **The group attendance calls (`/groups/{group}/attendance`) are removed** (BC-17): the evening answer is **`POST /bookings/{booking}/attendance`** `{answer: "coming"}` and **`POST /bookings/{booking}/skip`** (P-22), and `nextJourney.checkIn` is `{answer, canAnswer, freeUntil, freeUntilLocal}`; `attendance` counts are over the day's riders (the driver is not counted); `GROUP_ATTENDANCE_NOT_DECLARABLE` is gone. 🔒 **The plate is sent only from 00:00 Cairo on the ride's date** (BC-16), with `vehicle.plateShownFrom`. Pushes `evening_check` (21:00), `drive_tomorrow` (22:00), `leave_now`, `leave_now_driver` (replaces the driver's `trip_starts_soon`), `driver_running_late`, `rider_cant_come_today`, `unpaid_reported`, `unpaid_dispute_decided`. Home: `driverStartLocal`, `pickup.walkMinutes`, `live.comingFromLabel` (P-21, P-24). Booking: `attendanceAnswer`, `owedRidesPiastres`, `amountToPayPiastres`, `cashStatus`, `runningLate`, `arrivedAt`/`arrivedAtLocal`/`arrivalDeltaMinutes`, `keepRiding` (P-24, P-26, P-27). Cancel preview: `freeUntil`, `percent`, `next`, and `reason: driver_running_late` (P-27, P-28). No-show: `driverArrivedAt(Local)`, `waitedMinutes`, `ordinal`; the dispute `reason` is now a code (`i_was_at_pickup` · `driver_not_at_point` · `something_else`) with `note` (P-29). New `GET /bookings/{booking}/end-early-preview` (P-25), `GET /driver/trips/{trip}/plan` (D-21), `GET /trips/{trip}/running-late-preview` and `POST /trips/{trip}/running-late` (D-23, `422 RUNNING_LATE_CAP`, `409 RUNNING_LATE_TOO_LATE`), `POST /trips/{trip}/wait-timers/{booking}/extend` (D-22, `409 WAIT_ALREADY_EXTENDED`), `GET /trips/{trip}` adds `stops`, `nextStop`, `graceEndsAt(Local)`, `POST /trips/{trip}/cash` and `POST /bookings/{booking}/unpaid-report` (D-27, `409 UNPAID_REPORT_NOT_ALLOWED`); the passenger's "I paid" is the existing debt-entry appeal (P-41). End drive leaves a rider on board open; GPS drops riders off (D-25). Live Activity `POST`/`DELETE /bookings/{booking}/live-activity` and `/trips/{trip}/live-activity` (A-05). Quick replies `GET /chat/quick-replies` and `quickReplyKey` on messages (A-06). Testing: `/testing/attendance/evening-check/run`, `/testing/trips/{trip}/leave-reminders/run`, `/testing/clock/plate-day`, `/testing/debt/entries/{entry}/appeal/decide`. |
 | 2026-11-29 | 🙋 **Backend brief, step 2 (setup and asking). Breaking.** D-03 the fee comes out of the seat price (`keepPiastres`, `feePiastres`). D-05 one setup creates both directions; the separate way-back call is gone; publishing waits for verification (`AWAITING_VERIFICATION`). D-31 ride rules. 🔴 **Every request has `answerBy`** (P-14, `422 REQUEST_TOO_LATE`, `EXPIRED`, `seat_request_expired`; `expiresAt` is gone). Both ways in one request (`withReturn`, `requestGroupId`, `returnLeg`, `/driver/seat-request-groups/{group}/approve|reject`, `409 SEAT_REQUEST_GROUPED`, `422 RETURN_NOT_LINKED`). `POST /seat-requests/{seatRequest}/seen`. Decline needs `reasonCode`. Suggest a pickup with `allowKeep`, Undo and `POST .../counteroffer/keep` (`409 KEEP_NOT_ALLOWED`); `seat_counteroffer_answered` replaces the accepted/declined pushes; `seat_counteroffered` is `pickup_suggested`. Accept has Undo and `firstRide`. Driver card `fit`, `rider`, `days`, `suggestedStop`, `?sort=best`, `meta.counts`, `meta.autoBookSuggestion`; `PATCH /commutes/{commute}/auto-book` and `rider_auto_booked`. Trip page (P-09) `driver.fullName`, `rules` as chips, `days`, `instantBook`, `linkedReturn`, `pickup`, `reviews`, `price`. `returnOptions` (P-11), pickup preview `driverStops` (P-13), Home `stack` (P-20). Testing: `POST /testing/seat-requests/{seatRequest}/expire-now`. |
@@ -6759,7 +6779,7 @@ exist, and every live endpoint must be named here.
 | 2026-11-20 | 🔧 **`GET /testing/push-log` no longer answers `500`** when a stored push token can't be decrypted or the push provider can't start. It gains `pushProviderError` and `devices[].pushTokenReadable`. Push rows can fail with `token_unreadable` (the token is cleared) or `push_provider_error: …` instead of the job crashing. `meta.pushTokens` on `POST /testing/notifications` counts the tokens before sending (4.17). |
 | 2026-11-20 | 🧪 **Patrol run requests of 2026-11-20.** 🔴 A stop more than **3 km** from the road is refused with `422 COMMUTE_ROUTE_INVALID`: on a draft (`PUT /commutes/{commute}/route`, `pickups.{index}` / `dropoffs.{index}`, measured from the road between origin and destination) and on a change proposal or a change applied at once (`pickups.{index}`, measured from the commute's current route). Switching car compares the seats each day offers: the commute's default counts only when some day has no seats of its own. Seat offers gain **`conflictingSeatRequestId`**. `nextJourney` gains **`tripSessionId`**; `GET /safety/live-shares` takes `?tripId=`. `GET /driver/eligibility` documented as it is sent: `blockers[]` are objects. Testing (4.17): `/testing/seat-requests/{seatRequest}/close` takes `EXPIRED` and `ENDED`; new `PATCH /testing/account/fields`, `POST`/`/testing/commutes/{commute}/pause` (removed 2026-11-29), `GET /testing/push-log`; `POST /testing/notifications` answers `meta` with the push facts. |
 | 2026-11-19 | 🧪 **Patrol run requests of 2026-11-19.** `nextJourney.live` is filled from the same itinerary as `GET /trips/{trip}/location`, and `driverDelay: "passed_your_stop"` also comes from the car's GPS (300 m past her stop along the route). New **`graceStartsAt` / `graceEndsAt`** on `nextJourney.live` and `GET /trips/{trip}/location`. Seat requests gain **`endedAt`** and `updatedAt`. A `REJECTED` change proposal no longer blocks a new one. `lastSearchedAt` matches on the saved filters only. 🔴 A driver's "offer to all" now gives each member **one offer per morning** in one `offerGroupId`, and accepting the group books every morning still open. Member-facing texts say YuGo. New and changed testing calls in 4.17. *Later the same day (D-0049):* pickup-change rows gain `expiresAt` / `expiredAt` and the status **`EXPIRED`** (notifications `pickup_change_expired`, `pickup_change_expired_for_driver`; testing call `POST /testing/pickup-requests/{pickupRequest}/expire`). A day cancelled by staff gives each passenger `trip_day_cancelled_by_platform` and `cancelledReason: "cancelled_by_platform"`. |
-| 2026-11-19 | 🧪 **More testing calls for Patrol (staging only, 4.17).** `POST /testing/change-proposals/{proposal}/expire`, `POST /testing/seat-requests/{seatRequest}/close`, `POST /testing/trips/{trip}/cancel-by-platform`, `POST /testing/driver/application/state`, `POST`/`DELETE /testing/driver/blocker`. A change proposal past its `expiresAt` now turns `EXPIRED` within a minute. New eligibility blocker `not_eligible` (testing only). |
+| 2026-11-19 | 🧪 **More testing calls for Patrol (staging only, 4.17).** An expire call for change proposals (replaced on 2026-11-30 by `/deadline` and `/effective`), `POST /testing/seat-requests/{seatRequest}/close`, `POST /testing/trips/{trip}/cancel-by-platform`, `POST /testing/driver/application/state`, `POST`/`DELETE /testing/driver/blocker`. A change proposal past its `expiresAt` now turns `EXPIRED` within a minute. New eligibility blocker `not_eligible` (testing only). |
 | 2026-11-17 | ⏸️ **Staff can pause a commute (C04). No new endpoint, no field changed or removed.** New `pausedReason` value **`by_staff`** and a new commute field **`pausedMessage`** (staff's text for the driver; `null` otherwise). Upcoming confirmed seats are cancelled with no fee, as with the other automatic reasons. Only staff resume it: the driver's Resume and Publish answer the existing `409 COMMUTE_INVALID_TRANSITION`, with `fields.pausedReason: ["by_staff"]`. The driver also gets a `staff_message` in the inbox. `pausedCommuteReasons` on `GET /driver/home` can carry `by_staff` (and `gender_review`). Staff warnings to a member (D20) arrive as an ordinary `staff_message` titled "A warning from RAFEEQ". |
 | 2026-11-16 | 💬 **Rating prompt and inbox text.** Every notification `body` now reads on its own without the `title`, in English and Arabic, and names the driver, passenger or day where it matters (38 types reworded; `seat_offered` and `seats_offered_by_driver` now carry the driver's name, `rating_reminder` the trip's day). Stated: a booked next commute never holds `ratingPrompt` back; `POST /testing/reset` clears the rating-prompt history; `POST /testing/bookings/{booking}/age` moves the weekly rule's "last rating". Testing: **`GET /testing/rating-prompt`** says why each recent booking is or isn't prompted. |
 | 2026-11-16 | 🎨 **Designer follow-ups of 2026-11-16.** `ratingPrompt` on `GET /home` gains `pickupLocal`, `pickupLabel` and `unusualKind` (`dispute` · `report` · `late` · `ended_early`). `GET /my-bookings` takes `groupId` and `includeCancelled=1` (with `scope=upcoming`). `sharedWithName` on live shares. `account.banned` frame shape stated (6.3). New **`409 BOOKING_NOT_RATEABLE`**. Testing: **`POST /testing/bookings/{booking}/rating-prompt`**, **`POST /testing/realtime/account-banned`**. |
