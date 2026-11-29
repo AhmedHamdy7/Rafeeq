@@ -23,6 +23,8 @@ use Carbon\CarbonInterface;
  */
 final class LinkedRiders
 {
+    private const string MEMO = 'linked-riders.links';
+
     public const string BOOKED = 'booked';
 
     public const string PENDING = 'pending';
@@ -30,7 +32,8 @@ final class LinkedRiders
     public static function forSeatRequest(SeatRequest $request): ?string
     {
         $offerId = (string) $request->commute_offer_id;
-        $date = $request->commitment === SeatRequestCommitment::OneRide ? self::dateOf($request->scheduled_trip_id) : null;
+        $known = $request->getAttributes()['request_trip_date'] ?? null;
+        $date = $request->commitment !== SeatRequestCommitment::OneRide ? null : ($known !== null ? substr((string) $known, 0, 10) : self::dateOf($request->scheduled_trip_id));
         $mask = $request->commitment === SeatRequestCommitment::OneRide ? null : $request->requested_days_mask;
 
         return self::status((string) $request->passenger_user_id, $offerId, $date, $mask === null ? null : (int) $mask);
@@ -141,7 +144,29 @@ final class LinkedRiders
         return null;
     }
 
+    /**
+     * @param  array<string, string|null>  $links
+     */
+    public static function remember(array $links): void
+    {
+        request()->attributes->set(self::MEMO, [...(array) request()->attributes->get(self::MEMO, []), ...$links]);
+    }
+
     public static function linkedId(string $offerId): ?string
+    {
+        $memo = (array) request()->attributes->get(self::MEMO, []);
+
+        if (array_key_exists($offerId, $memo)) {
+            return $memo[$offerId];
+        }
+
+        $linked = self::lookUp($offerId);
+        self::remember([$offerId => $linked]);
+
+        return $linked;
+    }
+
+    private static function lookUp(string $offerId): ?string
     {
         $offer = CommuteOffer::query()->whereKey($offerId)->first(['id', 'direction', 'return_of_commute_id']);
 

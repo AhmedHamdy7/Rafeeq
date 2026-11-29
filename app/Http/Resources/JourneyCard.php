@@ -81,6 +81,14 @@ final class JourneyCard
      */
     public static function attendance(ScheduledTrip $trip): array
     {
+        if (array_key_exists('attendance_confirmed', $trip->getAttributes())) {
+            $coming = (int) $trip->getAttribute('attendance_coming');
+            $away = (int) $trip->getAttribute('attendance_away');
+            $awaiting = max(0, (int) $trip->getAttribute('attendance_confirmed') - $coming);
+
+            return ['coming' => $coming, 'away' => $away, 'awaiting' => $awaiting, 'total' => $coming + $away + $awaiting];
+        }
+
         $bookings = $trip->relationLoaded('bookings') ? $trip->bookings : $trip->bookings()->get(['id', 'scheduled_trip_id', 'status', 'attendance_answer']);
 
         $away = $bookings->filter(fn (Booking $booking): bool => $booking->attendance_answer === AttendanceAnswer::Away)->count();

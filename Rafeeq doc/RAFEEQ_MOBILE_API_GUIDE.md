@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **325 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **331 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**325 endpoints live** and tested, across the 47 designed screens:
+**331 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -827,6 +827,11 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /matches/{match}/opened` | 4.6 Search, demands, saved searches |
 | `GET /places` | 4.6 Search, demands, saved searches |
 | `GET /places/suggestions` | 4.6 Search, demands, saved searches |
+| `GET /places/popular` | 4.6 Search, demands, saved searches |
+| `GET /me/places` | 4.6 Search, demands, saved searches |
+| `POST /me/places` | 4.6 Search, demands, saved searches |
+| `PATCH /me/places/{place}` | 4.6 Search, demands, saved searches |
+| `DELETE /me/places/{place}` | 4.6 Search, demands, saved searches |
 | `GET /saved-searches` | 4.6 Search, demands, saved searches |
 | `POST /saved-searches` | 4.6 Search, demands, saved searches |
 | `DELETE /saved-searches/{search}` | 4.6 Search, demands, saved searches |
@@ -1002,6 +1007,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /testing/seat-offers/{offer}/widen-now` | 4.17 Testing (staging only) |
 | `POST /testing/swaps/{swap}/age` | 4.17 Testing (staging only) |
 | `POST /testing/undo/{token}/expire` | 4.17 Testing (staging only) |
+| `POST /testing/places/build-popular` | 4.17 Testing (staging only) |
 | `POST /testing/commute-demands/{demand}/expire` | 4.17 Testing (staging only) |
 | `POST /testing/bookings/{booking}/dispute/decide` | 4.17 Testing (staging only) |
 | `POST /testing/incidents/{incident}/decide` | 4.17 Testing (staging only) |
@@ -2554,10 +2560,13 @@ Nothing creates these explicitly — **running a search records it**. There is n
 | `searchedAt` | When she last ran it. **The list is ordered by this**, newest first. |
 | `firstSearchedAt` | When it first appeared. Retention is measured from here. |
 | `id` | Send it to `DELETE /me/recent-searches/{search}` to remove **that one row** (DISCOVER-8). Somebody else's id answers `404`. Returns `{ "deleted": true }`. |
+| `matchCount` · `routeMatchCount` | P-03, both in one call: trips matching the whole search (route, time, days), and trips on the same route at any time and on any day. The Home switch "My usual time · Any time" picks which one to show. Counted at most every 5 minutes (`search.count_cache_seconds`) and again as soon as supply near her start changes. |
+| `demandId` | The watch on this route (P-08), or `null`. |
+| `daysMask` · `arriveByLocal` · `leaveAtLocal` · `direction` | The search's days, its arrive-by time (`HH:mm`, `null` on a leave-at search), its leave time (`HH:mm` or `null`), and `going` · `return`. |
 | `criteria.origin` / `criteria.destination` | `{lat, lng, label, placeId}` (DISCOVER-8). `label` is what she sent with the search, else the nearest catalogue place within 500 m, else `null`. The search accepts and ignores `label` / `placeId`, so the object still goes straight back. |
 
-🔴 **Running the same search again does not add a row** — it moves the existing one to the top. At
-most **20** are kept; older ones fall off.
+🔴 **One row per route** (P-03): searches with the same start and end are one row, with the latest
+criteria. At most **10** rows are returned; at most **20** searches are kept.
 
 🔴 **`DELETE` clears history and nothing else.** v5 says it twice, and it matters: her **saved
 searches** (`/saved-searches`) and her **private demands** (`/commute-demands`) survive. They are
@@ -2594,6 +2603,25 @@ nearest first.
 the places nearest that point, **closest first**, each with `distanceMetres`. Use the first one's
 `name` as the pin's `label` on a seat request (let her edit it). Empty when nothing is within
 `radiusMetres` (default 5 km).
+
+#### `GET /places/popular?lat=&lng=` — signed-in
+
+"Popular on YuGo · Smart Village · 6th of October · 18 rides" (P-02). Up to 3
+`{placeId, label, areaLabel, lat, lng, rideCount}`, most rides first. `rideCount` counts published trips
+that start within `search.popular_radius_meters` (5 km) of the point and end at that place. Built
+nightly (`places:build-popular`, 02:30 Cairo); show it only when she has no recent searches. `[]` when
+nothing is near.
+
+#### `GET /me/places` · `POST /me/places` · `PATCH /me/places/{place}` · `DELETE /me/places/{place}` — active, profile complete
+
+Her saved places (P-04): `{id, kind: home|work|other, name, label, areaLabel, lat, lng, placeId}`,
+Home first, then Work, then the rest. `POST` needs `kind`, `lat`, `lng` (and takes `name`, `label`,
+`areaLabel`, `placeId`; `name` defaults to Home, Work or Place). `PATCH` renames, moves the pin or
+changes the kind. At most one `home` and one `work`: a second answers
+`409 PLACE_KIND_TAKEN` with `fields.placeId` of the one already saved, so the app can offer to
+replace it. Synced across her phones, never shown to anybody else and never used in a person
+object. Home is where the leave-now walk starts on a going ride, Work on a way back. Somebody else's
+id answers `404`.
 
 #### `GET /places/suggestions` — signed-in
 
@@ -4765,7 +4793,6 @@ they explain.
 | Field | Meaning |
 |---|---|
 | `greetingName` | Their public first name. |
-| `verification` | `{level, of, percentage, isComplete}` — the same numbers as the Verification Centre, so the banner cannot disagree with the screen behind it. 🔴 **`null` for a passenger-only account** (PROF-12, F2-8): passengers never verify, so hide the banner. It appears once the account has the driver capability. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, so Home is one request. |
 | `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel}` (`{originLabel, destinationLabel}` on a `demand`); `stack` (P-20) is `null` unless two or more requests or offers are open: `{avatars[] {firstName, badge: accepted · needs_you · null}, counts {needsYou, waiting, accepted}, top}` (`top` is that card), so the stacked card needs no list call. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
 | `needsYouCount` | How many of her cards are `NEEDS_YOU`. |
@@ -4781,7 +4808,10 @@ they explain.
 | `nextJourney.canLeaveWithoutFee` | Show **Leave Without Fee** only when `true`. It calls `POST /bookings/{booking}/exit-without-fee` (4.9) — the same server finding, so it is never refused when this is `true`. Also `true` mid-run when the driver has not arrived 5 min after her pickup time, or the car has passed her stop. |
 | `nextJourney.checkIn` | `{answer, canAnswer, freeUntil, freeUntilLocal}` (P-22). `answer` is `coming` or `null`. Show **Yes, I'm coming** (`POST /bookings/{booking}/attendance {answer: "coming"}`) and **Skip tomorrow** (`POST /bookings/{booking}/skip`) while `canAnswer`. Skipping before `freeUntil` (12 h before departure) is free; after it, it is a late cancel. |
 | `nextJourney.driverStartLocal` | The driver's planned leave time, plus any running-late minutes (P-21): "Nour starts about 7:05 AM". |
-| `nextJourney.pickup.walkMinutes` | Walk from her request origin to the pickup, from the walk estimate (P-21). `0` when unknown. |
+| `nextJourney.pickup.walkMinutes` | Walk to the pickup, from the walk estimate (P-21). It starts at her saved **Home** place on a going ride and her saved **Work** place on a way back (P-04), else at the origin of her request; the leave-now push uses the same walk. `0` when unknown. |
+| `watching` | `{count, items[]}`: her watched routes (P-08), newest first, at most 5: `{demandId, originLabel, destinationLabel, state: watching, matchCount}`. `matchCount` counts the trips found for it that still take requests. `count` is every active watch. |
+| `recentSearches[]` | Up to 5 rows of `GET /me/recent-searches` (P-03), with both counts. Show them when she has some; otherwise show `GET /places/popular`. |
+| `canceledTrip` | Today's drive the driver cancelled after it started (owner decision 8), until the day ends or she books another: `{bookingId, tripId, commuteId, originLabel, destinationLabel, driverName, date, departureAt, departureLocal, cancelledAt, searchedFrom}`, or `null`. |
 | `nextJourney.live.comingFromLabel` | The last stop the driver passed, or his start label (P-24): "Nour is coming from Rehab Gate 10". `null` once she is on board. |
 | `nextJourney.endedAt` | When it was cancelled / expired / she exited; `null` otherwise. With `cancellationFeePiastres` (`0` → "no fee to you" / "no penalty"). |
 | `nextJourney.alternatives[]` | Up to 2, **only** on `cancelled_by_driver` / `expired` / `exited`, else `[]`: `{commuteId, tripId, departureAt, departureLocal, originLabel, destinationLabel, seatsAvailable, driver{publicFirstName}}`. The first two of `GET /bookings/{booking}/alternatives` (refreshed every 5 min); suggestions, nothing booked. "Find Alternative" opens that endpoint for the full list. |
@@ -4791,9 +4821,6 @@ they explain.
 | `nextJourney.attendance` | `{coming, away, awaiting, total}` over that day's riders: `coming` answered yes, `away` skipped the day, `awaiting` booked with no answer. The driver is not counted. |
 | `nextJourney.vehicle` | `make`, `model`, `colour`, `seats`, and `plateNumber` **only when the booking is confirmed**. |
 | `nextJourney.meetingPoint` | `null` means the standard point — which is the run's own origin, already in `originLabel`. A non-null value is a specifically agreed pickup. |
-| `demandAlert` | "**3** new commutes match your demand" — `{demandId, newMatchesCount, originLabel, destinationLabel, daysMask, arrivalTimeLocal, arrivalWindowEndLocal}` for the active demand with the most **unopened** matches, or `null` (no card). Opened = `POST /matches/{match}/opened`. Hide it on F3P-01 yourself if the design says so; the server sends it whenever there is news. |
-| `topMatches[]` | Up to 3, **ordered by score** rather than recency. Same shape as `GET /matches`, plus three Home-only fields: `demandTitle` ("New Cairo → Smart Village", `null` if the demand has no labels → "Matches your demand"), `seatsAvailable` (on the commute's soonest open day; `null` if none), `driver.completedTrips` (`0` → "New driver"). |
-| `savedSearches[]` | Up to 5 — `{id, title, lastSearchedAt}`. `lastSearchedAt` is when she last ran a point search whose origin, destination, days, arrival window, walk, detour and `minRating` equal the saved filters (other filters are ignored) ("You searched this on Tuesday"), `null` if not since saving. **No match count**: that would mean running the most expensive query in the product several times per home load. |
 
 #### `POST /bookings/{booking}/seen` — signed-in, passenger only
 
@@ -4838,7 +4865,6 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `nextRun.passengers[]` | `bookingId`, `person` (5.1), `commitment`, `requestedDaysMask`, `seatsReserved`, `pickup`, `attendanceStatus`. |
 | `nextRun.passengers[].pickup` | `{lat, lng}` exactly — she has to drive there, and she approved it. **`null` means the standard meeting point**, i.e. the run's origin. |
 | `nextRun.passengers[].attendanceStatus` | Her evening answer (`coming`), or `null` when she has not answered. A rider who skipped is no longer in the list. |
-| `laterThisWeek[]` | Up to 7 of her runs in the next 7 days after `nextRun` (TRIP-02): `{commuteId, tripId, originLabel, destinationLabel, departureAt, departureLocal, seatsTotal, seatsTaken, seatsOpen, waitlistCount}`. Labels are the full label, as on the card: ellipsise on one line. |
 | `notices[]` | Up to 5, newest first, from the last 24 h, on runs that have not left: `{kind, rejoinedWaitlist, bookingId, tripId, commuteId, person, seatsReleased, seatsOpen, departureAt, departureLocal, at}`. `kind` is `seat_opened` (a passenger cancelled or left without a fee) or `passenger_switched` (she moved to another commute). **One event, one notice:** a switch also opened a seat, offered to the waiting list automatically, and has no second `seat_opened` notice. `rejoinedWaitlist` says she is on this commute's list for that day now; always `false` on `seat_opened`. |
 | `pendingRequests.count` | **Every** waiting request, not the length of the list. A driver with eleven should see 11. |
 | `pendingRequests.items[]` | The first 5, oldest first, each a seat request (4.7) with its `passenger`. |
@@ -4849,7 +4875,7 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `pausedCommuteReasons` | Why trips are not driving, each once: `paused` (the driver paused it) or the `operationReason` of a stopped one (`debt_unpaid`, `driver_suspended`, `account_suspended`, `licence_expired`, `vehicle_suspended`, `gender_review`, `by_staff`). `pausedCommutes` counts `ACTIVE` trips whose `operation` is not `RUNNING`. Read this to choose the message: `overall` stays `verified` for a debt suspension. |
 | `stats.onTimeRate` | `null` until it has been computed from completed runs. **Show a dash, not 0%** — a 0% badge on somebody's first morning is a number nobody earned. |
 | `stats.completedTrips` | |
-| `stats.avgDetourMinutes` | Averaged over approved custom pickups. `0` is true and means nobody has one; `null` means she has no commutes at all. |
+| `badges` | The 3-tab bar (D-01): `{drives, drivesMoneyDot, profileDot}`. `drives` is `pendingRequests.count`; `drivesMoneyDot` is `true` while the YuGo fee is due or overdue; `profileDot` is `true` while a paper ends within 30 days or has ended. The later days of the week are `GET /driver/drives/week`. |
 
 #### `GET /driver/drives` — the Drives tab in one call (D-28; D5.1–D5.1d, D7.3)
 
@@ -6222,6 +6248,10 @@ No body. Makes a scheduled swap's 16 h pass now: it applies at once, exactly as 
 rider's seats free up and the chosen rider is offered them first). Only the driver of the trip. Answers the swap
 shape (`status: "APPLIED"`). An applied or undone swap is answered as it is. `404` for anybody else's.
 
+#### `POST /testing/places/build-popular`
+
+Runs the nightly "Popular on YuGo" build now (P-02). Answers `{rows}`, the number of rows kept.
+
 #### `POST /testing/undo/{token}/expire`
 
 Ends the caller's undo window at once (1.13): the side effects it held back go out now, and
@@ -6830,6 +6860,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🏠 **Backend brief, step 5: Home in one bounded call, places (BC-14, P-02 → P-04, P-09).** 🔴 **`GET /home` drops** `verification`, `demandAlert`, `topMatches` and `savedSearches`, and **adds** `watching {count, items[]}` and `recentSearches[]` (P-03). 🔴 **`GET /driver/home` drops** `laterThisWeek` (see `GET /driver/drives/week`) and `stats.avgDetourMinutes`, and **adds** `badges`. Each runs at most 12 queries; the trip page at most 8, with a 60 s per-trip cache. **`GET /me/recent-searches`** is one row per route with `matchCount`, `routeMatchCount`, `demandId`, `daysMask`, `arriveByLocal`, `leaveAtLocal`, `direction`. **6 new endpoints:** `GET /places/popular`, `GET|POST|PATCH|DELETE /me/places` (`409 PLACE_KIND_TAKEN`), staging `POST /testing/places/build-popular`. The leave-now walk starts at her saved Home (going) or Work (way back). |
 | 2026-11-30 | 🧩 **Step 4 follow-ups.** A drive whose scheduled time has passed but whose declared running-late time is still ahead counts as the next drive of a delete and as a drive of a pause from that day (priced from its scheduled time). Owed rides move off a booking a pause, delete or swap frees. The push `removed_from_commute` is gone (its only sender, the driver's remove-from-all-days, was removed in BC-17). One `card.updated` version per rider per Action. |
 | 2026-11-30 | 💱 **Backend brief, step 4: re-pricing on the commission start date (BC-15).** No new endpoint. 🔴 **When staff change the commission rate or minimum on the dashboard, every future drive is re-priced with the new split** (`GET /commutes/{commute}/price`, `keepPiastres` / `feePiastres` and the plan follow); **a rider already booked keeps her seat price**, only the YuGo fee and what the driver keeps on her seat move. A nightly sweep (`pricing:reprice-future-trips`) catches any drive missed. |
 | 2026-11-30 | 🚗 **Backend brief, step 4: the Drives tab (D-28).** **3 new endpoints:** `GET /driver/drives` (requests, today, draft, trips, week, fee, ridersNeedTrip; at most 3 rows per section with `total`; ETag/304) and the See all lists `GET /driver/drives/today` and `GET /driver/drives/week?from=` (4.11). |

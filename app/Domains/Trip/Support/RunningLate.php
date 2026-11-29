@@ -6,9 +6,7 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
-use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Enums\NavigationStopKind;
-use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -31,13 +29,16 @@ final class RunningLate
             return false;
         }
 
-        $decided = Attendance::query()
-            ->whereKey($booking->getKey())
-            ->whereNot('status', AttendanceStatus::Pending->value)
-            ->exists();
-
-        if ($decided) {
+        if (LoadedStops::attendanceDecided($booking)) {
             return false;
+        }
+
+        $loaded = LoadedStops::of($trip);
+
+        if ($loaded !== null) {
+            return ! $loaded->contains(fn (NavigationStop $stop): bool => $stop->booking_id === $booking->getKey()
+                && $stop->kind === NavigationStopKind::PassengerPickup
+                && $stop->reached_at !== null);
         }
 
         return ! NavigationStop::query()

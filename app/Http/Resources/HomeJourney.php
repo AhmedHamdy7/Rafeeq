@@ -21,6 +21,7 @@ use App\Domains\Trip\Support\RideDayTimes;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use WeakMap;
 
 /**
  * The parts of screen 9's journey card that change with the day: which state it is in, where and
@@ -75,6 +76,9 @@ final class HomeJourney
      */
     private const int PROGRESS_CEILING = 99;
 
+    /** @var WeakMap<Booking, self>|null */
+    private static ?WeakMap $made = null;
+
     /** @var Collection<int, NavigationStop> */
     private Collection $stops;
 
@@ -95,11 +99,13 @@ final class HomeJourney
         $this->stops = $booking->status === BookingStatus::Confirmed
             && $session !== null && $session->started_at !== null && ! $session->current_status->isTerminal()
             ? app(BuildNavigationItineraryAction::class)->forTrip($trip)
-            : NavigationStop::query()
-                ->where('scheduled_trip_id', $trip->getKey())
-                ->orderBy('sequence')
-                ->orderBy('id')
-                ->get(['id', 'scheduled_trip_id', 'booking_id', 'kind', 'sequence', 'leg_duration_seconds', 'reached_at', 'eta_at', 'lat', 'lng', 'label']);
+            : ($trip->relationLoaded('navigationStops')
+                ? $trip->navigationStops->sortBy([['sequence', 'asc'], ['id', 'asc']])->values()
+                : NavigationStop::query()
+                    ->where('scheduled_trip_id', $trip->getKey())
+                    ->orderBy('sequence')
+                    ->orderBy('id')
+                    ->get(['id', 'scheduled_trip_id', 'booking_id', 'kind', 'sequence', 'leg_duration_seconds', 'reached_at', 'eta_at', 'lat', 'lng', 'label']));
 
         $this->attendance = $booking->relationLoaded('attendance') ? $booking->attendance : Attendance::query()->whereKey($booking->getKey())->first();
 
@@ -122,7 +128,9 @@ final class HomeJourney
 
     public static function for(Booking $booking, SubmitRatingAction $ratings, string $viewerId): self
     {
-        return new self($booking, $booking->scheduledTrip, $ratings, $viewerId);
+        self::$made ??= new WeakMap;
+
+        return self::$made[$booking] ??= new self($booking, $booking->scheduledTrip, $ratings, $viewerId);
     }
 
     /**
@@ -457,7 +465,11 @@ final class HomeJourney
             return false;
         }
 
-        if ($this->booking->ratings()->where('reviewer_user_id', $this->viewerId)->exists()) {
+        $rated = array_key_exists('rated_by_viewer', $this->booking->getAttributes())
+            ? (bool) $this->booking->getAttribute('rated_by_viewer')
+            : $this->booking->ratings()->where('reviewer_user_id', $this->viewerId)->exists();
+
+        if ($rated) {
             return false;
         }
 

@@ -1054,6 +1054,11 @@ return [
         'refresh_batch' => 500,
     ],
 
+    'search' => [
+        'count_cache_seconds' => 300,
+        'popular_radius_meters' => 5000,
+    ],
+
     'geo' => [
         /*
          * DEPLOY-ONLY. Which routing engine answers geographic questions.

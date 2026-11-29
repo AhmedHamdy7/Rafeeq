@@ -703,6 +703,8 @@ return [
             'geo__walk_meters_per_minute' => 'سرعة المشي لتقدير وقت المشي',
             'geo__walk_detour_factor_percent' => 'معامل لفّة المشي (من الخط المستقيم للشارع)',
             'geo__walk_cache_days' => 'مدة الاحتفاظ بمسار المشي الحقيقي',
+            'search__count_cache_seconds' => 'مدة حفظ عدد نتائج البحث',
+            'search__popular_radius_meters' => 'نطاق حساب الرحلات في «الأكثر طلبًا»',
             'ui__undo_seconds' => 'مهلة التراجع بعد أي إجراء',
             'chat__opens_hours_before' => 'المحادثة بتفتح قبل القيام بـ',
             'chat__grace_minutes' => 'المحادثة بتفضل مفتوحة بعد الرحلة',

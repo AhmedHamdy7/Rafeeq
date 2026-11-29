@@ -51,19 +51,19 @@ final class ScheduledTripResource extends JsonResource
              * absent for everybody else (P-3, PAY-39). The commission rate is never sent.
              */
             'driverSharePiastres' => $this->when(
-                SeatPriceView::viewerDrivesCommute($request, $this->commute_offer_id),
+                $this->viewerDrives($request),
                 fn (): int => (int) $this->driver_share_piastres,
             ),
             'timeLocked' => $this->when(
-                SeatPriceView::viewerDrivesCommute($request, $this->commute_offer_id),
+                $this->viewerDrives($request),
                 fn (): bool => ScheduleLock::isLocked($this->resource),
             ),
             'timeLockedAt' => $this->when(
-                SeatPriceView::viewerDrivesCommute($request, $this->commute_offer_id),
+                $this->viewerDrives($request),
                 fn (): ?string => ScheduleLock::lockedFrom($this->resource)?->toIso8601String(),
             ),
             'linkedCommute' => $this->when(
-                SeatPriceView::viewerDrivesCommute($request, $this->commute_offer_id),
+                $this->viewerDrives($request),
                 fn (): ?array => LinkedDay::for($this->resource),
             ),
 
@@ -76,5 +76,14 @@ final class ScheduledTripResource extends JsonResource
              * returned from the PATCH that sets it.
              */
         ];
+    }
+
+    private function viewerDrives(Request $request): bool
+    {
+        if ($this->resource->relationLoaded('commuteOffer') && $this->resource->commuteOffer !== null) {
+            return SeatPriceView::viewerDrives($request, (string) $this->resource->commuteOffer->driver_profile_id);
+        }
+
+        return SeatPriceView::viewerDrivesCommute($request, $this->commute_offer_id);
     }
 }

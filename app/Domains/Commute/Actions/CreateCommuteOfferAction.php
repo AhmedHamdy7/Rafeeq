@@ -145,9 +145,11 @@ final readonly class CreateCommuteOfferAction
      * Chapter 4 §2: only approved vehicles are shown, and the rule is that the
      * vehicle "must be approved and active".
      */
-    public static function usableVehicle(DriverProfile $profile, string $vehicleId): Vehicle
+    public static function usableVehicle(DriverProfile $profile, string $vehicleId, ?Vehicle $loaded = null): Vehicle
     {
-        $vehicle = $profile->vehicles()->whereKey($vehicleId)->first();
+        $vehicle = $loaded !== null && $loaded->getKey() === $vehicleId && $loaded->driver_profile_id === $profile->user_id
+            ? $loaded
+            : $profile->vehicles()->whereKey($vehicleId)->first();
 
         // 404-shaped for someone else's vehicle, so a vehicle id cannot be
         // probed for existence (Bible §6, IDOR).

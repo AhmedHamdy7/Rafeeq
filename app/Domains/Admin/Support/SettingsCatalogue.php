@@ -203,6 +203,8 @@ final class SettingsCatalogue
         'geo.walk_meters_per_minute' => ['group' => 'geo', 'min' => 40, 'max' => 120, 'unit' => 'meters'],
         'geo.walk_detour_factor_percent' => ['group' => 'geo', 'min' => 100, 'max' => 200, 'unit' => 'percent'],
         'geo.walk_cache_days' => ['group' => 'geo', 'min' => 1, 'max' => 90, 'unit' => 'days'],
+        'search.count_cache_seconds' => ['group' => 'search', 'min' => 30, 'max' => 3600, 'unit' => 'seconds'],
+        'search.popular_radius_meters' => ['group' => 'search', 'min' => 500, 'max' => 20000, 'unit' => 'meters'],
         'ui.undo_seconds' => ['group' => 'ui', 'min' => 5, 'max' => 30, 'unit' => 'seconds'],
 
         'commute.first_trip_min_hours' => ['group' => 'commute', 'min' => 1, 'max' => 96, 'unit' => 'hours'],

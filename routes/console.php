@@ -279,6 +279,11 @@ Schedule::command('proposals:remind-and-close')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('places:build-popular')
+    ->dailyAt('02:30')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 /*
  * "Your commute leaves in an hour" / "…in 10 minutes", to the driver and every confirmed passenger
  * (Feature 03 files §8). Every minute, because the ten-minute one is useless five minutes late.

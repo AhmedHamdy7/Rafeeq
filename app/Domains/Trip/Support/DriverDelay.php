@@ -9,9 +9,7 @@ use App\Domains\Geo\Support\RouteRemainder;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
 use App\Domains\Trip\Actions\RecordTripLocationAction;
-use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Enums\NavigationStopKind;
-use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripWaitTimer;
 use Carbon\CarbonImmutable;
@@ -144,7 +142,7 @@ final class DriverDelay
             return app(BuildNavigationItineraryAction::class)->forTrip($trip);
         }
 
-        return NavigationStop::query()
+        return LoadedStops::of($trip) ?? NavigationStop::query()
             ->where('scheduled_trip_id', $booking->scheduled_trip_id)
             ->orderBy('sequence')
             ->orderBy('id')
@@ -202,7 +200,7 @@ final class DriverDelay
      */
     public static function reasonFor(Booking $booking, ScheduledTrip $trip): ?string
     {
-        if (Attendance::query()->whereKey($booking->getKey())->whereNot('status', AttendanceStatus::Pending->value)->exists()) {
+        if (LoadedStops::attendanceDecided($booking)) {
             return null;
         }
 

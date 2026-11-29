@@ -3,11 +3,10 @@
 namespace App\Http\Controllers\Api\V1\Search;
 
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
-use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Matching\Support\HardFilters;
 use App\Domains\Matching\Support\PassengerStanding;
+use App\Domains\Matching\Support\TripPageSnapshot;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
@@ -34,9 +33,6 @@ use Illuminate\Http\Request;
  */
 final class CommuteDetailController extends Controller
 {
-    /** How many upcoming days to list — about four weeks of a weekday commute. */
-    private const int UPCOMING_DAYS = 20;
-
     #[ApiErrors(ErrorCode::NotFound)]
     public function show(Request $request, string $commute): JsonResponse
     {
@@ -47,32 +43,21 @@ final class CommuteDetailController extends Controller
          * 404, never 403 — a refusal would confirm the commute exists and what it is. A women-only
          * commute is SHOWN to everybody (C-11); asking for a seat on one is decided when she asks.
          */
-        $offer = HardFilters::applyEligibility(CommuteOffer::query()->whereKey($commute), $viewer)
+        $visible = HardFilters::applyEligibility(CommuteOffer::query()->whereKey($commute), $viewer)
             ->where('status', CommuteOfferStatus::Active->value)
-            ->with([
-                'locations.place',
-                'schedule',
-                'rules',
-                'vehicle',
-                'driverProfile.user.stats',
-                'driverProfile.user.verifications',
-            ])
-            ->first()
-            ?? throw DomainException::of(ErrorCode::NotFound);
+            ->exists();
 
-        $upcoming = ScheduledTrip::query()
-            ->where('commute_offer_id', $offer->id)
-            ->where('status', ScheduledTripStatus::Scheduled->value)
-            ->where('departure_at', '>', now())
-            ->with('commuteOffer')
-            ->orderBy('departure_at')
-            ->limit(self::UPCOMING_DAYS)
-            ->get();
+        $page = $visible ? TripPageSnapshot::for($commute) : null;
+
+        if ($page === null) {
+            throw DomainException::of(ErrorCode::NotFound);
+        }
 
         return ApiResponse::success(new PassengerCommuteResource(
-            $offer,
-            $upcoming->all(),
-            PassengerStanding::for($viewer, $upcoming),
+            $page->offer,
+            $page->upcoming,
+            PassengerStanding::for($viewer, $page->upcoming),
+            $page,
         ));
     }
 }

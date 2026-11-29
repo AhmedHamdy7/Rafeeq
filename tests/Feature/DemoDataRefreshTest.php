@@ -30,10 +30,10 @@ beforeEach(function () {
     $this->omar = User::query()->where('phone_e164', '+201014531739')->sole();
 });
 
-it('gives a fresh demo environment matches on Home', function () {
+it('gives a fresh demo environment a watched route with matches on Home', function () {
     $this->actingAs($this->omar, 'sanctum')->getJson('/api/v1/home')
         ->assertOk()
-        ->assertJsonPath('data.topMatches', fn (array $matches) => count($matches) >= 1);
+        ->assertJsonPath('data.watching.items', fn (array $items) => collect($items)->sum('matchCount') >= 1);
 });
 
 it('puts a tester whose trips are all in the past back on an upcoming one', function () {
@@ -115,7 +115,6 @@ it('seeds every Driver Home state through the real flows, and resets them when r
         ->and($home('F3D-08-REJOINED')['notices'][0]['rejoinedWaitlist'])->toBeTrue()
         ->and($home('F3D-08-LEFT')['notices'][0]['rejoinedWaitlist'])->toBeFalse()
         ->and($home('NO-PROMISE')['nextRun']['promisedArrivalLocal'])->toBeNull()
-        ->and(collect($home('LATER-WAITLIST')['laterThisWeek'])->pluck('waitlistCount')->unique()->sort()->values()->all())->toBe([0, 1])
         ->and($home('SAME-PERSON-TWO-DAYS')['waitlist']['count'])->toBe(1)
         ->and($home('NO-COMMUTES')['nextRun'])->toBeNull()
         ->and($home('NO-COMMUTES')['verification']['overall'])->toBe('verified')

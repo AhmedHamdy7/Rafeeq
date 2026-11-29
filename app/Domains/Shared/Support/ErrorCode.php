@@ -106,6 +106,7 @@ enum ErrorCode: string
     case LastRideDateInvalid = 'LAST_RIDE_DATE_INVALID';
     case ReturnNotLinked = 'RETURN_NOT_LINKED';
     case KeepNotAllowed = 'KEEP_NOT_ALLOWED';
+    case PlaceKindTaken = 'PLACE_KIND_TAKEN';
     case WaitAlreadyExtended = 'WAIT_ALREADY_EXTENDED';
     case RunningLateCap = 'RUNNING_LATE_CAP';
     case RunningLateTooLate = 'RUNNING_LATE_TOO_LATE';
@@ -469,6 +470,7 @@ enum ErrorCode: string
             self::CommuteTripInProgress,
             self::CommutePaused,
             self::KeepNotAllowed,
+            self::PlaceKindTaken,
             self::CommuteNotTakingRequests,
             self::CommuteNotPausable,
             self::CommuteLive,

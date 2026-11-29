@@ -15,15 +15,14 @@ use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Matching\Support\TripPage;
-use App\Domains\Rating\Enums\ModerationStatus;
-use App\Domains\Rating\Enums\RatingDirection;
-use App\Domains\Rating\Enums\RatingSubject;
+use App\Domains\Matching\Support\TripPageSnapshot;
 use App\Domains\Rating\Models\Rating;
-use App\Domains\Rating\Support\RatingSummary;
+use App\Domains\Rating\Models\ReviewReport;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /**
  * A commute as a passenger reads it before asking for a seat (DISCOVER-1, handoff B-1).
@@ -44,6 +43,7 @@ final class PassengerCommuteResource extends JsonResource
         CommuteOffer $offer,
         private readonly array $upcoming,
         private readonly PassengerStanding $standing,
+        private readonly TripPageSnapshot $page,
     ) {
         parent::__construct($offer);
     }
@@ -140,7 +140,7 @@ final class PassengerCommuteResource extends JsonResource
             'rules' => RideRules::forOffer($offer)->chips(),
             'days' => TripPage::days($offer, $this->upcoming),
             'instantBook' => TripPage::instantBook($offer, $request->user()),
-            'linkedReturn' => TripPage::linkedReturn($offer),
+            'linkedReturn' => $this->linkedReturn(),
             'pickup' => TripPage::pickup(
                 $geo,
                 $offer,
@@ -151,18 +151,8 @@ final class PassengerCommuteResource extends JsonResource
                     : null,
             ),
             'reviews' => [
-                'summary' => RatingSummary::of((string) $offer->driver_profile_id, RatingSubject::Driver),
-                'items' => PublicReviewResource::collection(Rating::query()
-                    ->visible()
-                    ->where('reviewed_user_id', $offer->driver_profile_id)
-                    ->where('direction', RatingDirection::PassengerToDriver->value)
-                    ->where('moderation_status', '!=', ModerationStatus::Hidden->value)
-                    ->with(['tags', 'reviewer:id,public_first_name'])
-                    ->withExists(['reports as reported_by_me' => fn ($reports) => $reports->where('reporter_id', $request->user()?->id)])
-                    ->latest('visible_at')
-                    ->orderByDesc('id')
-                    ->limit(2)
-                    ->get()),
+                'summary' => $this->reviewSummary(),
+                'items' => PublicReviewResource::collection($this->reviewsFor($request)),
             ],
             'price' => ['pricePiastres' => $offer->seat_price_piastres === null ? null : (int) $offer->seat_price_piastres],
             'requestEligibility' => RequestEligibility::for($request->user(), $offer),
@@ -175,7 +165,7 @@ final class PassengerCommuteResource extends JsonResource
             ],
             'driver' => [
                 ...PersonSummary::for($driver->user, $request->user(), asDriver: true),
-                ...TripPage::driver($offer),
+                ...$this->driverFacts(),
                 'completedTrips' => $driver->completed_trips_count,
             ],
         ];
@@ -256,5 +246,47 @@ final class PassengerCommuteResource extends JsonResource
             'lat' => (float) $location->lat,
             'lng' => (float) $location->lng,
         ];
+    }
+
+    /**
+     * @return Collection<int, Rating>
+     */
+    private function reviewsFor(Request $request): Collection
+    {
+        $reviews = $this->page->reviews;
+        $viewer = $request->user()?->id;
+        $reported = $reviews->isEmpty() || $viewer === null
+            ? []
+            : ReviewReport::query()->whereIn('rating_id', $reviews->pluck('id'))->where('reporter_id', $viewer)->pluck('rating_id')->map(fn ($id): string => (string) $id)->all();
+
+        foreach ($reviews as $review) {
+            $review->setAttribute('reported_by_me', in_array((string) $review->id, $reported, true));
+        }
+
+        return $reviews;
+    }
+
+    /**
+     * @return array{commuteId: string, leaveAtLocal: ?string, daysMask: int, pricePiastres: ?int, days: list<array{weekday: string, state: string, nextDate: ?string}>}|null
+     */
+    private function linkedReturn(): ?array
+    {
+        return $this->page->linkedReturn;
+    }
+
+    /**
+     * @return array{average: float|null, count: int, tags: list<array{key: string, label: string, count: int}>}
+     */
+    private function reviewSummary(): array
+    {
+        return $this->page->reviewSummary;
+    }
+
+    /**
+     * @return array{fullName: ?string, drivingSince: ?string, isNew: bool, joinedMonth: ?string, checks: list<string>}
+     */
+    private function driverFacts(): array
+    {
+        return $this->page->driver;
     }
 }

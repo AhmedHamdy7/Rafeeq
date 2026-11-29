@@ -54,8 +54,8 @@ final readonly class DebtStanding
         $current = SettlementWeek::current();
         $severeFrom = SettlementWeek::shift($current, -(DebtSettings::weeksBeforeSuspension() - 1));
 
-        $overdue = max(0, $balance - self::addedSince($userId, $side, $current));
-        $severe = max(0, $balance - self::addedSince($userId, $side, $severeFrom));
+        $overdue = max(0, $balance - self::addedSince($userId, $side, $current, $balance));
+        $severe = max(0, $balance - self::addedSince($userId, $side, $severeFrom, $balance));
 
         [$oldest, $lateFees] = self::oldestUnpaid($userId, $side, $balance);
 
@@ -100,8 +100,12 @@ final readonly class DebtStanding
     /**
      * Everything that ADDED to the debt in this week or later.
      */
-    private static function addedSince(string $userId, DebtSide $side, string $weekOf): int
+    private static function addedSince(string $userId, DebtSide $side, string $weekOf, int $balance = 1): int
     {
+        if ($balance <= 0) {
+            return 0;
+        }
+
         return (int) DebtEntry::query()
             ->where('user_id', $userId)
             ->where('side', $side->value)

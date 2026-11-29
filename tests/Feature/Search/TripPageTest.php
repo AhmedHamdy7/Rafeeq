@@ -6,8 +6,8 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\QueryBudget;
 
 beforeEach(function () {
     Storage::fake('documents');
@@ -72,7 +72,7 @@ it('says instantBook per passenger for the four rule cases', function () {
 
     expect(tripPage($this->paxToken, $this->goingId)['instantBook'])->toBeFalse();
 
-    CommuteOffer::query()->whereKey($this->goingId)->update(['auto_book_enabled' => true]);
+    CommuteOffer::query()->findOrFail($this->goingId)->forceFill(['auto_book_enabled' => true])->save();
     expect(tripPage($this->paxToken, $this->goingId)['instantBook'])->toBeTrue();
 
     $pax = User::query()->where('phone_e164', '+201112223344')->sole();
@@ -98,9 +98,7 @@ it('reads the page within the detail budget', function () {
     publishTripPage($this->driverToken, $this->goingId, withReturn: true);
     tripPage($this->paxToken, $this->goingId);
 
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    tripPage($this->paxToken, $this->goingId);
+    $queries = QueryBudget::aggregateQueries(QueryBudget::capture(fn () => tripPage($this->paxToken, $this->goingId)));
 
-    expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(aggregateQueryBudget('/commutes/{id}/public'));
+    expect(count($queries))->toBeLessThanOrEqual(aggregateQueryBudget('/commutes/{id}/public'), implode("\n", array_column($queries, 'sql')));
 });

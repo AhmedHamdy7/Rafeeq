@@ -51,4 +51,26 @@ final class Geohash
 
         return $hash;
     }
+
+    /**
+     * @return list<string>
+     */
+    public static function cover(Coordinate $center, int $radiusMeters, int $precision): array
+    {
+        $lngBits = intdiv($precision * 5 + 1, 2);
+        $latBits = intdiv($precision * 5, 2);
+        $cellLat = 180.0 / (2 ** $latBits);
+        $cellLng = 360.0 / (2 ** $lngBits);
+        $dLat = $radiusMeters / 111_320.0;
+        $dLng = $radiusMeters / (111_320.0 * max(0.01, cos(deg2rad($center->lat))));
+        $cells = [];
+
+        for ($lat = $center->lat - $dLat; $lat <= $center->lat + $dLat + $cellLat / 2; $lat += $cellLat / 2) {
+            for ($lng = $center->lng - $dLng; $lng <= $center->lng + $dLng + $cellLng / 2; $lng += $cellLng / 2) {
+                $cells[self::encode(new Coordinate(min(90.0, max(-90.0, $lat)), min(180.0, max(-180.0, $lng))), $precision)] = true;
+            }
+        }
+
+        return array_keys($cells);
+    }
 }

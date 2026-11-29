@@ -14,6 +14,7 @@ use App\Domains\Shared\ValueObjects\Distance;
 use App\Domains\Trip\Actions\ArriveAtPickupAction;
 use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Models\NavigationStop;
+use App\Domains\Trip\Support\LoadedStops;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -102,7 +103,7 @@ final class PickupEta
             return null;
         }
 
-        $stops ??= NavigationStop::query()
+        $stops ??= LoadedStops::of($booking->relationLoaded('scheduledTrip') ? $booking->scheduledTrip : null) ?? NavigationStop::query()
             ->where('scheduled_trip_id', $booking->scheduled_trip_id)
             ->orderBy('sequence')
             ->get(['booking_id', 'kind', 'sequence', 'leg_duration_seconds']);

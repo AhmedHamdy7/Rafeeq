@@ -468,44 +468,6 @@ it('lets the next pickup outrank an old ride still waiting for stars', function 
 |--------------------------------------------------------------------------
 */
 
-it('counts the matches she has not opened on one demand, and opening one lowers it', function () {
-    test()->flushHeaders()->withToken($this->paxToken)
-        ->postJson('/api/v1/commute-demands', searchCriteria())->assertStatus(201);
-
-    MatchNotification::query()->delete();
-    $demand = CommuteDemand::sole();
-
-    $ids = [];
-
-    foreach ([70, 80, 90] as $score) {
-        $ids[] = MatchNotification::query()->create([
-            'commute_demand_id' => $demand->id,
-            'commute_offer_id' => CommuteOffer::factory()->published()->create()->id,
-            'score' => $score,
-        ])->id;
-    }
-
-    $alert = homeAs($this->paxToken)['demandAlert'];
-
-    expect($alert['demandId'])->toBe($demand->id)
-        ->and($alert['newMatchesCount'])->toBe(3)
-        ->and($alert['daysMask'])->toBe((int) $demand->days_mask)
-        ->and($alert['arrivalTimeLocal'])->toBe('08:30');
-
-    test()->flushHeaders()->withToken($this->paxToken)
-        ->postJson("/api/v1/matches/{$ids[0]}/opened")->assertOk()
-        ->assertJsonPath('data.clickedAt', fn (?string $at) => $at !== null);
-
-    // A second tap is not news.
-    test()->flushHeaders()->withToken($this->paxToken)->postJson("/api/v1/matches/{$ids[0]}/opened")->assertOk();
-
-    expect(homeAs($this->paxToken)['demandAlert']['newMatchesCount'])->toBe(2);
-});
-
-it('has no demand alert when nothing new matched', function () {
-    expect(homeAs($this->paxToken)['demandAlert'])->toBeNull();
-});
-
 it('opens only her own matches', function () {
     test()->flushHeaders()->withToken($this->paxToken)
         ->postJson('/api/v1/commute-demands', searchCriteria())->assertStatus(201);
@@ -522,63 +484,6 @@ it('opens only her own matches', function () {
     test()->flushHeaders()->withToken($stranger)->postJson("/api/v1/matches/{$match->id}/opened")->assertNotFound();
 
     expect($match->refresh()->clicked_at)->toBeNull();
-});
-
-it('gives the demand rows their seats, the driver her trip count, and the demand its name', function () {
-    test()->flushHeaders()->withToken($this->paxToken)
-        ->postJson('/api/v1/commute-demands', searchCriteria())->assertStatus(201);
-
-    MatchNotification::query()->delete();
-    CommuteDemand::query()->update(['origin_label' => 'New Cairo', 'destination_label' => 'Smart Village']);
-
-    MatchNotification::query()->create([
-        'commute_demand_id' => CommuteDemand::sole()->id,
-        'commute_offer_id' => $this->commuteId,
-        'score' => 88,
-    ]);
-
-    $row = homeAs($this->paxToken)['topMatches'][0];
-    $next = ScheduledTrip::query()->where('commute_offer_id', $this->commuteId)
-        ->where('status', 'scheduled')->where('departure_at', '>=', now())
-        ->orderBy('departure_at')->firstOrFail();
-
-    expect($row['demandTitle'])->toBe('New Cairo → Smart Village')
-        ->and($row['seatsAvailable'])->toBe($next->seats_total - $next->seats_taken)
-        ->and($row['driver']['completedTrips'])->toBe(0)
-        // The resource's own fields are untouched.
-        ->and($row['score'])->toBe(88)
-        ->and($row['driver']['publicFirstName'])->not->toBeEmpty();
-});
-
-it('says when she last ran a saved search', function () {
-    test()->flushHeaders()->withToken($this->paxToken)->postJson('/api/v1/saved-searches', [
-        'title' => 'الرحاب ← القرية الذكية',
-        'filters' => searchCriteria(),
-    ])->assertStatus(201);
-
-    expect(homeAs($this->paxToken)['savedSearches'][0]['lastSearchedAt'])->toBeNull();
-
-    test()->flushHeaders();
-    search($this->paxToken)->assertOk();
-
-    expect(homeAs($this->paxToken)['savedSearches'][0]['lastSearchedAt'])->not->toBeNull();
-});
-
-it('says when she last ran a saved search, also when the run carried filters a saved search does not keep', function () {
-    test()->flushHeaders()->withToken($this->paxToken)->postJson('/api/v1/saved-searches', [
-        'title' => 'الرحاب ← القرية الذكية',
-        'filters' => searchCriteria(['seatsNeeded' => 2, 'flexibilityMinutes' => 30, 'womenOnly' => true]),
-    ])->assertStatus(201);
-
-    test()->flushHeaders();
-    search($this->paxToken, ['seatsNeeded' => 2, 'flexibilityMinutes' => 30, 'womenOnly' => 1])->assertOk();
-
-    expect(homeAs($this->paxToken)['savedSearches'][0]['lastSearchedAt'])->not->toBeNull();
-
-    test()->flushHeaders();
-    search($this->paxToken, ['daysMask' => 2])->assertOk();
-
-    expect(homeAs($this->paxToken)['savedSearches'][0]['lastSearchedAt'])->not->toBeNull();
 });
 
 it('carries the unread notification count the inbox reports', function () {
@@ -643,20 +548,6 @@ it('carries her own check-in answer and when skipping stops being free', functio
     runLeavingIn($this->tripId, -5);
 
     expect(homeCard($this->paxToken)['checkIn']['canAnswer'])->toBeFalse();
-});
-
-it('lists the driver\'s later trips this week without the next run', function () {
-    $home = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/home')->assertOk()->json('data');
-    $limit = now()->addDays(7)->getTimestamp();
-
-    expect($home['laterThisWeek'])->toBeArray()
-        ->and(collect($home['laterThisWeek'])->pluck('tripId'))->not->toContain($home['nextRun']['tripId']);
-
-    foreach ($home['laterThisWeek'] as $row) {
-        expect(strtotime($row['departureAt']))->toBeLessThanOrEqual($limit)
-            ->and(strtotime($row['departureAt']))->toBeGreaterThan(strtotime($home['nextRun']['departureAt']) - 1)
-            ->and($row)->toHaveKeys(['commuteId', 'originLabel', 'destinationLabel', 'departureLocal', 'seatsOpen']);
-    }
 });
 
 it('tells the driver a seat opened, and that a passenger switched', function () {

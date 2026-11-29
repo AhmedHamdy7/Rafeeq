@@ -706,6 +706,8 @@ return [
             'geo__walk_meters_per_minute' => 'Walking speed for walk estimates',
             'geo__walk_detour_factor_percent' => 'Walk detour factor (straight line to street)',
             'geo__walk_cache_days' => 'How long a real walking route is kept',
+            'search__count_cache_seconds' => 'Seconds a search count is cached',
+            'search__popular_radius_meters' => 'Radius for “Popular on YuGo” ride counts',
             'ui__undo_seconds' => 'Undo window after an action',
             'chat__opens_hours_before' => 'Chat opens before departure',
             'chat__grace_minutes' => 'Chat stays open after the trip',

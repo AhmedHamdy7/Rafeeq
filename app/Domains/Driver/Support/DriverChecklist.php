@@ -8,13 +8,16 @@ use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Driver\Models\VehicleDocument;
 use App\Domains\Identity\Enums\AccountStatus;
 use App\Domains\Identity\Models\User;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
+use App\Domains\Verification\Models\IdentityDocument;
 use App\Domains\Verification\Models\UserVerification;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The driver's five-item checklist, as the design draws it (Feature 02 v3: "Driver has **five
@@ -105,6 +108,45 @@ final class DriverChecklist
      *     suspensionReason: string|null,
      * }
      */
+    public const int CACHE_SECONDS = 60;
+
+    /**
+     * @return array{overall: string, completed: int, of: int, licenceExpiresAt: string|null, actionItem: array{key: string, status: string, rejectionReason: string|null}|null, suspensionReason: string|null}
+     */
+    public static function cachedSummary(User $user, ?DriverProfile $profile = null): array
+    {
+        return Cache::remember(self::cacheKey((string) $user->id), self::CACHE_SECONDS, function () use ($user, $profile): array {
+            if ($profile !== null && ! $user->relationLoaded('driverProfile')) {
+                $user->setRelation('driverProfile', $profile);
+            }
+
+            return self::summary($user);
+        });
+    }
+
+    public static function forget(?string $userId): void
+    {
+        if ($userId !== null) {
+            Cache::forget(self::cacheKey($userId));
+        }
+    }
+
+    public static function register(): void
+    {
+        UserVerification::saved(fn (UserVerification $verification) => self::forget((string) $verification->user_id));
+        UserVerification::deleted(fn (UserVerification $verification) => self::forget((string) $verification->user_id));
+        IdentityDocument::saved(fn (IdentityDocument $document) => self::forget(UserVerification::query()->whereKey($document->user_verification_id)->value('user_id')));
+        DriverProfile::saved(fn (DriverProfile $profile) => self::forget((string) $profile->user_id));
+        Vehicle::saved(fn (Vehicle $vehicle) => self::forget((string) $vehicle->driver_profile_id));
+        Vehicle::deleted(fn (Vehicle $vehicle) => self::forget((string) $vehicle->driver_profile_id));
+        VehicleDocument::saved(fn (VehicleDocument $document) => self::forget(Vehicle::query()->whereKey($document->vehicle_id)->value('driver_profile_id')));
+    }
+
+    private static function cacheKey(string $userId): string
+    {
+        return "driver-checklist:{$userId}";
+    }
+
     public static function summary(User $user): array
     {
         $checklist = self::for($user);

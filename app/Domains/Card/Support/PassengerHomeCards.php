@@ -7,14 +7,12 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
-use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Enums\CardTag;
 use App\Domains\Card\Enums\PassengerCardReason;
 use App\Domains\Card\ValueObjects\Card;
 use App\Domains\Card\ValueObjects\HomeCandidate;
-use App\Domains\Matching\Enums\CommuteDemandStatus;
 use App\Domains\Matching\Models\CommuteDemand;
 use Carbon\CarbonImmutable;
 
@@ -28,9 +26,12 @@ final class PassengerHomeCards
 
     /**
      * @param  array<string, mixed>|null  $journey
+     * @param  iterable<SeatRequest>  $requests
+     * @param  iterable<SeatRequest>  $offers
+     * @param  iterable<CommuteDemand>  $demands
      * @return list<HomeCandidate>
      */
-    public static function candidates(string $userId, ?array $journey, NextBoundary $boundary): array
+    public static function candidates(?array $journey, NextBoundary $boundary, iterable $requests, iterable $offers, iterable $demands): array
     {
         $candidates = [];
 
@@ -53,7 +54,7 @@ final class PassengerHomeCards
             );
         }
 
-        foreach (self::openRequests($userId) as $request) {
+        foreach ($requests as $request) {
             $date = $request->getAttribute('trip_departure_at');
             $departure = $date === null ? null : CarbonImmutable::parse((string) $date, 'UTC');
             $boundary->offer($request->expires_at);
@@ -73,14 +74,14 @@ final class PassengerHomeCards
             );
         }
 
-        foreach (self::openOffers($userId) as $offer) {
-            $departure = $offer->getAttribute('trip_departure_at') === null ? null : CarbonImmutable::parse((string) $offer->getAttribute('trip_departure_at'), 'UTC');
+        foreach ($offers as $offer) {
+            $departure = $offer->getAttribute('offer_departure_at') === null ? null : CarbonImmutable::parse((string) $offer->getAttribute('offer_departure_at'), 'UTC');
             $boundary->offer($departure);
 
             $candidates[] = new HomeCandidate(
                 CardKind::SeatOffer->value,
-                (string) $offer->id,
-                SeatOfferCardState::forPassenger(SeatOfferStatus::Open, SeatOfferSource::tryFrom((string) $offer->getRawOriginal('source')), $offer->updated_at),
+                (string) $offer->getAttribute('offer_id'),
+                SeatOfferCardState::forPassenger(SeatOfferStatus::Open, SeatOfferSource::tryFrom((string) $offer->getAttribute('offer_source')), CarbonImmutable::parse((string) $offer->getAttribute('offer_updated_at'), 'UTC')),
                 $departure,
                 ['title' => [
                     'driverFirstName' => $offer->getAttribute('driver_first_name'),
@@ -92,7 +93,7 @@ final class PassengerHomeCards
             );
         }
 
-        foreach (self::watching($userId) as $demand) {
+        foreach ($demands as $demand) {
             $candidates[] = new HomeCandidate(
                 CardKind::Demand->value,
                 (string) $demand->id,
@@ -109,64 +110,68 @@ final class PassengerHomeCards
     }
 
     /**
-     * @return iterable<SeatRequest>
+     * @return array{requests: list<SeatRequest>, offers: list<SeatRequest>, extra: SeatRequest|null}
      */
-    private static function openRequests(string $userId): iterable
+    public static function asks(string $userId, ?string $extraRequestId = null): array
     {
-        return SeatRequest::query()
+        $answers = array_map(fn (SeatRequestStatus $status): string => $status->value, MarkSeatRequestSeenAction::ANSWERS);
+        $open = [SeatRequestStatus::Pending->value, SeatRequestStatus::Waitlisted->value, SeatRequestStatus::Counteroffered->value];
+
+        $rows = SeatRequest::query()
+            ->leftJoin('seat_offers as offers', fn ($join) => $join
+                ->on('offers.seat_request_id', '=', 'seat_requests.id')
+                ->where('offers.status', SeatOfferStatus::Open->value))
+            ->leftJoin('scheduled_trips as offer_trips', 'offer_trips.id', '=', 'offers.scheduled_trip_id')
             ->leftJoin('commute_offers', 'commute_offers.id', '=', 'seat_requests.commute_offer_id')
             ->leftJoin('users as drivers', 'drivers.id', '=', 'commute_offers.driver_profile_id')
             ->leftJoin('scheduled_trips', 'scheduled_trips.id', '=', 'seat_requests.scheduled_trip_id')
             ->where('seat_requests.passenger_user_id', $userId)
             ->where(fn ($query) => $query
-                ->whereIn('seat_requests.status', [
-                    SeatRequestStatus::Pending->value,
-                    SeatRequestStatus::Waitlisted->value,
-                    SeatRequestStatus::Counteroffered->value,
-                ])
+                ->whereIn('seat_requests.status', $open)
                 ->orWhere(fn ($answered) => $answered
-                    ->whereIn('seat_requests.status', array_map(fn (SeatRequestStatus $status): string => $status->value, MarkSeatRequestSeenAction::ANSWERS))
+                    ->whereIn('seat_requests.status', $answers)
                     ->whereNull('seat_requests.seen_at')
-                    ->where('seat_requests.updated_at', '>=', now()->subDays(self::UNSEEN_DAYS))))
+                    ->where('seat_requests.updated_at', '>=', now()->subDays(self::UNSEEN_DAYS)))
+                ->orWhereNotNull('offers.id')
+                ->when($extraRequestId !== null, fn ($extra) => $extra->orWhere('seat_requests.id', $extraRequestId)))
             ->orderBy('seat_requests.created_at')
-            ->limit(self::LIMIT)
+            ->orderBy('seat_requests.id')
+            ->orderBy('offers.id')
+            ->limit(self::LIMIT * 2)
             ->get([
-                'seat_requests.id', 'seat_requests.status', 'seat_requests.commitment', 'seat_requests.expires_at',
-                'seat_requests.updated_at', 'seat_requests.requested_pickup_label',
-                'drivers.public_first_name as driver_first_name', 'scheduled_trips.departure_at as trip_departure_at',
+                'seat_requests.*',
+                'drivers.public_first_name as driver_first_name',
+                'scheduled_trips.departure_at as trip_departure_at',
+                'offers.id as offer_id',
+                'offers.source as offer_source',
+                'offers.updated_at as offer_updated_at',
+                'offer_trips.departure_at as offer_departure_at',
             ]);
-    }
 
-    /**
-     * @return iterable<SeatOffer>
-     */
-    private static function openOffers(string $userId): iterable
-    {
-        return SeatOffer::query()
-            ->join('seat_requests', 'seat_requests.id', '=', 'seat_offers.seat_request_id')
-            ->join('scheduled_trips', 'scheduled_trips.id', '=', 'seat_offers.scheduled_trip_id')
-            ->leftJoin('commute_offers', 'commute_offers.id', '=', 'scheduled_trips.commute_offer_id')
-            ->leftJoin('users as drivers', 'drivers.id', '=', 'commute_offers.driver_profile_id')
-            ->where('seat_requests.passenger_user_id', $userId)
-            ->where('seat_offers.status', SeatOfferStatus::Open->value)
-            ->orderBy('scheduled_trips.departure_at')
-            ->limit(self::LIMIT)
-            ->get([
-                'seat_offers.id', 'seat_offers.source', 'seat_offers.updated_at',
-                'drivers.public_first_name as driver_first_name', 'scheduled_trips.departure_at as trip_departure_at',
-            ]);
-    }
+        $requests = [];
+        $offers = [];
+        $extra = null;
+        $cutoff = now()->subDays(self::UNSEEN_DAYS);
 
-    /**
-     * @return iterable<CommuteDemand>
-     */
-    private static function watching(string $userId): iterable
-    {
-        return CommuteDemand::query()
-            ->where('passenger_user_id', $userId)
-            ->where('status', CommuteDemandStatus::Active->value)
-            ->orderByDesc('updated_at')
-            ->limit(5)
-            ->get(['id', 'origin_label', 'destination_label', 'updated_at']);
+        foreach ($rows as $row) {
+            $status = $row->status->value;
+
+            if ($row->id === $extraRequestId) {
+                $extra ??= $row;
+            }
+
+            if (! isset($requests[$row->id]) && count($requests) < self::LIMIT && (in_array($status, $open, true)
+                || (in_array($status, $answers, true) && $row->seen_at === null && $row->updated_at >= $cutoff))) {
+                $requests[$row->id] = $row;
+            }
+
+            if ($row->getAttribute('offer_id') !== null && count($offers) < self::LIMIT) {
+                $offers[] = $row;
+            }
+        }
+
+        usort($offers, fn (SeatRequest $a, SeatRequest $b): int => strcmp((string) $a->getAttribute('offer_departure_at'), (string) $b->getAttribute('offer_departure_at')));
+
+        return ['requests' => array_values($requests), 'offers' => $offers, 'extra' => $extra];
     }
 }

@@ -51,7 +51,7 @@ final readonly class StartTripAction
          * commute's status says.
          */
         CreateCommuteOfferAction::assertDriverMayPublish($offer->driverProfile);
-        CreateCommuteOfferAction::usableVehicle($offer->driverProfile, $offer->vehicle_id);
+        CreateCommuteOfferAction::usableVehicle($offer->driverProfile, $offer->vehicle_id, $offer->relationLoaded('vehicle') ? $offer->vehicle : null);
 
         $this->assertTripIsStartable($trip);
         $this->assertWithinStartWindow($trip);

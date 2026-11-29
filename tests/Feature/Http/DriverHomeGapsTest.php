@@ -202,10 +202,6 @@ it('counts the waiting list per day and across the driver, one person once', fun
 
     expect($home['nextRun']['waitlistCount'])->toBe(2)
         ->and($home['waitlist']['count'])->toBe(4);
-
-    foreach ($home['laterThisWeek'] as $row) {
-        expect($row)->toHaveKey('waitlistCount');
-    }
 });
 
 it('reads a zero waiting list as 0, not null', function () {
@@ -417,7 +413,7 @@ it('leaves the days of a paused commute off Driver Home, and out of the sweep', 
 
     $home = driverHome();
 
-    expect($home['nextRun'])->toBeNull()->and($home['laterThisWeek'])->toBe([]);
+    expect($home['nextRun'])->toBeNull();
 
     runLeavingIn($this->tripId, -21);
     app(SweepDelayedTripsAction::class)->sweep();

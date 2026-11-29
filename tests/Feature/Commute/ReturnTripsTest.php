@@ -335,9 +335,6 @@ it('round 2, item 2: every driver day row names the linked commute and its day o
 
     $home = rtAs($this->token)->getJson('/api/v1/driver/home')->assertOk();
     expect($home->json('data.nextRun.linkedCommute.id'))->not->toBeNull();
-    foreach ($home->json('data.laterThisWeek') as $later) {
-        expect($later)->toHaveKey('linkedCommute');
-    }
 
     ScheduledTrip::query()->whereKey($returnTrip->id)->update(['status' => 'cancelled']);
     $alone = collect(rtAs($this->token)->getJson('/api/v1/driver/trips?scope=upcoming&perPage=50')->json('data'))->firstWhere('id', $goingTrip->id);

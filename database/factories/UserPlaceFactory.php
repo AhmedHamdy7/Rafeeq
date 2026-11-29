@@ -2,10 +2,9 @@
 
 namespace Database\Factories;
 
-use App\Domains\Identity\Enums\UserPlaceLabel;
+use App\Domains\Identity\Enums\UserPlaceKind;
 use App\Domains\Identity\Models\User;
 use App\Domains\Identity\Models\UserPlace;
-use App\Domains\Shared\ValueObjects\Coordinate;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,28 +19,24 @@ class UserPlaceFactory extends Factory
      */
     public function definition(): array
     {
-        $lat = fake()->latitude(29.8, 30.2);
-        $lng = fake()->longitude(31.0, 31.6);
-
         return [
             'user_id' => User::factory(),
-            'label' => UserPlaceLabel::Home,
-            'display_name' => 'المنزل',
-            'point' => new Coordinate(lat: $lat, lng: $lng),
-            'lat' => $lat,
-            'lng' => $lng,
-            'address' => fake()->streetAddress(),
-            'is_default_origin' => true,
-            'blur_radius_meters' => 200,
+            'kind' => UserPlaceKind::Home,
+            'name' => 'Home',
+            'label' => 'Rehab Gate 2',
+            'area_label' => 'Rehab City',
+            'lat' => fake()->latitude(29.8, 30.2),
+            'lng' => fake()->longitude(31.0, 31.6),
         ];
     }
 
     public function work(): static
     {
         return $this->state(fn (array $attributes) => [
-            'label' => UserPlaceLabel::Work,
-            'display_name' => 'العمل',
-            'is_default_origin' => false,
+            'kind' => UserPlaceKind::Work,
+            'name' => 'Work',
+            'label' => 'Smart Village B6',
+            'area_label' => 'Smart Village',
         ]);
     }
 }

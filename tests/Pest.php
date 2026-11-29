@@ -869,19 +869,11 @@ function arrivedAndWaited(string $driverToken, string $tripId, string $bookingId
 
 const AGGREGATE_QUERY_BUDGET = 12;
 
-/**
- * Part 0.4 of the 2026-11-28 brief: an aggregate runs at most AGGREGATE_QUERY_BUDGET queries. The two
- * aggregates built before the brief still run more; their measured ceilings below are a ratchet that
- * only goes down, until the phase-5 rewrite (BC-14, D-01, P-33) brings them under the budget.
- */
+const DETAIL_QUERY_BUDGET = 8;
+
 function aggregateQueryBudget(string $path): int
 {
-    return match ($path) {
-        '/api/v1/home' => 39,
-        '/api/v1/driver/home' => 74,
-        '/commutes/{id}/public' => 40,
-        default => AGGREGATE_QUERY_BUDGET,
-    };
+    return str_contains($path, '/public') ? DETAIL_QUERY_BUDGET : AGGREGATE_QUERY_BUDGET;
 }
 
 function offerSeatsOnEveryDay(string $commuteId): string

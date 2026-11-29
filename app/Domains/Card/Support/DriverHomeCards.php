@@ -11,7 +11,6 @@ use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
-use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtStanding;
 use Carbon\CarbonImmutable;
 
@@ -23,9 +22,10 @@ final class DriverHomeCards
      * @param  array<string, mixed>|null  $nextRun
      * @param  array{count: int, items: array<int, array<string, mixed>>}  $pending
      * @param  array<string, mixed>|null  $checklist
+     * @param  iterable<CommuteOffer>  $commutes
      * @return list<HomeCandidate>
      */
-    public static function candidates(string $userId, ?array $nextRun, array $pending, ?array $checklist, NextBoundary $boundary): array
+    public static function candidates(string $userId, ?array $nextRun, array $pending, ?array $checklist, NextBoundary $boundary, iterable $commutes, DebtStanding $standing): array
     {
         $candidates = [];
 
@@ -64,8 +64,6 @@ final class DriverHomeCards
             $candidates[] = self::account($checklistReason, $userId);
         }
 
-        $standing = DebtStanding::of($userId, DebtSide::Driver);
-
         if ($standing->isBlocked()) {
             $candidates[] = self::account(DriverCardReason::FeeOverdue, $userId);
         } elseif ($standing->owedPiastres() > 0) {
@@ -78,11 +76,7 @@ final class DriverHomeCards
             }
         }
 
-        $commutes = CommuteOffer::query()
-            ->where('driver_profile_id', $userId)
-            ->where('status', '!=', CommuteOfferStatus::Archived->value)
-            ->orderBy('id')
-            ->get(['id', 'status', 'intake', 'operation', 'paused_from']);
+        $commutes = collect($commutes);
 
         foreach ($commutes as $commute) {
             $reason = match (true) {

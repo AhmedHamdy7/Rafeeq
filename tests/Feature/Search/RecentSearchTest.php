@@ -97,26 +97,23 @@ it('moves a repeated search to the top without resetting its age', function () {
         ->and($repeated->created_at->toDateString())->toBe(now()->subDays(10)->toDateString());
 });
 
-it('lists the newest first', function () {
-    /*
-     * A second apart, because `searched_at` has second precision: three searches inside one second
-     * are ordered by the id tiebreak, which is fine in production and not something a test should
-     * assert.
-     */
+it('lists one row per route, newest first, with the latest criteria of each (P-03)', function () {
     search($this->token)->assertOk();
     $this->travel(1)->second();
     search($this->token, ['maxWalkMinutes' => 10])->assertOk();
     $this->travel(1)->second();
-    search($this->token, ['maxWalkMinutes' => 5])->assertOk();
+    search($this->token, ['destination' => ['lat' => 30.0444, 'lng' => 31.2357]])->assertOk();
 
     $listed = test()->withToken($this->token)
         ->getJson('/api/v1/me/recent-searches')
         ->assertOk()
-        ->assertJsonCount(3, 'data')
+        ->assertJsonCount(2, 'data')
         ->json('data');
 
-    expect($listed[0]['criteria']['maxWalkMinutes'])->toBe(5)
-        ->and($listed[2]['criteria']['maxWalkMinutes'])->toBe(15);
+    expect($listed[0]['criteria']['destination']['lat'])->toBe(30.0444)
+        ->and($listed[1]['criteria']['maxWalkMinutes'])->toBe(10)
+        ->and($listed[1])->toHaveKeys(['matchCount', 'routeMatchCount', 'demandId', 'daysMask', 'arriveByLocal', 'leaveAtLocal', 'direction'])
+        ->and($listed[1]['demandId'])->toBeNull();
 });
 
 /**

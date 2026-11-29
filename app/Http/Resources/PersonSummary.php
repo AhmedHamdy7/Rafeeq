@@ -33,18 +33,9 @@ final class PersonSummary
      */
     public static function for(User $person, ?User $viewer = null, bool $asDriver = false): array
     {
-        /*
-         * The viewer arrives from the auth guard with nothing loaded, and
-         * `sameOrganisation` needs their verifications to know whether their own
-         * organisation was ever confirmed. Without this the badge is silently always
-         * false — a wrong answer that looks like a working feature.
-         *
-         * `loadMissing` rather than a relation in every caller's query: it is an explicit
-         * eager load (so `preventLazyLoading` is satisfied), it runs once because every
-         * row in a list is handed the SAME viewer instance, and it puts the requirement
-         * next to the code that has it instead of in eight controllers.
-         */
-        $viewer?->loadMissing('verifications');
+        if ($viewer !== null && $person->organization_id !== null && $person->organization_id === $viewer->organization_id) {
+            $viewer->loadMissing('verifications');
+        }
 
         $stats = $person->stats;
 

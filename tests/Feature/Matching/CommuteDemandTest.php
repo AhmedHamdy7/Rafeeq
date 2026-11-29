@@ -178,7 +178,7 @@ it('matches a new request against the commutes already running, and says nothing
 
     test()->withToken($this->paxToken)->getJson('/api/v1/home')
         ->assertOk()
-        ->assertJsonPath('data.topMatches.0.commuteId', $commuteId);
+        ->assertJsonPath('data.watching.items.0.matchCount', 1);
 
     $this->artisan('demands:match-existing')->expectsOutputToContain('Recorded 0')->assertSuccessful();
 });

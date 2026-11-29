@@ -4,6 +4,7 @@ namespace App\Domains\Trip\Support;
 
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Geo\Support\WalkEstimate;
@@ -58,7 +59,7 @@ final readonly class LeaveNowReminders
             ->where('status', BookingStatus::Confirmed->value)
             ->whereNull('leave_now_sent_at')
             ->when($onlyBookingId !== null, fn ($query) => $query->whereKey($onlyBookingId))
-            ->with(['passenger', 'seatRequest'])
+            ->with(['passenger.places', 'seatRequest'])
             ->orderBy('id')
             ->get();
 
@@ -71,6 +72,7 @@ final readonly class LeaveNowReminders
             ->orderBy('sequence')
             ->get();
 
+        $direction = $trip->relationLoaded('commuteOffer') ? $trip->commuteOffer?->direction : null;
         $session = $trip->tripSession;
         $live = $session !== null && $session->current_status->isUnderway() ? LiveStopEtas::for($trip, $stops) : null;
         $sent = 0;
@@ -91,7 +93,7 @@ final readonly class LeaveNowReminders
                 continue;
             }
 
-            $walk = self::walkMinutes($booking);
+            $walk = self::walkMinutes($booking, $direction);
             $due = $pickupAt->subMinutes($walk + RideDaySettings::leaveNowBufferMinutes());
 
             if (! $force && $now->lessThan($due)) {
@@ -199,18 +201,21 @@ final readonly class LeaveNowReminders
         return $start;
     }
 
-    public static function walkMinutes(Booking $booking): int
+    public static function walkMinutes(Booking $booking, ?CommuteDirection $direction = null): int
     {
-        $request = $booking->seatRequest;
+        $booking->loadMissing('seatRequest');
 
-        if ($request === null || $request->origin_lat === null || $booking->pickup_lat === null) {
+        if ($direction === null && $booking->relationLoaded('scheduledTrip') && $booking->scheduledTrip?->relationLoaded('commuteOffer')) {
+            $direction = $booking->scheduledTrip->commuteOffer?->direction;
+        }
+
+        $from = WalkOrigin::for($booking, $direction);
+
+        if ($from === null || $booking->pickup_lat === null) {
             return 0;
         }
 
-        return WalkEstimate::between(
-            new Coordinate((float) $request->origin_lat, (float) $request->origin_lng),
-            new Coordinate((float) $booking->pickup_lat, (float) $booking->pickup_lng),
-        )->minutes;
+        return WalkEstimate::between($from, new Coordinate((float) $booking->pickup_lat, (float) $booking->pickup_lng))->minutes;
     }
 
     /**

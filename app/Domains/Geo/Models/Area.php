@@ -6,6 +6,7 @@ use Database\Factories\AreaFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 #[Fillable(['google_place_id', 'name_en', 'name_ar', 'city_en', 'city_ar', 'lat', 'lng', 'viewport', 'group_id'])]
 class Area extends Model
@@ -48,7 +49,7 @@ class Area extends Model
 
     public static function nameOf(?string $id): ?string
     {
-        return $id === null ? null : self::query()->find($id)?->name();
+        return $id === null ? null : self::pointOf($id)['name'] ?? null;
     }
 
     /**
@@ -56,7 +57,13 @@ class Area extends Model
      */
     public static function pointOf(?string $id): ?array
     {
-        return $id === null ? null : self::query()->find($id)?->toPoint();
+        if ($id === null) {
+            return null;
+        }
+
+        $locale = app()->getLocale();
+
+        return Cache::remember("area-point:{$locale}:{$id}", 86_400, fn (): ?array => self::query()->find($id)?->toPoint());
     }
 
     private static function pick(?string $en, ?string $ar, ?string $locale): ?string

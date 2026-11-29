@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Account\ReliabilityController;
 use App\Http\Controllers\Api\V1\Account\RideRulesController;
 use App\Http\Controllers\Api\V1\Account\StatsController;
 use App\Http\Controllers\Api\V1\Account\SuspensionAppealController;
+use App\Http\Controllers\Api\V1\Account\UserPlaceController;
 use App\Http\Controllers\Api\V1\Account\VerificationController;
 use App\Http\Controllers\Api\V1\Account\WarningController;
 use App\Http\Controllers\Api\V1\AppVersionController;
@@ -41,6 +42,7 @@ use App\Http\Controllers\Api\V1\Payment\DebtController;
 use App\Http\Controllers\Api\V1\Payment\MoneyController;
 use App\Http\Controllers\Api\V1\PlaceController;
 use App\Http\Controllers\Api\V1\PlaceSuggestionController;
+use App\Http\Controllers\Api\V1\PopularPlaceController;
 use App\Http\Controllers\Api\V1\Rating\RatingController;
 use App\Http\Controllers\Api\V1\Safety\SafetyController;
 use App\Http\Controllers\Api\V1\Search\BrowseCommutesController;
@@ -53,6 +55,7 @@ use App\Http\Controllers\Api\V1\Search\SearchController;
 use App\Http\Controllers\Api\V1\Testing\TestingCasesController;
 use App\Http\Controllers\Api\V1\Testing\TestingController;
 use App\Http\Controllers\Api\V1\Testing\TestingDataController;
+use App\Http\Controllers\Api\V1\Testing\TestingDiscoveryController;
 use App\Http\Controllers\Api\V1\Testing\TestingPaymentsController;
 use App\Http\Controllers\Api\V1\Testing\TestingPromptsController;
 use App\Http\Controllers\Api\V1\Testing\TestingRecordsController;
@@ -148,6 +151,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('seat-offers/{offer}/widen-now', [TestingTripsController::class, 'widenOffer']);
         Route::post('swaps/{swap}/age', [TestingTripsController::class, 'ageSwap']);
         Route::post('undo/{token}/expire', [TestingUndoController::class, 'expire']);
+        Route::post('places/build-popular', [TestingDiscoveryController::class, 'buildPopular']);
         Route::post('commute-demands/{demand}/expire', [TestingTripsController::class, 'expireDemand']);
         Route::post('notifications', [TestingTripsController::class, 'writeNotification']);
         Route::post('bookings/{booking}/dispute/decide', [TestingCasesController::class, 'decideDispute']);
@@ -478,6 +482,7 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('places', [PlaceController::class, 'index']);
         Route::get('places/suggestions', [PlaceSuggestionController::class, 'index']);
+        Route::get('places/popular', [PopularPlaceController::class, 'index']);
 
         /*
          * The two screens the app opens on.
@@ -677,6 +682,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/recent-searches', [RecentSearchController::class, 'index']);
         Route::delete('me/recent-searches', [RecentSearchController::class, 'destroy']);
         Route::delete('me/recent-searches/{search}', [RecentSearchController::class, 'destroyOne']);
+        Route::get('me/places', [UserPlaceController::class, 'index']);
+        Route::post('me/places', [UserPlaceController::class, 'store']);
+        Route::patch('me/places/{place}', [UserPlaceController::class, 'update']);
+        Route::delete('me/places/{place}', [UserPlaceController::class, 'destroy']);
 
         /*
          * Seat requests and bookings (Chapter 6).

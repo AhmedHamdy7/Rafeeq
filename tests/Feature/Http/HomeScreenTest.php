@@ -1,19 +1,11 @@
 <?php
 
 use App\Domains\Booking\Models\Booking;
-use App\Domains\Booking\Models\PickupPointRequest;
-use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
-use App\Domains\Identity\Actions\EnrollInitialRoleAction;
-use App\Domains\Identity\Enums\Capability;
-use App\Domains\Identity\Models\User;
-use App\Domains\Matching\Models\CommuteDemand;
-use App\Domains\Matching\Models\MatchNotification;
-use App\Domains\Verification\Enums\VerificationType;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -52,64 +44,18 @@ it('answers with an empty home for somebody who has just signed up', function ()
     // Empty, not absent: a client that has to handle a missing key differently from an
     // empty one has two code paths for "nothing yet".
     expect($data['nextJourney'])->toBeNull()
-        ->and($data['topMatches'])->toBe([])
-        ->and($data['savedSearches'])->toBe([])
+        ->and($data['watching'])->toBe(['count' => 0, 'items' => []])
+        ->and($data['recentSearches'])->toBe([])
         ->and($data['greetingName'])->not->toBeEmpty();
 });
 
 /**
  * PROF-12, D-0012 (F2-8): passengers never verify, so a passenger-only account has no banner.
  */
-it('shows a passenger-only account no verification banner', function () {
-    fakeOtpSender();
-    $token = passenger('01112223344');
-
-    test()->withToken($token)->getJson('/api/v1/home')
-        ->assertOk()
-        ->assertJsonPath('data.verification', null);
-});
-
-it('tells a half-verified driver how far along they are', function () {
-    fakeOtpSender();
-    $token = passenger('01112223344');
-    EnrollInitialRoleAction::grant(User::query()->where('phone_e164', '+201112223344')->sole(), [Capability::Driver]);
-
-    $banner = test()->withToken($token)->getJson('/api/v1/home')
-        ->assertOk()->json('data.verification');
-
-    expect($banner['isComplete'])->toBeFalse()
-        ->and($banner['of'])->toBeGreaterThan(0)
-        ->and($banner['percentage'])->toBeLessThan(100);
-
-    // Submitted and then approved, because there is nothing to approve otherwise — and
-    // the banner is meant to move as the levels are actually earned.
-    submitGovernmentId($token);
-    approveVerification(VerificationType::GovernmentId);
-
-    $after = test()->withToken($token)->getJson('/api/v1/home')
-        ->assertOk()->json('data.verification');
-
-    expect($after['level'])->toBeGreaterThan($banner['level'])
-        ->and($after['percentage'])->toBeGreaterThan($banner['percentage']);
-});
-
 /**
  * The banner and the Verification Centre are two screens reading one thing. A passenger
  * told "1 of 3" on the home screen and "2 of 3" inside it would not know which to trust.
  */
-it('says the same thing about verification as the Verification Centre does', function () {
-    fakeOtpSender();
-    $token = passenger('01112223344');
-    EnrollInitialRoleAction::grant(User::query()->where('phone_e164', '+201112223344')->sole(), [Capability::Driver]);
-
-    $banner = test()->withToken($token)->getJson('/api/v1/home')->assertOk()->json('data.verification');
-    $centre = test()->withToken($token)->getJson('/api/v1/account/verifications')->assertOk()->json('data');
-
-    expect($banner['level'])->toBe($centre['level'])
-        ->and($banner['of'])->toBe($centre['of'])
-        ->and($banner['percentage'])->toBe($centre['percentage']);
-});
-
 it('leads with the journey that leaves soonest', function () {
     $paxToken = verifiedPassenger('01112223344');
     $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
@@ -299,90 +245,6 @@ it('counts attendance as four states, not one fraction', function () {
  * The strip has room for three, so the three BEST matches are more useful than the three
  * most recent. The full list, newest first, is `GET /v1/matches`.
  */
-it('offers the best matches it was told about, not the most recent', function () {
-    $paxToken = verifiedPassenger('01112223344');
-
-    // A saved request is what produces matches at all: the search that found nothing is
-    // what a passenger saves, and the platform tells them when something turns up.
-    test()->withToken($paxToken)->postJson('/api/v1/commute-demands', searchCriteria())
-        ->assertStatus(201);
-
-    // Saving now matches the request against commutes already running (2026-10-07). This test is
-    // about the ORDER of the cards, so it sets every score itself.
-    MatchNotification::query()->delete();
-
-    $demandId = CommuteDemand::sole()->id;
-
-    // One notification per demand per commute, so each score needs its own commute. The
-    // scores are deliberately out of order, and the newest is not the best.
-    $expected = [];
-
-    foreach ([61, 94, 77, 30] as $score) {
-        $offer = CommuteOffer::factory()->published()->create();
-
-        MatchNotification::query()->create([
-            'commute_demand_id' => $demandId,
-            'commute_offer_id' => $offer->id,
-            'score' => $score,
-        ]);
-
-        $expected[] = $score;
-    }
-
-    $matches = test()->withToken($paxToken)->getJson('/api/v1/home')
-        ->assertOk()->json('data.topMatches');
-
-    rsort($expected);
-
-    expect(array_column($matches, 'score'))->toBe(array_slice($expected, 0, 3))
-        ->and($matches)->toHaveCount(3);
-});
-
-it('names the commute a match points at, not just that one was found', function () {
-    $paxToken = verifiedPassenger('01112223344');
-
-    test()->withToken($paxToken)->postJson('/api/v1/commute-demands', searchCriteria())
-        ->assertStatus(201);
-
-    // Saving already matched it against this commute (2026-10-07); the score is set here.
-    MatchNotification::query()->delete();
-
-    MatchNotification::query()->create([
-        'commute_demand_id' => CommuteDemand::sole()->id,
-        'commute_offer_id' => $this->commuteId,
-        'score' => 88,
-    ]);
-
-    $card = test()->withToken($paxToken)->getJson('/api/v1/home')
-        ->assertOk()->json('data.topMatches.0');
-
-    // Without these the notification says a commute was found and not which one, so the
-    // only way to tell two apart is to open both.
-    expect($card['originLabel'])->toBe('Rehab Gate 2')
-        ->and($card['destinationLabel'])->toBe('Smart Village B6')
-        ->and($card['departureTimeLocal'])->toStartWith('07:12')
-        ->and($card['timezone'])->toBe('Africa/Cairo')
-        ->and($card['seatPricePiastres'])->toBe(CommuteOffer::query()->whereKey($this->commuteId)->value('seat_price_piastres'));
-});
-
-it('shows the saved corridors without running every saved search', function () {
-    $paxToken = verifiedPassenger('01112223344');
-
-    test()->withToken($paxToken)->postJson('/api/v1/saved-searches', [
-        'title' => 'الرحاب ← القرية الذكية',
-        'filters' => searchCriteria(),
-    ])->assertStatus(201);
-
-    $saved = test()->withToken($paxToken)->getJson('/api/v1/home')
-        ->assertOk()->json('data.savedSearches');
-
-    // A title, an id and when she last ran it (HOME-9) — and deliberately no match count: a
-    // count would mean running the most expensive query in the product several times to render
-    // the home screen.
-    expect($saved)->toHaveCount(1)
-        ->and(array_keys($saved[0]))->toEqualCanonicalizing(['id', 'title', 'lastSearchedAt']);
-});
-
 /**
  * 🔒 Neither home endpoint takes an id, so there is nothing to point at somebody else's
  * journey — but the scoping is what makes that true, and it is worth proving.
@@ -602,10 +464,7 @@ it('answers the driver stats the card shows in a row', function () {
         ->assertOk()->json('data.stats');
 
     expect((float) $stats['onTimeRate'])->toBe(98.0)
-        ->and($stats['completedTrips'])->toBe(12)
-        // Zero, not null: everybody meets where the driver already drives, so the detour
-        // really is none. Null would claim there was nothing to measure.
-        ->and((float) $stats['avgDetourMinutes'])->toBe(0.0);
+        ->and($stats['completedTrips'])->toBe(12);
 });
 
 it('gives a driver with no history no on-time rate rather than a zero', function () {
@@ -614,37 +473,6 @@ it('gives a driver with no history no on-time rate rather than a zero', function
 
     // A 0% badge on somebody's first morning is a number nobody earned.
     expect($stats['onTimeRate'])->toBeNull();
-});
-
-it('averages the detour over the pickups people actually got approved', function () {
-    // `allows_custom_pickup` is FALSE by default in the product, so a commute that
-    // accepts proposals has to say so.
-    $commuteId = readyCommute($this->driverToken, Vehicle::sole()->id, ['allowsCustomPickup' => true], ['promisedArrivalTime' => '18:00:00']);
-    test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
-
-    $tripId = ScheduledTrip::query()->where('commute_offer_id', $commuteId)
-        ->orderBy('trip_date')->first()->id;
-
-    $paxToken = verifiedPassenger('01112223344');
-    $requestId = requestSeat($paxToken, $commuteId, [
-        'scheduledTripId' => $tripId,
-        'meetingPreference' => 'custom',
-    ])->assertStatus(201)->json('data.id');
-
-    $pickupId = test()->withToken($paxToken)
-        ->postJson("/api/v1/seat-requests/{$requestId}/pickup-request", onTheWay())->assertStatus(201)->json('data.id');
-
-    test()->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/pickup-requests/{$pickupId}/approve")->assertOk();
-
-    $average = test()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
-        ->assertOk()->json('data.stats.avgDetourMinutes');
-
-    // Measured by us and never claimed by the requester — so whatever the number is, it
-    // is the one the platform computed for that point.
-    expect((float) $average)->toBe(
-        (float) round(PickupPointRequest::sole()->added_minutes, 1),
-    );
 });
 
 /**

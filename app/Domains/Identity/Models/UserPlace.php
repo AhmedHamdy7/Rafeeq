@@ -3,25 +3,16 @@
 namespace App\Domains\Identity\Models;
 
 use App\Domains\Geo\Models\Place;
-use App\Domains\Identity\Enums\UserPlaceLabel;
-use App\Domains\Shared\Casts\SpatialPoint;
+use App\Domains\Identity\Enums\UserPlaceKind;
+use App\Domains\Shared\ValueObjects\Coordinate;
 use Database\Factories\UserPlaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/**
- * The Home screen's "to work / to home" direction sheet is built entirely on
- * this table (ERD §3).
- */
-#[Fillable([
-    'user_id', 'label', 'display_name', 'place_id', 'point', 'lat', 'lng',
-    'address', 'is_default_origin', 'blur_radius_meters',
-])]
-#[Hidden(['point', 'lat', 'lng'])] // never exposed exactly — see pitfall #22
+#[Fillable(['user_id', 'kind', 'name', 'label', 'area_label', 'place_id', 'lat', 'lng'])]
 class UserPlace extends Model
 {
     /** @use HasFactory<UserPlaceFactory> */
@@ -30,13 +21,15 @@ class UserPlace extends Model
     protected function casts(): array
     {
         return [
-            'label' => UserPlaceLabel::class,
-            'point' => SpatialPoint::class,
-            'lat' => 'decimal:7',
-            'lng' => 'decimal:7',
-            'is_default_origin' => 'boolean',
-            'blur_radius_meters' => 'integer',
+            'kind' => UserPlaceKind::class,
+            'lat' => 'float',
+            'lng' => 'float',
         ];
+    }
+
+    public function coordinate(): Coordinate
+    {
+        return new Coordinate((float) $this->lat, (float) $this->lng);
     }
 
     public function user(): BelongsTo
