@@ -223,3 +223,43 @@ it('books the free days of a weekly request and waitlists the full ones', functi
         ->and($skipped['waitlisted'])->toBeTrue()
         ->and($approval['firstRide'])->toHaveKeys(['date', 'pickupLocal', 'stopLabel', 'seatsTaken', 'seatsTotal', 'keepPiastres']);
 });
+
+function returnOptionsOf(string $token, string $id): ?array
+{
+    return test()->flushHeaders()->withToken($token)->getJson("/api/v1/seat-requests/{$id}")->assertOk()->json('data.returnOptions');
+}
+
+it('offers the same driver\'s way back (P-11)', function () {
+    $id = requestSeat($this->paxToken, $this->goingId, ['scheduledTripId' => $this->tripId])->json('data.id');
+    $options = returnOptionsOf($this->paxToken, $id);
+
+    expect($options['sameDriver']['commuteId'])->toBe($this->returnId)
+        ->and($options['sameDriver']['leaveAtLocal'])->toBe('17:10')
+        ->and($options['date'])->toBe(ScheduledTrip::query()->findOrFail($this->tripId)->trip_date->toDateString())
+        ->and($options['covered'])->toBeNull();
+});
+
+it('counts other drivers\' rides back when this driver has none (P-11)', function () {
+    CommuteOffer::query()->whereKey($this->returnId)->update(['status' => 'archived']);
+    $id = requestSeat($this->paxToken, $this->goingId, ['scheduledTripId' => $this->tripId])->json('data.id');
+
+    $options = returnOptionsOf($this->paxToken, $id);
+
+    expect($options['sameDriver'])->toBeNull()
+        ->and($options['count'])->toBe(0)
+        ->and($options)->toHaveKeys(['firstLeaveLocal', 'minPricePiastres']);
+});
+
+it('says the way back is covered by her own request (P-11)', function () {
+    $data = askBoth($this->paxToken, $this->goingId, $this->tripId)->json('data');
+
+    expect(returnOptionsOf($this->paxToken, $data['id'])['covered'])->toBe([
+        'by' => 'seat_request', 'id' => $data['returnLeg']['seatRequestId'], 'driverFirstName' => CommuteOffer::query()->findOrFail($this->returnId)->driverProfile->user->public_first_name,
+    ]);
+});
+
+it('has no ride-back options on a way-back request (P-11)', function () {
+    $data = askBoth($this->paxToken, $this->goingId, $this->tripId)->json('data');
+
+    expect(returnOptionsOf($this->paxToken, $data['returnLeg']['seatRequestId']))->toBeNull();
+});

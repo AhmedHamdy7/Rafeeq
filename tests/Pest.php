@@ -879,7 +879,7 @@ function aggregateQueryBudget(string $path): int
     return match ($path) {
         '/api/v1/home' => 39,
         '/api/v1/driver/home' => 74,
-        '/commutes/{id}/public' => 37,
+        '/commutes/{id}/public' => 40,
         default => AGGREGATE_QUERY_BUDGET,
     };
 }

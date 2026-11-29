@@ -7,6 +7,7 @@ use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Support\PickupEta;
+use App\Domains\Booking\Support\ReturnOptions;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Group\Enums\GroupMemberRole;
@@ -50,10 +51,31 @@ final class BookingResource extends JsonResource
      */
     private const int FUZZ_DECIMALS = 3;
 
+    private bool $withReturnOptions = false;
+
+    public function withReturnOptions(): self
+    {
+        $this->withReturnOptions = true;
+
+        return $this;
+    }
+
     public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
+            'returnOptions' => $this->when(
+                $this->withReturnOptions && $request->user()?->id === $this->passenger_user_id && $this->pickup_lat !== null && $this->dropoff_lat !== null,
+                fn (): ?array => ReturnOptions::for(
+                    (string) $this->passenger_user_id,
+                    $this->scheduledTrip->commuteOffer,
+                    $this->scheduledTrip->trip_date,
+                    (float) $this->pickup_lat,
+                    (float) $this->pickup_lng,
+                    (float) $this->dropoff_lat,
+                    (float) $this->dropoff_lng,
+                ),
+            ),
             'tripId' => $this->scheduled_trip_id,
             'tripDate' => $this->resource->loadMissing('scheduledTrip')->scheduledTrip?->trip_date?->toDateString(),
             'commuteGroupId' => $this->commute_group_id,

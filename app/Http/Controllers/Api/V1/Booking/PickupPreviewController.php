@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1\Booking;
 use App\Domains\Booking\Actions\RequestSeatAction;
 use App\Domains\Booking\Support\PickupDetour;
 use App\Domains\Booking\Support\PickupEta;
+use App\Domains\Booking\Support\RequestFit;
+use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -113,6 +115,9 @@ final class PickupPreviewController extends Controller
             'tripId' => $trip?->id,
             'estimatedPickupAt' => $estimated?->toIso8601String(),
             'estimatedPickupLocal' => $trip === null ? null : PickupEta::local($trip, $estimated),
+            'pickupLocal' => $trip === null || $estimated === null ? null : substr((string) PickupEta::local($trip, $estimated), 11, 5),
+            'isDriverStop' => RequestFit::stopNear($offer->locations, $point, [CommuteLocationType::Origin, CommuteLocationType::Pickup]) !== null,
+            'driverStops' => $this->driverStops($geo, $offer, $trip, $point),
         ]);
     }
 
@@ -170,6 +175,32 @@ final class PickupPreviewController extends Controller
      * `403 SEAT_REQUEST_WOMEN_ONLY` on a women-only commute that requesting would give him
      * (Feature 03 C-11) — not a way to measure its route without ever being able to book it.
      */
+    /**
+     * @return list<array{id: string, label: ?string, walkMinutes: int, pickupLocal: ?string}>
+     */
+    private function driverStops(GeoQueryEngine $geo, CommuteOffer $offer, ?ScheduledTrip $trip, Coordinate $from): array
+    {
+        $stops = [];
+
+        foreach ($offer->locations->sortBy('sequence') as $stop) {
+            if (! in_array($stop->type, [CommuteLocationType::Origin, CommuteLocationType::Pickup], true)) {
+                continue;
+            }
+
+            $point = new Coordinate((float) $stop->lat, (float) $stop->lng);
+            $at = $trip === null ? null : PickupEta::alongRoute($geo, $offer, $trip, $point);
+
+            $stops[] = [
+                'id' => (string) $stop->id,
+                'label' => $stop->address,
+                'walkMinutes' => (int) ceil($geo->walkingRoute($from, $point, (string) $stop->id)->durationSeconds / 60),
+                'pickupLocal' => $trip === null || $at === null ? null : substr((string) PickupEta::local($trip, $at), 11, 5),
+            ];
+        }
+
+        return $stops;
+    }
+
     private function assertMayAsk(User $passenger, CommuteOffer $offer): void
     {
         $allowed = HardFilters::applyEligibility(

@@ -2441,6 +2441,7 @@ that is not published, answers `404`. A women-only commute is shown to everybody
 | `instantBook` | P-12: `true` when the driver books riders who fit at once and **this** passenger qualifies (verified, rating ≥ 4.5 or none yet). Show "Books at once" and **Book now** for a pickup at one of the driver's stops. |
 | `linkedReturn` | Only when the driver linked an active way back: `{commuteId, leaveAtLocal, daysMask, pricePiastres, days[]}`; show the ride-back switch, **off** by default, and send `withReturn: true`. `null` → no switch. |
 | `pickup` | With `?pickupId=` (one of the driver's stops) and optional `?originLat=&originLng=`: `{stopId, label, walkMinutes, walkIsEstimate, pickupLocal}`, the pickup the search proposed. `null` otherwise. |
+| `reviews` | A-09: `{summary: {average, count, tags[]}, items[]}`, the latest 2 reviews in the shape of `GET /commutes/{commute}/reviews` (first names, `relativeDate`). |
 | `price` | `{pricePiastres}`. |
 
 #### `GET` / `POST` / `PATCH` / `DELETE /commute-demands/{demand}`, `GET /commute-demands/{demand}` — active, profile complete
@@ -2842,6 +2843,11 @@ driver**: the answer is `status: PENDING`, `kind: waitlist_application`, she is 
 Answers the updated request.
 
 #### `GET /seat-requests/{seatRequest}` — active, profile complete
+
+**`returnOptions`** (P-11, detail only, never in lists): `{date, sameDriver {commuteId, leaveAtLocal, pricePiastres} | null,
+count, firstLeaveLocal, minPricePiastres, covered {by: seat_request · booking · watch, id, driverFirstName} | null}` for her
+ride back that day ("Ride back: Karim's request covers it"). `null` on a request that is itself a way back. Cached 5 min
+per route and date.
 
 One of her own requests, in the same shape as a row of `GET /seat-requests`. Anybody else's, or an
 unknown id, is `404 NOT_FOUND`. Use it to open a request from a notification. On a `REJECTED` or `EXPIRED`
@@ -3643,6 +3649,8 @@ day. Both scopes add `scope`, `daysCount`, `firstTripDate` and `lastTripDate` ("
 
 #### `GET /bookings/{booking}` — active, profile complete
 
+**`returnOptions`** (P-11, her own booking only; same shape as on `GET /seat-requests/{seatRequest}`).
+
 Visible to its passenger or its driver; **404 for anybody else**, because a 403 would confirm the
 id exists. Carries the same History fields as `GET /my-bookings`, so the past trip screen is one call.
 
@@ -3899,6 +3907,8 @@ given — never compute or show a percentage.
 > **Screens** 29 · **Shapes** —
 
 #### `POST /commutes/{commute}/pickup-preview` — active, profile complete
+
+**P-13** adds `pickupLocal` (`HH:MM` for the chosen point), `isDriverStop` ("Nour's own point · no detour") and `driverStops[] {id, label, walkMinutes, pickupLocal}` (her walk from the chosen point by walking directions).
 
 **Request:** `lat`, `lng`, `label`, and optionally `scheduledTripId` — the day she is requesting
 (a match result's `tripId` or an `otherDays[].id`); without it, the commute's next bookable day.
@@ -4679,7 +4689,7 @@ they explain.
 | `greetingName` | Their public first name. |
 | `verification` | `{level, of, percentage, isComplete}` — the same numbers as the Verification Centre, so the banner cannot disagree with the screen behind it. 🔴 **`null` for a passenger-only account** (PROF-12, F2-8): passengers never verify, so hide the banner. It appears once the account has the driver capability. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, so Home is one request. |
-| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel}` (`{originLabel, destinationLabel}` on a `demand`); `stack` is `null` until P-20. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
+| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel}` (`{originLabel, destinationLabel}` on a `demand`); `stack` (P-20) is `null` unless two or more requests or offers are open: `{avatars[] {firstName, badge: accepted · needs_you · null}, counts {needsYou, waiting, accepted}, top}` (`top` is that card), so the stacked card needs no list call. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
 | `needsYouCount` | How many of her cards are `NEEDS_YOU`. |
 | `suspension` | `null` unless the account is on hold; then the same object as `GET /auth/me` → `user.suspension`, with **`activeTripId`**. A banned member (`permanent: true`) reaches Home only while a run of hers is under way: `activeTripId` is that trip, the Live trip keeps working, and once it ends Home answers `403 ACCOUNT_SUSPENDED` and the app opens the hold screen. Also on `GET /driver/home`. |
 | `ratingPrompt` | `null`, or `{bookingId, tripId, driverName, tripDate, pickupLocal, pickupLabel, reason, unusualKind}` (owner decision 2026-11-16). `pickupLocal` is her agreed pickup on that day, commute wall clock, `HH:mm`; `pickupLabel` her meeting point's label or `null`. `unusualKind` (only with `reason: unusual`, otherwise `null`): `dispute` · `report` · `late` · `ended_early`, the first that applies in that order. `reason`: `first_ride` (her first finished ride with that driver), `weekly` (at most once a week per driver, counted from the last prompt, dismissal or rating with that driver; a rating counts from the departure of the ride she rated, not the moment she pressed submit. A booked next commute never holds it back), `unusual` (the driver was more than 5 minutes late at her pickup, she left early, or a dispute or report was opened; asked at once). It stays until she rates that booking or calls **`POST /bookings/{booking}/rating-prompt/dismiss`** → `{dismissed: true}`; a dismissed booking never comes back. |

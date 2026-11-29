@@ -153,3 +153,15 @@ it('previews a pickup for an unverified passenger, like asking for a seat does',
 
     previewPickup($unverified, $this->commuteId, onTheWay())->assertOk();
 });
+
+it('lists the driver\'s own stops with her walk and the pickup time (P-13)', function () {
+    $preview = previewPickup($this->paxToken, $this->commuteId, ['lat' => 30.0594, 'lng' => 31.4913])->assertOk()->json('data');
+
+    expect($preview['isDriverStop'])->toBeTrue()
+        ->and($preview['pickupLocal'])->toMatch('/^\d{2}:\d{2}$/')
+        ->and($preview['driverStops'][0])->toHaveKeys(['id', 'label', 'walkMinutes', 'pickupLocal'])
+        ->and($preview['driverStops'][0]['label'])->toBe('Rehab Gate 2')
+        ->and($preview['driverStops'][0]['walkMinutes'])->toBe(0);
+
+    expect(previewPickup($this->paxToken, $this->commuteId, ['lat' => 30.0624, 'lng' => 31.3614])->json('data.isDriverStop'))->toBeFalse();
+});

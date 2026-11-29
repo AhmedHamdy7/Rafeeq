@@ -125,3 +125,20 @@ it('never hides a card that needs her answer (P-16)', function () {
     expect(homeOf($this->riderToken)['upNext']['homeCard']['card']['tag'])->toBe('NEEDS_YOU')
         ->and(SeatRequest::query()->findOrFail($requestId)->seen_at)->toBeNull();
 });
+
+it('stacks several answers on one card with counts that match the requests (P-20)', function () {
+    $second = approvedDriver(phone: '01012345699', devicePublicId: 'driver-2', seed: 2);
+    $other = readyCommute($second, Vehicle::query()->latest('created_at')->orderByDesc('id')->firstOrFail()->id, schedule: ['promisedArrivalTime' => '13:00:00']);
+    test()->flushHeaders()->withToken($second)->postJson("/api/v1/commutes/{$other}/publish")->assertOk();
+
+    $waiting = requestSeat($this->riderToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->json('data.id');
+    $countered = requestSeat($this->riderToken, $other, ['scheduledTripId' => ScheduledTrip::query()->where('commute_offer_id', $other)->orderBy('trip_date')->value('id')])->assertStatus(201)->json('data.id');
+    SeatRequest::query()->whereKey($countered)->update(['status' => 'counteroffered']);
+
+    $stack = homeOf($this->riderToken)['upNext']['homeCard']['stack'];
+
+    expect($stack['counts'])->toBe(['needsYou' => 1, 'waiting' => 1, 'accepted' => 0])
+        ->and($stack['avatars'])->toHaveCount(2)
+        ->and($stack['top']['id'])->toBe($countered)
+        ->and(collect($stack['avatars'])->pluck('badge')->sort()->values()->all())->toBe([null, 'needs_you']);
+});

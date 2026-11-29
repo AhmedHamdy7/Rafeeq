@@ -15,6 +15,11 @@ use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Matching\Support\TripPage;
+use App\Domains\Rating\Enums\ModerationStatus;
+use App\Domains\Rating\Enums\RatingDirection;
+use App\Domains\Rating\Enums\RatingSubject;
+use App\Domains\Rating\Models\Rating;
+use App\Domains\Rating\Support\RatingSummary;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -145,6 +150,20 @@ final class PassengerCommuteResource extends JsonResource
                     ? new Coordinate((float) $request->query('originLat'), (float) $request->query('originLng'))
                     : null,
             ),
+            'reviews' => [
+                'summary' => RatingSummary::of((string) $offer->driver_profile_id, RatingSubject::Driver),
+                'items' => PublicReviewResource::collection(Rating::query()
+                    ->visible()
+                    ->where('reviewed_user_id', $offer->driver_profile_id)
+                    ->where('direction', RatingDirection::PassengerToDriver->value)
+                    ->where('moderation_status', '!=', ModerationStatus::Hidden->value)
+                    ->with(['tags', 'reviewer:id,public_first_name'])
+                    ->withExists(['reports as reported_by_me' => fn ($reports) => $reports->where('reporter_id', $request->user()?->id)])
+                    ->latest('visible_at')
+                    ->orderByDesc('id')
+                    ->limit(2)
+                    ->get()),
+            ],
             'price' => ['pricePiastres' => $offer->seat_price_piastres === null ? null : (int) $offer->seat_price_piastres],
             'requestEligibility' => RequestEligibility::for($request->user(), $offer),
             'vehicle' => [

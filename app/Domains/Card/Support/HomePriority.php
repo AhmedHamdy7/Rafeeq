@@ -2,6 +2,7 @@
 
 namespace App\Domains\Card\Support;
 
+use App\Domains\Card\Enums\CardKind;
 use App\Domains\Card\Enums\CardTag;
 use App\Domains\Card\Enums\DriverCardReason;
 use App\Domains\Card\Enums\PassengerCardReason;
@@ -38,7 +39,40 @@ final class HomePriority
             ? self::LABEL_TODAY
             : self::LABEL_UP_NEXT;
 
-        return new HomePick($label, count($shown), $top);
+        return new HomePick($label, count($shown), $top, self::stack($shown));
+    }
+
+    /**
+     * @param  list<HomeCandidate>  $shown
+     * @return array{avatars: list<array{firstName: ?string, badge: ?string}>, counts: array{needsYou: int, waiting: int, accepted: int}, top: array<string, mixed>}|null
+     */
+    public static function stack(array $shown): ?array
+    {
+        $answers = array_values(array_filter($shown, fn (HomeCandidate $c): bool => in_array($c->kind, [CardKind::SeatRequest->value, CardKind::SeatOffer->value], true)));
+
+        if (count($answers) < 2) {
+            return null;
+        }
+
+        $top = self::first($answers);
+        $badge = fn (HomeCandidate $c): ?string => match (true) {
+            $c->card->tag === CardTag::NeedsYou => 'needs_you',
+            $c->card->reason === PassengerCardReason::Accepted => 'accepted',
+            default => null,
+        };
+
+        return [
+            'avatars' => array_map(fn (HomeCandidate $c): array => [
+                'firstName' => $c->extra['title']['driverFirstName'] ?? null,
+                'badge' => $badge($c),
+            ], $answers),
+            'counts' => [
+                'needsYou' => count(array_filter($answers, fn (HomeCandidate $c): bool => $c->card->tag === CardTag::NeedsYou)),
+                'waiting' => count(array_filter($answers, fn (HomeCandidate $c): bool => $c->card->tag === CardTag::Waiting)),
+                'accepted' => count(array_filter($answers, fn (HomeCandidate $c): bool => $c->card->reason === PassengerCardReason::Accepted)),
+            ],
+            'top' => $top->toArray(),
+        ];
     }
 
     /**

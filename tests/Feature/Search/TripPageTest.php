@@ -44,6 +44,8 @@ it('carries the driver, rules, days, price and the booking switches (P-09)', fun
         ->and(collect($page['days'])->pluck('state', 'weekday')->all())->toMatchArray(['fri' => 'no_drive', 'sat' => 'no_drive', 'sun' => 'seat'])
         ->and($page['instantBook'])->toBeFalse()
         ->and($page['linkedReturn'])->toBeNull()
+        ->and($page['reviews']['summary'])->toHaveKeys(['average', 'count', 'tags'])
+        ->and($page['reviews']['items'])->toBe([])
         ->and($page['price']['pricePiastres'])->toBeInt()
         ->and($page['pickup'])->toBeNull();
 });

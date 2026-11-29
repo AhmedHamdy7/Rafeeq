@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Support\PickupEta;
+use App\Domains\Card\Support\ChangeProposalCardState;
 use App\Domains\Commute\Enums\ChangeProposalStatus;
 use App\Domains\Commute\Models\ChangeProposal;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
@@ -39,6 +40,7 @@ final class ChangeProposalResource extends JsonResource
             'direction' => $this->resource->loadMissing('commuteOffer')->commuteOffer?->direction->value,
             'scope' => $this->scope->value,
             'status' => strtoupper($this->status->value),
+            'card' => ChangeProposalCardState::forPassenger($this->status, null, $this->updated_at)->toArray(),
 
             /*
              * 🔴 Bumped by every revision, and it is not decoration: an acceptance counts only

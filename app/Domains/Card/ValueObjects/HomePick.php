@@ -8,6 +8,7 @@ final readonly class HomePick
         public string $label,
         public int $seeAllCount,
         public HomeCandidate $homeCard,
+        public ?array $stack = null,
     ) {}
 
     /**
@@ -19,7 +20,7 @@ final readonly class HomePick
         return [
             'label' => $this->label,
             'seeAllCount' => $this->seeAllCount,
-            'homeCard' => [...$this->homeCard->toArray(), 'stack' => null],
+            'homeCard' => [...$this->homeCard->toArray(), 'stack' => $this->stack],
             ...$extra,
         ];
     }

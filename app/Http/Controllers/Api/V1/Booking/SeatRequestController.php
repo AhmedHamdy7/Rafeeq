@@ -167,7 +167,7 @@ final class SeatRequestController extends Controller
             ->with(SeatRequestResource::passengerRelations())
             ->first() ?? throw DomainException::of(ErrorCode::NotFound);
 
-        return ApiResponse::success((new SeatRequestResource($hers))->withAlternatives());
+        return ApiResponse::success((new SeatRequestResource($hers))->forDetail());
     }
 
     /**

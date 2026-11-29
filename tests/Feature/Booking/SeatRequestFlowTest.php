@@ -592,8 +592,10 @@ it('reads one of her own requests, and nobody else\'s', function () {
 
     $row = test()->withToken($this->paxToken)->getJson('/api/v1/seat-requests')->assertOk()->json('data.0');
 
-    test()->withToken($this->paxToken)->getJson("/api/v1/seat-requests/{$requestId}")->assertOk()
-        ->assertJsonPath('data', $row);
+    $detail = test()->withToken($this->paxToken)->getJson("/api/v1/seat-requests/{$requestId}")->assertOk()->json('data');
+
+    expect(collect($detail)->except('returnOptions')->all())->toBe($row)
+        ->and($detail)->toHaveKey('returnOptions');
 
     test()->withToken($this->driverToken)->getJson("/api/v1/seat-requests/{$requestId}")
         ->assertNotFound();

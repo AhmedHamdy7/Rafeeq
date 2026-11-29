@@ -8,6 +8,7 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\OtherConfirmedCommutes;
 use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\RequestFit;
+use App\Domains\Booking\Support\ReturnOptions;
 use App\Domains\Booking\Support\RideAlternatives;
 use App\Domains\Booking\Support\StandbyAvailability;
 use App\Domains\Booking\Support\WaitingList;
@@ -49,8 +50,11 @@ final class SeatRequestResource extends JsonResource
 
     private bool $withAlternatives = false;
 
-    public function withAlternatives(): self
+    private bool $withReturnOptions = false;
+
+    public function forDetail(): self
     {
+        $this->withReturnOptions = true;
         $this->withAlternatives = in_array($this->resource->status, [SeatRequestStatus::Rejected, SeatRequestStatus::Expired], true);
 
         return $this;
@@ -246,6 +250,16 @@ final class SeatRequestResource extends JsonResource
             'requestGroupId' => $this->request_group_id,
             'returnLeg' => $this->returnLeg(),
             'declineReason' => $this->decline_reason_code === null ? null : ['code' => $this->decline_reason_code, 'note' => $this->decline_note],
+            'returnOptions' => $this->when($this->withReturnOptions && $hers, fn (): ?array => ReturnOptions::for(
+                (string) $this->passenger_user_id,
+                $this->commuteOffer,
+                $day?->trip_date,
+                (float) $this->requested_pickup_lat,
+                (float) $this->requested_pickup_lng,
+                (float) $this->requested_dropoff_lat,
+                (float) $this->requested_dropoff_lng,
+                (string) $this->id,
+            )),
             'alternatives' => $this->when($this->withAlternatives, fn (): array => RideAlternatives::forRequest($this->resource)),
             'seenAt' => $this->seen_at?->toIso8601String(),
             'origin' => $this->origin_lat === null ? null : ['lat' => (float) $this->origin_lat, 'lng' => (float) $this->origin_lng, 'label' => $this->origin_label],
