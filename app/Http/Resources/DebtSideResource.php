@@ -5,9 +5,11 @@ namespace App\Http\Resources;
 use App\Domains\Payment\Actions\SuspendForDebtAction;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtPayment;
+use App\Domains\Payment\Support\DebtSettings;
 use App\Domains\Payment\Support\DebtStanding;
 use App\Domains\Payment\Support\DriverFeeWeek;
 use App\Domains\Payment\Support\OpenDisputes;
+use App\Domains\Payment\Support\PassengerMonth;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,6 +29,7 @@ final class DebtSideResource extends JsonResource
         $disputes = OpenDisputes::listFor($this->userId, $this->side);
         $due = $driver ? $this->severePiastres > 0 : SuspendForDebtAction::passengerIsDue($this->resource);
         $extra = $this->driverFields($driver);
+        $passenger = $this->passengerFields($driver);
 
         return [
             // What she owes now, never below zero.
@@ -59,6 +62,28 @@ final class DebtSideResource extends JsonResource
             'lastPayment' => $extra['lastPayment'],
             'week' => $extra['week'],
             'stopsDrivingAt' => $extra['stopsDrivingAt'],
+            'owedOn' => $passenger['owedOn'],
+            'thisMonth' => $passenger['thisMonth'],
+            'limits' => $passenger['limits'],
+        ];
+    }
+
+    /**
+     * @return array{owedOn: array{bookingId: string, date: string}|null, thisMonth: list<array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null}>|null, limits: array{maxDays: int, maxPiastres: int}|null}
+     */
+    private function passengerFields(bool $driver): array
+    {
+        if ($driver) {
+            return ['owedOn' => null, 'thisMonth' => null, 'limits' => null];
+        }
+
+        return [
+            'owedOn' => PassengerMonth::owedOn($this->userId),
+            'thisMonth' => PassengerMonth::items($this->userId, $this->resource),
+            'limits' => [
+                'maxDays' => DebtSettings::passengerSuspensionDays(),
+                'maxPiastres' => DebtSettings::passengerSuspensionLimitPiastres(),
+            ],
         ];
     }
 
@@ -69,7 +94,7 @@ final class DebtSideResource extends JsonResource
     {
         if (! $driver) {
             return [
-                'owedNowPiastres' => $this->owedPiastres(),
+                'owedNowPiastres' => $this->owedPiastres() + PassengerMonth::owedRidesPiastres($this->userId),
                 'projectedByFridayPiastres' => null,
                 'rate' => null,
                 'commissionPercent' => null,
