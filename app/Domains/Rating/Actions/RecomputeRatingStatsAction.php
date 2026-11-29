@@ -5,7 +5,10 @@ namespace App\Domains\Rating\Actions;
 use App\Domains\Identity\Models\UserStat;
 use App\Domains\Rating\Enums\ModerationStatus;
 use App\Domains\Rating\Enums\RatingDirection;
+use App\Domains\Rating\Enums\RatingSubject;
+use App\Domains\Rating\Enums\RatingTagValue;
 use App\Domains\Rating\Models\Rating;
+use App\Domains\Rating\Models\RatingTag;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -61,9 +64,32 @@ final readonly class RecomputeRatingStatsAction
         // The "(210)" beside the stars (DISCOVER-4): the same rows as the mean, so the two agree.
         $stat->rating_count_as_driver = $this->counted($userId, RatingDirection::PassengerToDriver)->count();
         $stat->rating_count_as_passenger = $this->counted($userId, RatingDirection::DriverToPassenger)->count();
+        $stat->tag_counts_as_driver = $this->tagCounts($userId, RatingSubject::Driver);
+        $stat->tag_counts_as_passenger = $this->tagCounts($userId, RatingSubject::Passenger);
         $stat->computed_at = now();
 
         $stat->save();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function tagCounts(string $userId, RatingSubject $subject): array
+    {
+        $totals = RatingTag::query()
+            ->whereIn('rating_id', $this->counted($userId, $subject->direction())->select('id'))
+            ->groupBy('tag')
+            ->selectRaw('tag, count(*) as total')
+            ->toBase()
+            ->pluck('total', 'tag');
+
+        $counts = [];
+
+        foreach (RatingTagValue::forSubject($subject) as $tag) {
+            $counts[$tag->value] = (int) ($totals[$tag->value] ?? 0);
+        }
+
+        return $counts;
     }
 
     /**

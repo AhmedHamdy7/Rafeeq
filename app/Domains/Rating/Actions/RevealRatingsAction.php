@@ -3,6 +3,11 @@
 namespace App\Domains\Rating\Actions;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Identity\Models\User;
+use App\Domains\Notification\Enums\NotificationType;
+use App\Domains\Notification\Support\Notifier;
+use App\Domains\Rating\Enums\RatingDirection;
+use App\Domains\Rating\Enums\RatingKind;
 use App\Domains\Rating\Models\Rating;
 use App\Domains\Rating\Support\RatingSettings;
 use Illuminate\Support\Collection;
@@ -84,6 +89,8 @@ final readonly class RevealRatingsAction
             foreach ($ratings as $rating) {
                 // `forceFill`: `visible_at` is deliberately not fillable — see the class note.
                 $rating->forceFill(['visible_at' => $at])->save();
+
+                $this->tellTheDriver($rating);
             }
         });
 
@@ -102,5 +109,25 @@ final readonly class RevealRatingsAction
         }
 
         return $ratings->count();
+    }
+
+    private function tellTheDriver(Rating $rating): void
+    {
+        if ($rating->direction !== RatingDirection::PassengerToDriver || $rating->kind !== RatingKind::CompletedRide) {
+            return;
+        }
+
+        $driver = User::query()->find($rating->reviewed_user_id);
+
+        if ($driver === null) {
+            return;
+        }
+
+        Notifier::send(
+            $driver,
+            NotificationType::RatingReceived,
+            data: ['ratingId' => (string) $rating->id],
+            dedupeKey: "rating_received:{$rating->id}",
+        );
     }
 }

@@ -439,7 +439,7 @@ class DemoDataSeeder extends Seeder
         $ratings->submit($driver, $booking->refresh(), [
             'stars' => 5,
             'comment' => 'راكبة محترمة وملتزمة بالمواعيد.',
-            'tags' => ['great_company', 'on_time'],
+            'tags' => ['ready_at_pickup', 'on_time'],
         ]);
 
         // Belt and braces: the pair reveal already ran inside `submit`, and calling it again is a

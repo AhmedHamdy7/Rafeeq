@@ -243,12 +243,12 @@ it('lets somebody fix what they wrote while nobody can read it', function () {
     $edited = test()->withToken($this->paxToken)->patchJson("/api/v1/ratings/{$id}", [
         'stars' => 4,
         'comment' => 'سواقة هادية بس اتأخرنا شوية',
-        'tags' => ['safe_driving', 'comfortable'],
+        'tags' => ['safe_driving', 'quiet'],
     ])->assertOk()->json('data');
 
     expect($edited['stars'])->toBe(4)
         ->and($edited['comment'])->toContain('اتأخرنا')
-        ->and($edited['tags'])->toEqualCanonicalizing(['safe_driving', 'comfortable'])
+        ->and($edited['tags'])->toEqualCanonicalizing(['safe_driving', 'quiet'])
         // Stated rather than inferred from `updated_at`, which moves for reasons that are not the
         // reviewer's — the reveal writes to this row too.
         ->and($edited['editedAt'])->not->toBeNull();

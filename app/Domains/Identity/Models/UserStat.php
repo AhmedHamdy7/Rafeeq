@@ -34,6 +34,8 @@ class UserStat extends Model
             // How many ratings each average is made of (DISCOVER-4), counted by the same rules.
             'rating_count_as_passenger' => 'integer',
             'rating_count_as_driver' => 'integer',
+            'tag_counts_as_passenger' => 'array',
+            'tag_counts_as_driver' => 'array',
             'on_time_rate' => 'decimal:2',
             'cancellation_rate' => 'decimal:2',
             'no_show_count' => 'integer',

@@ -7,6 +7,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Identity\Models\User;
 use App\Domains\Rating\Enums\RatingDirection;
 use App\Domains\Rating\Enums\RatingKind;
+use App\Domains\Rating\Enums\RatingSubject;
 use App\Domains\Rating\Enums\RatingTagValue;
 use App\Domains\Rating\Models\Rating;
 use App\Domains\Rating\Models\RatingTag;
@@ -55,6 +56,7 @@ final readonly class SubmitRatingAction
 
         $this->assertRateable($booking, $kind);
         $this->assertStarsOnlyWhenCancelled($kind, $attributes);
+        $this->assertTagsFit($direction, $attributes);
 
         if ($this->existing($reviewer, $booking) !== null) {
             throw DomainException::of(ErrorCode::RatingAlreadySubmitted);
@@ -134,6 +136,7 @@ final readonly class SubmitRatingAction
         }
 
         $this->assertStarsOnlyWhenCancelled($rating->kind, $attributes);
+        $this->assertTagsFit($rating->direction, $attributes);
 
         /*
          * 🔴 "Visible" only blocks an edit where double-blind applies.
@@ -206,6 +209,22 @@ final readonly class SubmitRatingAction
 
         if ($fields !== []) {
             throw DomainException::of(ErrorCode::ValidationFailed, fields: $fields);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function assertTagsFit(RatingDirection $direction, array $attributes): void
+    {
+        $subject = RatingSubject::of($direction);
+
+        foreach ($attributes['tags'] ?? [] as $tag) {
+            if (! RatingTagValue::from($tag)->appliesTo($subject)) {
+                throw DomainException::of(ErrorCode::ValidationFailed, fields: [
+                    'tags' => [__('rating.tag_not_for_subject')],
+                ]);
+            }
         }
     }
 

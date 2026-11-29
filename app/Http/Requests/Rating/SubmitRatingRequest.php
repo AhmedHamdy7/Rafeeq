@@ -41,10 +41,12 @@ final class SubmitRatingRequest extends FormRequest
             'comment' => ['nullable', 'string', 'max:1000'],
 
             /*
-             * Any of the six: `safe_driving` · `on_time` · `clean_car` · `great_company` ·
-             * `comfortable` · `would_ride_again`. Repeats are collapsed.
+             * About a driver: `on_time` · `safe_driving` · `clean_car` · `friendly` · `quiet`.
+             * About a passenger: `on_time` · `ready_at_pickup` · `friendly` · `quiet`
+             * (`GET /ratings/tags`). A tag for the other subject is refused with 422. Repeats are
+             * collapsed.
              */
-            'tags' => ['nullable', 'array', 'max:6'],
+            'tags' => ['nullable', 'array', 'max:5'],
             'tags.*' => [Rule::enum(RatingTagValue::class)],
         ];
     }
