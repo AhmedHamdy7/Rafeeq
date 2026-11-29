@@ -32,12 +32,12 @@ function commuteDetail(string $token, string $commuteId, string $language = 'ar'
         ->getJson("/api/v1/commutes/{$commuteId}/public")->assertOk();
 }
 
-it('sends rules as an object with the commute\'s own A/C even when the commute has no other rule', function () {
+it('sends the trip\'s rules as chips, without A/C when the car has none (P-09)', function () {
     $offer = CommuteOffer::query()->findOrFail($this->commuteId);
     $offer->rules()->delete();
     Vehicle::query()->whereKey($offer->vehicle_id)->update(['has_ac' => false]);
 
-    expect(commuteDetail($this->paxToken, $this->commuteId)->getContent())->toContain('"rules":{"whoCanRide":"women_only","noSmoking":false,"acOn":false,"quiet":false,"smallBags":false}');
+    expect(commuteDetail($this->paxToken, $this->commuteId)->json('data.rules'))->toBe(['women_only']);
 });
 
 it('tells a woman she may request the commute', function () {

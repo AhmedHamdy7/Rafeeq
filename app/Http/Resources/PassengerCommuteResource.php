@@ -9,10 +9,12 @@ use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Models\CommuteLocation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\RideRules;
 use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Matching\Support\PassengerStanding;
+use App\Domains\Matching\Support\TripPage;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -130,7 +132,20 @@ final class PassengerCommuteResource extends JsonResource
              */
             'upcomingTrips' => $upcomingTrips,
 
-            'rules' => (object) $this->rulesMap($offer),
+            'rules' => RideRules::forOffer($offer)->chips(),
+            'days' => TripPage::days($offer, $this->upcoming),
+            'instantBook' => TripPage::instantBook($offer, $request->user()),
+            'linkedReturn' => TripPage::linkedReturn($offer),
+            'pickup' => TripPage::pickup(
+                $geo,
+                $offer,
+                $this->upcoming,
+                $request->query('pickupId') === null ? null : (string) $request->query('pickupId'),
+                is_numeric($request->query('originLat')) && is_numeric($request->query('originLng'))
+                    ? new Coordinate((float) $request->query('originLat'), (float) $request->query('originLng'))
+                    : null,
+            ),
+            'price' => ['pricePiastres' => $offer->seat_price_piastres === null ? null : (int) $offer->seat_price_piastres],
             'requestEligibility' => RequestEligibility::for($request->user(), $offer),
             'vehicle' => [
                 'make' => $offer->vehicle?->make,
@@ -141,6 +156,7 @@ final class PassengerCommuteResource extends JsonResource
             ],
             'driver' => [
                 ...PersonSummary::for($driver->user, $request->user(), asDriver: true),
+                ...TripPage::driver($offer),
                 'completedTrips' => $driver->completed_trips_count,
             ],
         ];
@@ -221,13 +237,5 @@ final class PassengerCommuteResource extends JsonResource
             'lat' => (float) $location->lat,
             'lng' => (float) $location->lng,
         ];
-    }
-
-    /**
-     * @return array<string, bool>
-     */
-    private function rulesMap(CommuteOffer $offer): array
-    {
-        return $offer->rulesMap();
     }
 }
