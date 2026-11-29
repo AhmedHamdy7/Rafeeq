@@ -5,6 +5,7 @@ use App\Domains\Admin\Models\AdminAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
+use App\Domains\Commute\Actions\SchedulePauseAction;
 use App\Domains\Commute\Enums\CommuteAudience;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\CommuteOperationReason;
@@ -93,7 +94,7 @@ it('resumes a women-only commute after a gender review, with a reason', function
 
 it('refuses to resume a commute paused for any other reason', function () {
     $commute = CommuteOffer::factory()->published()->create();
-    app(ChangeCommuteStatusAction::class)->pause($commute);
+    app(SchedulePauseAction::class)->execute($commute, now('Africa/Cairo')->toDateString());
     actingAsAdmin(adminWithRole(AdminRole::Operations));
 
     Livewire::test(CommuteDetail::class, ['commute' => $commute->refresh()])

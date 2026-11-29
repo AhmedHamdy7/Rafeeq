@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Booking\Actions\CancelBookingAction;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -8,6 +9,7 @@ use App\Domains\Payment\Enums\DebtEntryType;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtEntry;
 use Carbon\CarbonImmutable;
+use Illuminate\Testing\TestResponse;
 
 /**
  * @return array{driverToken: string, going: string, return: string}
@@ -69,4 +71,30 @@ function msDriverFees(): int
         ->where('side', DebtSide::Driver->value)
         ->where('type', DebtEntryType::Fee->value)
         ->sum('amount_piastres');
+}
+
+function driverCancelsBooking(string $bookingId, ?string $reason = null): Booking
+{
+    $booking = Booking::query()->findOrFail($bookingId);
+
+    return app(CancelBookingAction::class)->byDriver($booking, (string) $booking->driver_profile_id, $reason ?? 'driver_cancelled');
+}
+
+function cancelTripDay(string $driverToken, string $tripId, string $legs = 'both'): TestResponse
+{
+    $trip = ScheduledTrip::query()->findOrFail($tripId);
+    $response = test()->withToken($driverToken)->postJson("/api/v1/commutes/{$trip->commute_offer_id}/days/{$trip->trip_date->toDateString()}/cancel", ['legs' => $legs]);
+
+    if ($response->isOk()) {
+        passUndoWindow();
+    }
+
+    return $response;
+}
+
+function pauseToday(string $driverToken, string $commuteId): TestResponse
+{
+    return test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/pause", [
+        'from' => CarbonImmutable::now('Africa/Cairo')->toDateString(),
+    ]);
 }

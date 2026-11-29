@@ -5,13 +5,16 @@ namespace App\Domains\Commute\Models;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Models\User;
+use Database\Factories\PausedRiderFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PausedRider extends Model
 {
-    use HasUlids;
+    /** @use HasFactory<PausedRiderFactory> */
+    use HasFactory, HasUlids;
 
     protected $guarded = [];
 

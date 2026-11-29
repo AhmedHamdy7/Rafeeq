@@ -15,7 +15,6 @@ use App\Domains\Matching\Actions\SuggestAlternativesAction;
 use App\Domains\Matching\Support\AlternativeOrigin;
 use App\Domains\Matching\Support\SearchRateLimit;
 use App\Domains\Notification\Support\ContactInfoDetector;
-use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Payment\Support\PassengerFees;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
@@ -32,7 +31,6 @@ use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Booking\AnswerAttendanceRequest;
 use App\Http\Requests\Booking\AnswerEarlyDropRequest;
-use App\Http\Requests\Booking\CancelBookingAsDriverRequest;
 use App\Http\Requests\Booking\ListDriverBookingsRequest;
 use App\Http\Requests\Booking\ListMyBookingsRequest;
 use App\Http\Requests\Booking\UpdatePickupNoteRequest;
@@ -109,38 +107,6 @@ final class BookingController extends Controller
             ->paginate(ApiResponse::perPage($request));
 
         return ApiResponse::paginated($bookings, BookingResource::collection($bookings->items()));
-    }
-
-    #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
-    public function driverCancelPreview(Request $request, string $booking): JsonResponse
-    {
-        $target = $this->driversBooking($request, $booking)->load('scheduledTrip');
-
-        if ($target->status !== BookingStatus::Confirmed) {
-            throw DomainException::of(ErrorCode::BookingNotCancellable, fields: [
-                'status' => [strtoupper($target->status->value)],
-            ]);
-        }
-
-        if ($request->query('scope') === 'all') {
-            $days = CancelBookingAction::upcomingOfHerSeat($target);
-
-            return ApiResponse::success([
-                'scope' => 'all',
-                'daysCount' => $days->count(),
-                'firstTripDate' => $days->first()?->scheduledTrip?->trip_date?->toDateString(),
-                'lastTripDate' => $days->last()?->scheduledTrip?->trip_date?->toDateString(),
-                ...DriverFees::preview($days),
-            ]);
-        }
-
-        return ApiResponse::success([
-            'scope' => 'day',
-            'daysCount' => 1,
-            'firstTripDate' => $target->scheduledTrip?->trip_date?->toDateString(),
-            'lastTripDate' => $target->scheduledTrip?->trip_date?->toDateString(),
-            ...DriverFees::preview(collect([$target])),
-        ]);
     }
 
     /**
@@ -223,40 +189,19 @@ final class BookingController extends Controller
         );
     }
 
-    /**
-     * PATCH /v1/bookings/{booking}/cancel — from whichever side is asking.
-     *
-     * The seat is released under the same lock that takes it. The decided fees apply: a
-     * passenger within 12 hours of departure goes on her late-cancel counter (PAY-21); a driver
-     * pays the driver-cancel fee by notice (PAY-23).
-     */
     #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
     public function cancel(Request $request, string $booking, CancelBookingAction $action, ExitForDriverDelayAction $exit): JsonResponse
     {
-        $target = $this->visible($request, $booking);
+        $target = $this->hers($request, $booking);
         $reason = $request->input('reason');
 
-        // Which side is cancelling is read from who the caller IS, never from the
-        // request: a passenger must not be able to record their own cancellation as
-        // the driver's, which would move the blame for a missed ride.
-        if ($target->passenger_user_id === $request->user()->id && RunningLate::freesTheRider($target)) {
+        if (RunningLate::freesTheRider($target)) {
             return ApiResponse::success(new BookingResource($exit->execute($target, $reason)));
         }
 
-        $cancelled = $target->passenger_user_id === $request->user()->id
-            ? $action->byPassenger($target, $reason)
-            : $action->byDriver($target, $request->user()->id, $reason);
-
-        return ApiResponse::success(new BookingResource($cancelled));
+        return ApiResponse::success(new BookingResource($action->byPassenger($target, $reason)));
     }
 
-    /**
-     * POST /v1/driver/bookings/{booking}/cancel — the driver removing one passenger (C-5, COM-21).
-     *
-     * A driver cancellation: the booking becomes `CANCELLED_BY_DRIVER`, she is told and offered
-     * alternatives, the seat goes to the waiting list, and he pays the driver-cancel fee by the
-     * notice he gives (PAY-23). His `reason` stays on the booking for support; it is not sent to her.
-     */
     #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
     public function attendance(AnswerAttendanceRequest $request, string $booking, AnswerAttendanceAction $action): JsonResponse
     {
@@ -279,32 +224,6 @@ final class BookingController extends Controller
             ->whereKey($bookingId)
             ->where('passenger_user_id', $request->user()->id)
             ->first() ?? throw DomainException::of(ErrorCode::NotFound);
-    }
-
-    #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
-    public function cancelAsDriver(CancelBookingAsDriverRequest $request, string $booking, CancelBookingAction $action): JsonResponse
-    {
-        $target = $this->driversBooking($request, $booking);
-
-        if ($request->validated('scope') !== 'all') {
-            return ApiResponse::success(new BookingResource(
-                $action->byDriver($target, $request->user()->id, $request->validated('reason')),
-            ), meta: ['scope' => 'day', 'daysCount' => 1, 'cancelledBookingIds' => [(string) $target->getKey()]]);
-        }
-
-        if ($target->status !== BookingStatus::Confirmed) {
-            throw DomainException::of(ErrorCode::BookingNotCancellable, fields: [
-                'status' => [strtoupper($target->status->value)],
-            ]);
-        }
-
-        $cancelled = $action->allUpcomingByDriver($target, $request->user()->id, $request->validated('reason'));
-
-        return ApiResponse::success(new BookingResource($target->refresh()), meta: [
-            'scope' => 'all',
-            'daysCount' => $cancelled->count(),
-            'cancelledBookingIds' => $cancelled->map(fn ($b): string => (string) $b->getKey())->values()->all(),
-        ]);
     }
 
     /**
@@ -582,15 +501,6 @@ final class BookingController extends Controller
         CancellationBatch::markSeen($target);
 
         return ApiResponse::success(new BookingResource($target));
-    }
-
-    private function driversBooking(Request $request, string $bookingId): Booking
-    {
-        return Booking::query()
-            ->whereKey($bookingId)
-            ->where('driver_profile_id', $request->user()->id)
-            ->first()
-            ?? throw DomainException::of(ErrorCode::NotFound);
     }
 
     private function visible(Request $request, string $bookingId): Booking

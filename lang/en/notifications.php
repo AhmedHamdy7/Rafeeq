@@ -119,6 +119,10 @@ return [
         'title' => 'Your seat is back',
         'body' => ':name is driving again. Your seat is offered back to you first from :date. Take it before others can.',
     ],
+    'vehicle_changing' => [
+        'title' => 'Your driver has a new car',
+        'body' => ':name now drives a :colour :make :model. Your rides stay as they are; the plate shows on the ride day.',
+    ],
     'commute_deleted_seat_cancelled' => [
         'title' => 'Your commute was cancelled',
         'body' => ':name has deleted this commute, so :days booked day(s) were cancelled. Search for another commute on your route.',

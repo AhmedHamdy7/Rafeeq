@@ -24,6 +24,7 @@ use App\Domains\Outbox\Effects\ChargeDriverFeeEffect;
 use App\Domains\Outbox\Effects\RecordReliabilityEventEffect;
 use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Payment\Support\FeeLines;
+use App\Domains\Payment\Support\OwedRides;
 use App\Domains\Reliability\Enums\ReliabilityEventCause;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
 use App\Domains\Shared\Exceptions\DomainException;
@@ -108,6 +109,10 @@ final readonly class CancelTripDayAction
                 ])->save();
 
                 FeeLines::refresh($booking->passenger_user_id);
+
+                if ((int) $booking->owed_rides_piastres > 0) {
+                    OwedRides::refresh((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);
+                }
 
                 BookingEventLog::record(
                     $booking,

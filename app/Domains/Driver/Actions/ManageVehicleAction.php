@@ -3,15 +3,19 @@
 namespace App\Domains\Driver\Actions;
 
 use App\Domains\Booking\Actions\DisplaceConfirmedBookingsAction;
-use App\Domains\Booking\Enums\DisplacementReason;
+use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Support\DuplicateDetector;
+use App\Domains\Notification\Enums\NotificationType;
+use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Collection;
@@ -29,7 +33,6 @@ use Illuminate\Support\Facades\DB;
 final readonly class ManageVehicleAction
 {
     public function __construct(
-        private DisplaceConfirmedBookingsAction $displace,
         private ClearVehicleRejectionAction $clearRejection,
     ) {}
 
@@ -152,66 +155,77 @@ final readonly class ManageVehicleAction
                 ->whereKeyNot($vehicle->id)
                 ->get();
 
-            /*
-             * Checked BEFORE anything is written, for every commute that would move.
-             *
-             * A replacement is often a smaller car, and a commute advertising four seats cannot run
-             * in a three-seater: the seat count is published, people search on it, and the weekday
-             * rows price against it. Refusing the whole activation is still the honest answer even
-             * now that the booked seats are cancelled anyway — the alternative is a live commute
-             * selling more seats than the car has, or one bound to a vehicle that is no longer
-             * active, which breaks it silently.
-             */
             $moving = $this->commutesOn($profile, $outgoing);
 
             foreach ($moving as $offer) {
+                self::assertKeepsEveryRider($offer, $vehicle);
                 CreateCommuteOfferAction::assertCommuteFitsVehicle($offer, $vehicle);
-            }
-
-            /*
-             * 🔴 Every future confirmed seat she has sold, across every commute, goes — and the
-             * passengers go back on the waiting lists (v5, "Vehicle management").
-             *
-             * Guarded on `$outgoing` because this method also serves an activation that replaces
-             * NOTHING: re-activating the car that is already active, which would otherwise cancel
-             * her whole book of business for a no-op. A replacement is precisely the case where
-             * another vehicle is being stood down.
-             *
-             * Before the flags are flipped, so a failure here leaves her on the car she was
-             * driving rather than mid-swap.
-             */
-            if ($outgoing->isNotEmpty()) {
-                $this->displace->forDriver($profile, DisplacementReason::VehicleReplaced, chargeDriver: true);
             }
 
             $outgoing->each(fn (Vehicle $other) => $other->forceFill(['is_active' => false])->save());
 
             $vehicle->forceFill(['is_active' => true])->save();
 
-            /*
-             * The commutes themselves still move, and this is not in tension with cancelling the
-             * bookings. v5 keeps "account, score, history, templates" — the commute IS the
-             * template, and leaving it pointing at a stood-down car would mean she has to rebuild
-             * every one of them by hand before she can resume. What she has to rebuild is her
-             * passenger list, which is what the preserved waiting list is for.
-             */
             foreach ($moving as $offer) {
                 $offer->forceFill(['vehicle_id' => $vehicle->getKey()])->save();
+            }
+
+            if ($outgoing->isNotEmpty()) {
+                $this->tellRiders($moving, $vehicle);
             }
 
             return $vehicle;
         });
     }
 
+    public static function assertKeepsEveryRider(CommuteOffer $offer, Vehicle $vehicle): void
+    {
+        $seats = (int) $vehicle->approved_seats;
+
+        $over = ScheduledTrip::query()
+            ->where('commute_offer_id', $offer->getKey())
+            ->where('status', ScheduledTripStatus::Scheduled->value)
+            ->where('departure_at', '>', now())
+            ->where('seats_taken', '>', $seats)
+            ->orderBy('departure_at')
+            ->first(['id', 'trip_date', 'seats_taken']);
+
+        if ($over !== null) {
+            throw DomainException::of(ErrorCode::CarChangeDropsRiders, fields: [
+                'commuteId' => [(string) $offer->getKey()],
+                'date' => [$over->trip_date->toDateString()],
+                'over' => [(string) ((int) $over->seats_taken - $seats)],
+            ]);
+        }
+    }
+
     /**
-     * The driver's commutes currently bound to any of the outgoing vehicles.
-     *
-     * Archived commutes are left alone: moving a car into a commute nobody can book is work that
-     * changes nothing, and it would notify people about a journey that is over.
-     *
-     * @param  Collection<int, Vehicle>  $outgoing
-     * @return Collection<int, CommuteOffer>
+     * @param  Collection<int, CommuteOffer>  $offers
      */
+    private function tellRiders(Collection $offers, Vehicle $vehicle): void
+    {
+        $bookings = $offers->flatMap(fn (CommuteOffer $offer) => DisplaceConfirmedBookingsAction::futureConfirmedBookings($offer)->each(fn (Booking $booking) => $booking->scheduledTrip->setRelation('commuteOffer', $offer->loadMissing('driverProfile.user'))));
+
+        foreach ($bookings->groupBy('passenger_user_id') as $userId => $hers) {
+            $first = $hers->sortBy(fn (Booking $booking) => $booking->scheduledTrip->departure_at)->first();
+
+            if ($first->passenger === null) {
+                continue;
+            }
+
+            Notifier::send($first->passenger, NotificationType::VehicleChanging, params: [
+                'name' => (string) ($first->scheduledTrip->commuteOffer?->driverProfile?->user?->public_first_name ?? ''),
+                'make' => (string) $vehicle->make,
+                'model' => (string) $vehicle->model,
+                'colour' => (string) $vehicle->colour,
+            ], data: [
+                'bookingId' => (string) $first->getKey(),
+                'commuteId' => (string) $first->scheduledTrip->commute_offer_id,
+                'fromDate' => now('Africa/Cairo')->toDateString(),
+            ], dedupeKey: "vehicle_changing:{$vehicle->getKey()}:{$userId}");
+        }
+    }
+
     private function commutesOn(DriverProfile $profile, $outgoing)
     {
         if ($outgoing->isEmpty()) {

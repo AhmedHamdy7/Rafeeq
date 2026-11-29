@@ -1,6 +1,5 @@
 <?php
 
-use App\Domains\Booking\Enums\DisplacementReason;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatOffer;
@@ -85,93 +84,50 @@ it('moves her commutes onto an approved replacement and keeps the old vehicle as
         ->and(Vehicle::findOrFail($vehicleId)->is_active)->toBeFalse();
 });
 
-/**
- * 🔴 **The reversal, asserted.** v5: "Replace Vehicle requires new verification and cancels all
- * future confirmed bookings across that driver's commutes; displaced riders enter preserved
- * waitlists."
- *
- * This test replaces one that asserted the opposite — that the booking survived and the passenger
- * was merely told the new plate. The argument that lost: a replacement car starts a fresh
- * verification, and `usableVehicle()` refuses to start a run in a car no reviewer has approved. So
- * the seat that was "kept" was never a seat she could ride in, and she would have discovered that
- * at the kerb instead of now.
- */
-it('cancels a confirmed booking when she replaces her car and puts the passenger back on the list', function () {
+it('keeps every booking when she changes her car and tells each rider once (BC-7)', function () {
     $driverToken = approvedDriver();
     $vehicleId = test()->withToken($driverToken)->getJson('/api/v1/driver/vehicles')->json('data.0.id');
     $commuteId = readyCommute($driverToken, $vehicleId);
     test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
 
     $paxToken = verifiedPassenger('01099887766');
-
-    // Taken from the generated trips directly, as the booking tests do — reading it out of a
-    // search result couples this test to the matcher and fails for the wrong reason.
     $tripId = ScheduledTrip::query()->orderBy('trip_date')->firstOrFail()->id;
-
     $requestId = requestSeat($paxToken, $commuteId, ['scheduledTripId' => $tripId])->assertStatus(201)->json('data.id');
     $bookingId = approveSeat($driverToken, $requestId);
 
     $replacement = secondVehicleFor($driverToken, approved: true);
 
-    test()->withToken($driverToken)
-        ->postJson("/api/v1/driver/vehicles/{$replacement->getKey()}/activate")
-        ->assertOk();
+    test()->withToken($driverToken)->postJson("/api/v1/driver/vehicles/{$replacement->getKey()}/activate")->assertOk();
+    passUndoWindow();
 
-    // The seat is gone, and recorded against the driver — she is the one who changed car.
-    expect(test()->withToken($paxToken)->getJson("/api/v1/bookings/{$bookingId}")->assertOk()->json('data.status'))
-        ->toBe('CANCELLED_BY_DRIVER')
-        // The day it freed is free again.
-        ->and(ScheduledTrip::findOrFail($tripId)->seats_taken)->toBe(0);
-
-    /*
-     * 🔴 She is on the waiting list, not simply refused — and marked as displaced, so the driver's
-     * waitlist card can say **Previous Passenger** and she gets first look when the new car clears.
-     */
-    $waiting = SeatRequest::findOrFail($requestId);
-
-    expect($waiting->status)->toBe(SeatRequestStatus::Waitlisted)
-        ->and($waiting->displaced_reason)->toBe(DisplacementReason::VehicleReplaced->value)
-        ->and($waiting->displaced_at)->not->toBeNull();
-
-    // Told once, naming the reason, and told she is back on the list.
-    $told = Notification::query()->where('type', 'vehicle_replaced_seat_cancelled')->get();
-
-    expect($told)->toHaveCount(1)
-        ->and($told->first()->user_id)->toBe(SeatRequest::findOrFail($requestId)->passenger_user_id);
+    expect(test()->withToken($paxToken)->getJson("/api/v1/bookings/{$bookingId}")->assertOk()->json('data.status'))->toBe('CONFIRMED')
+        ->and(ScheduledTrip::findOrFail($tripId)->seats_taken)->toBe(1)
+        ->and(CommuteOffer::findOrFail($commuteId)->vehicle_id)->toBe($replacement->getKey())
+        ->and(SeatRequest::findOrFail($requestId)->status)->toBe(SeatRequestStatus::Approved)
+        ->and(Notification::query()->where('type', 'vehicle_changing')->where('channel', 'in_app')->count())->toBe(1)
+        ->and(Notification::query()->where('type', 'vehicle_replaced_seat_cancelled')->count())->toBe(0)
+        ->and(SeatOffer::query()->where('status', SeatOfferStatus::Open->value)->count())->toBe(0);
 });
 
-/**
- * 🔴 And the freed seat is NOT announced to the waiting list.
- *
- * The ordinary cancellation path offers a released seat to everybody waiting, which is right when
- * one person drops out. Here the car itself is gone — an offer would reach the very woman who just
- * lost her seat, inviting her to take it back in a vehicle nobody has approved.
- */
-it('does not offer the freed seats to anybody when the car is replaced', function () {
+it('refuses a car with fewer seats than a booked day holds, and changes nothing', function () {
     $driverToken = approvedDriver();
     $vehicleId = test()->withToken($driverToken)->getJson('/api/v1/driver/vehicles')->json('data.0.id');
-    $commuteId = readyCommute($driverToken, $vehicleId, ['seatsTotal' => 2]);
+    $commuteId = readyCommute($driverToken, $vehicleId);
     test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
 
     $tripId = ScheduledTrip::query()->orderBy('trip_date')->firstOrFail()->id;
-
-    // One riding, one already waiting behind her.
-    $riderToken = verifiedPassenger('01099887766');
-    $riderRequest = requestSeat($riderToken, $commuteId, ['scheduledTripId' => $tripId])->assertStatus(201)->json('data.id');
-    approveSeat($driverToken, $riderRequest);
-
-    $waiterToken = verifiedPassenger('01077665544', device: 'pax-2');
-    $waiterRequest = requestSeat($waiterToken, $commuteId, ['scheduledTripId' => $tripId])->assertStatus(201)->json('data.id');
-    test()->withToken($driverToken)->postJson("/api/v1/driver/seat-requests/{$waiterRequest}/waitlist")->assertOk();
+    ScheduledTrip::query()->whereKey($tripId)->update(['seats_taken' => 3]);
 
     $replacement = secondVehicleFor($driverToken, approved: true);
+    $replacement->forceFill(['approved_seats' => 2])->save();
 
-    test()->withToken($driverToken)
-        ->postJson("/api/v1/driver/vehicles/{$replacement->getKey()}/activate")
-        ->assertOk();
+    test()->withToken($driverToken)->postJson("/api/v1/driver/vehicles/{$replacement->getKey()}/activate")
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'CAR_CHANGE_DROPS_RIDERS')
+        ->assertJsonPath('error.fields.over.0', '1');
 
-    expect(SeatOffer::query()->where('status', SeatOfferStatus::Open->value)->count())->toBe(0)
-        ->and(Notification::query()->where('type', 'seat_offered')->count())->toBe(0);
+    expect(CommuteOffer::findOrFail($commuteId)->vehicle_id)->toBe($vehicleId)
+        ->and($replacement->refresh()->is_active)->toBeFalse();
 });
 
 /**

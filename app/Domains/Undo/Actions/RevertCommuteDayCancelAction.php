@@ -12,6 +12,7 @@ use App\Domains\Card\Support\UserState;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Payment\Support\FeeLines;
+use App\Domains\Payment\Support\OwedRides;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
@@ -81,8 +82,11 @@ final readonly class RevertCommuteDayCancelAction implements RevertsAction
 
         $passengers = $bookings->pluck('passengerId')->unique()->values()->all();
 
+        $driverId = (string) Booking::query()->whereKey($bookings->pluck('id')->first())->value('driver_profile_id');
+
         foreach ($passengers as $passengerId) {
             FeeLines::refresh($passengerId);
+            OwedRides::refresh($passengerId, $driverId);
         }
 
         UserState::bump([...$passengers, (string) $token->user_id]);

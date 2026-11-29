@@ -108,7 +108,7 @@ final class CommuteDays
             ])->values()->all(),
             'feePiastres' => $fee,
             'notice' => $fee === 0 ? 'free' : self::notice($percent),
-            'feePercent' => $fee === 0 ? 0 : $percent,
+            'feePercent' => $fee === 0 ? 0 : (int) $percent,
             'hoursAway' => $first === null ? null : self::hoursAway($first->departure_at),
         ];
     }

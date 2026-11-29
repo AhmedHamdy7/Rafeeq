@@ -400,7 +400,6 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('application', [DriverApplicationController::class, 'withdraw']);
 
             Route::get('vehicles', [VehicleController::class, 'index']);
-            Route::get('vehicles/replace-preview', [VehicleController::class, 'replacePreview']);
             Route::post('vehicles', [VehicleController::class, 'store']);
             Route::patch('vehicles/{vehicle}', [VehicleController::class, 'update']);
             Route::post('vehicles/{vehicle}/activate', [VehicleController::class, 'activate']);
@@ -830,10 +829,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('driver/trips', [DriverTripController::class, 'index']);
         Route::get('driver/bookings', [BookingController::class, 'forDriver']);
-        Route::get('driver/bookings/{booking}/cancel-preview', [BookingController::class, 'driverCancelPreview']);
         Route::patch('driver/commutes/{commute}/seats', [CommuteController::class, 'changeSeats']);
-        // C-5: the driver removing ONE passenger — a driver cancellation, with the fee by timing.
-        Route::post('driver/bookings/{booking}/cancel', [BookingController::class, 'cancelAsDriver']);
 
         Route::get('driver/commutes/{commute}/waitlist/by-day', [WaitlistController::class, 'byDay']);
         Route::delete('driver/waitlist/{seatRequest}', [WaitlistController::class, 'remove']);

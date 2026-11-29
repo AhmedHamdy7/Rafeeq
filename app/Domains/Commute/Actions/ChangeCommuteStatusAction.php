@@ -79,6 +79,7 @@ final readonly class ChangeCommuteStatusAction
                 DisplacementReason::CommutePaused,
                 chargeDriver: false,
                 code: CancelCode::CommuteStopped,
+                rejoin: true,
             );
 
             return $offer;

@@ -155,13 +155,15 @@ it('B3: shows the pair on both sides and to passengers only once published', fun
         ->assertJsonPath('data.goingCommute.promisedArrivalLocal', '08:15');
 });
 
-it('S10: deleting either side keeps the other and clears the link', function () {
+it('D-29: deleting either side archives both and clears the link once the undo window passes', function () {
     [$going, $return] = publishedPair($this->token, $this->vehicleId);
 
-    rtAs($this->token)->deleteJson("/api/v1/commutes/{$going}")->assertOk();
+    rtAs($this->token)->deleteJson("/api/v1/commutes/{$return}")->assertOk();
+    passUndoWindow();
 
     expect(CommuteOffer::query()->whereKey($return)->value('return_of_commute_id'))->toBeNull()
-        ->and(CommuteOffer::query()->whereKey($return)->value('status')->value)->toBe('active');
+        ->and(CommuteOffer::query()->whereKey($return)->value('status')->value)->toBe('archived')
+        ->and(CommuteOffer::query()->whereKey($going)->value('status')->value)->toBe('archived');
 });
 
 it('D3: lets the Return leave 10 minutes after the Going arrives, not earlier', function () {
@@ -345,9 +347,9 @@ it('round 2, item 2: every driver day row names the linked commute and its day o
         ->and($alone['linkedCommute']['departureLocal'])->toBeNull();
 
     rtAs($this->token)->deleteJson("/api/v1/commutes/{$return}")->assertOk();
-    $single = collect(rtAs($this->token)->getJson('/api/v1/driver/trips?scope=upcoming&perPage=50')->json('data'))->firstWhere('id', $goingTrip->id);
+    passUndoWindow();
 
-    expect($single['linkedCommute'])->toBeNull();
+    expect(collect(rtAs($this->token)->getJson('/api/v1/driver/trips?scope=upcoming&perPage=50')->json('data'))->firstWhere('id', $goingTrip->id))->toBeNull();
 });
 
 it('round 2, item 4: a waiting-list application carries the Return suggestion too', function () {

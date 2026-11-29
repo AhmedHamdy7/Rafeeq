@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **321 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **319 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**321 endpoints live** and tested, across the 47 designed screens:
+**319 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -675,7 +675,7 @@ Status: ✅ fully served · ⚠️ served, something named missing · ⛔ no API
 
 | # | Screen | Endpoints | Status |
 |---|---|---|---|
-| 23 | **Driver home** | **`GET /driver/home`** | ✅ One call: today's run, countdown, attendance counts, seats open, what to collect and what she keeps, approved passengers with their meeting points, a "Leave by" suggestion, the Later this week list, seat-opened and passenger-switched notices, pending requests with the full count, and her stats. A passenger who is not a driver gets an **empty** payload, not a 404 — the role switch lives on this screen. **"Cancel today"** → `POST /trips/{trip}/cancel` (4.9). |
+| 23 | **Driver home** | **`GET /driver/home`** | ✅ One call: today's run, countdown, attendance counts, seats open, what to collect and what she keeps, approved passengers with their meeting points, a "Leave by" suggestion, the Later this week list, seat-opened and passenger-switched notices, pending requests with the full count, and her stats. A passenger who is not a driver gets an **empty** payload, not a 404 — the role switch lives on this screen. **"Can't drive a day"** → `POST /commutes/{commute}/days/{date}/cancel` (4.5). |
 | 24 | Publish route | `POST /commutes` · `PUT /commutes/{commute}/route` · `PUT /commutes/{commute}/schedule` · `GET /commutes/{commute}/price` | ✅ The price is computed by RAFEEQ (read-only): show `seatPricePiastres` and `driverSharePiastres`. **Remove the price slider and tiers** (P-1). |
 | 25 | Publish review | `GET /commutes/{commute}` · `POST /commutes/{commute}/publish` | ✅ |
 | 31 | Vehicle capture | `POST /driver/vehicles` · `POST /driver/vehicles/{vehicle}/documents` | ⚠️ **Missing: a second vehicle photo** (one `photo_path` column), **`Seat belts (all seats)` is not modelled anywhere**, and **`Air conditioning` is modelled per COMMUTE** (`rules.ac`), not per vehicle as your screen has it. Section 8. |
@@ -794,7 +794,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /driver/vehicles` | 4.4 Driver application and vehicles |
 | `PATCH /driver/vehicles/{vehicle}` | 4.4 Driver application and vehicles |
 | `POST /driver/vehicles/{vehicle}/activate` | 4.4 Driver application and vehicles |
-| `GET /driver/vehicles/replace-preview` | 4.4 Driver application and vehicles |
 | `POST /driver/vehicles/{vehicle}/documents` | 4.4 Driver application and vehicles |
 | `GET /commutes` | 4.5 Commutes (driver) |
 | `POST /commutes` | 4.5 Commutes (driver) |
@@ -804,12 +803,16 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /commutes/{commute}/duplicate` | 4.5 Commutes (driver) |
 | `PATCH /commutes/{commute}/auto-book` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/pause` | 4.5 Commutes (driver) |
+| `GET /commutes/{commute}/pause-preview` | 4.5 Commutes (driver) |
+| `GET /commutes/{commute}/delete-preview` | 4.5 Commutes (driver) |
+| `GET /commutes/{commute}/upcoming-days` | 4.5 Commutes (driver) |
+| `GET /commutes/{commute}/days/{date}/cancel-preview` | 4.5 Commutes (driver) |
+| `POST /commutes/{commute}/days/{date}/cancel` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/pickup-preview` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/dropoff-preview` | 4.8 Pickup points |
 | `GET /commutes/options` | 4.5 Commutes (driver) |
 | `GET /commutes/{commute}/route-preview` | 4.5 Commutes (driver) |
 | `GET /commutes/{commute}/price` | 4.5 Commutes (driver) |
-| `GET /commutes/{commute}/cancel-preview` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/publish` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/resume` | 4.5 Commutes (driver) |
 | `PUT /commutes/{commute}/route` | 4.5 Commutes (driver) |
@@ -837,8 +840,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `PATCH /bookings/{booking}/cancel` | 4.7 Seat requests and bookings |
 | `POST /bookings/{booking}/dispute` | 4.7 Seat requests and bookings |
 | `GET /driver/bookings` | 4.7 Seat requests and bookings |
-| `POST /driver/bookings/{booking}/cancel` | 4.7 Seat requests and bookings |
-| `GET /driver/bookings/{booking}/cancel-preview` | 4.7 Seat requests and bookings |
 | `GET /driver/trips` | 4.7 Seat requests and bookings |
 | `PATCH /driver/commutes/{commute}/seats` | 4.5 Commutes |
 | `GET /account/debt` | 4.16 Money |
@@ -911,8 +912,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /trips/{trip}/live-activity` | 4.9 Live trip |
 | `DELETE /trips/{trip}/live-activity` | 4.9 Live trip |
 | `GET /trips/{trip}/attendance` | 4.9 Live trip |
-| `GET /trips/{trip}/cancel-preview` | 4.9 Live trip |
-| `POST /trips/{trip}/cancel` | 4.9 Live trip |
 | `POST /trips/{trip}/cancel-active` | 4.9 Live trip |
 | `POST /trips/{trip}/check-in` | 4.9 Live trip |
 | `POST /trips/{trip}/complete` | 4.9 Live trip |
@@ -1031,14 +1030,13 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /testing/seat-requests/{seatRequest}/close` | 4.17 Testing (staging only) |
 | `POST /testing/seat-requests/{seatRequest}/expire-now` | 4.17 Testing (staging only) |
 | `POST /testing/trips/{trip}/cancel-by-platform` | 4.17 Testing (staging only) |
+| `POST /testing/commutes/{commute}/pause/apply-now` | 4.17 Testing (staging only) |
 | `POST /testing/driver/application/state` | 4.17 Testing (staging only) |
 | `POST /testing/driver/blocker` | 4.17 Testing (staging only) |
 | `DELETE /testing/driver/blocker` | 4.17 Testing (staging only) |
 | `POST /testing/notifications` | 4.17 Testing (staging only) |
 | `GET /testing/push-log` | 4.17 Testing (staging only) |
 | `PATCH /testing/account/fields` | 4.17 Testing (staging only) |
-| `POST /testing/commutes/{commute}/pause` | 4.17 Testing (staging only) |
-| `DELETE /testing/commutes/{commute}/pause` | 4.17 Testing (staging only) |
 | `DELETE /safety/live-shares/{share}` | 4.12 Safety |
 | `POST /trips/{trip}/live-share` | 4.12 Safety |
 | `POST /sos` | 4.12 Safety |
@@ -1892,27 +1890,6 @@ approved car stay locked (`409 VEHICLE_LOCKED`).
 | `suspensionReason` · `registrationRenewalSubmittedAt` | Why a `SUSPENDED` car is suspended, as a code, and when she last sent a renewal. The codes are `registration_expired` (its registration date passed) and `report` (staff suspended it after reviewing a report, PROF-35). Show a fixed sentence per code. 🔒 The text staff type is never sent: it is written for the audit log and can name the report it came from. |
 | `documents[]` | `id`, `type`, `status`, `expiresAt`. **No path and no URL** — a document's storage path never appears in any payload. |
 
-#### `GET /driver/vehicles/replace-preview?vehicle={id}` — active, profile complete
-
-What activating another car would cancel, across the **whole account** — no commute id needed.
-`vehicle` is the car she is about to activate (the new one, or the old one when switching back).
-
-`{ affectedBookings, affectedCommutes, affectedSeats, feePiastres, reason, perTrip[], blocked }` — the
-middle four exactly as in `GET /commutes/{commute}/cancel-preview`. All zeros when nothing would be
-cancelled. Show it before `activate`: two confirmations, the fee on the second (COM-23, COM-25).
-
-`blocked` says whether `activate` would refuse this car, with the same checks in the same order. `null`
-when the switch would go through (and always `null` without `vehicle`). Otherwise
-`{ code, commuteIds[], approvedSeats }`:
-
-| `code` | Means |
-|---|---|
-| `VEHICLE_NOT_ALLOWED` | The car isn't approved yet. `commuteIds` is empty. |
-| `VEHICLE_SEATS_NOT_APPROVED` | The car has no approved seat count. |
-| `COMMUTE_SEATS_EXCEED_APPROVED` | These commutes offer more seats than the car's `approvedSeats`. |
-
-When `blocked` is set, say why instead of offering the confirm.
-
 #### `POST /driver/vehicles/{vehicle}/activate` — active, profile complete
 
 🔴 **This is how a driver replaces her car**, and three rules changed here.
@@ -1921,23 +1898,13 @@ When `blocked` is set, say why instead of offering the confirm.
 |---|---|
 | **The replacement must be approved first** | `422 VEHICLE_NOT_ALLOWED` otherwise. Add the vehicle, upload its documents, wait for a reviewer — then activate. An unapproved car cannot enter service. |
 | **An approved driver can now add a vehicle** | She could not before: adding one answered `409 DRIVER_APPLICATION_LOCKED` once she was approved, so changing her car was impossible. The replacement starts `pending` and is reviewed on its own, while her current car keeps working. |
-| **Her commutes move with her — her passengers do not** | 🔴 **This reversed on 2026-10-19.** Every future confirmed booking across **all** her commutes is **cancelled**, and each displaced passenger is put back on that commute's waiting list and told once, with a `vehicle_replaced_seat_cancelled` notification. The commutes themselves move to the new car, because a commute is her template and she would otherwise rebuild each one by hand. |
-
-> 🔴 **Why the reversal.** Bookings used to be kept, with a `booking_vehicle_changed` notice naming
-> the new plate. But a replacement car starts a **fresh verification**, and a run cannot start in a
-> car no reviewer has approved — so the "kept" seat was one we already knew we could not honour, and
-> she would have found out at the kerb. Cancelling tells her while she can still arrange something
-> else, and puts her back on the list so she gets first look when the new car clears.
->
-> **`booking_vehicle_changed` no longer exists.** Nothing produces it: there is no surviving booking
-> to tell about. Remove any handling for it.
+| **Her commutes and her riders move with her (BC-7)** | Every booking is kept. Her commutes move to the new car and each booked rider gets one `vehicle_changing` (make, model, colour; the plate shows on the ride day). When the new car holds fewer seats than riders are booked on a coming day, `activate` answers **`409 CAR_CHANGE_DROPS_RIDERS`** (`error.fields.commuteId`, `date`, `over`) and changes nothing; lower that day's seats first. The seat plan that moves riders to other weekdays is D-36 (step 5). |
 
 **It can still be refused for seats.** If any of her commutes that isn't archived advertises more
 seats than the replacement has, the whole swap answers `422` and nothing moves. **A paused commute
 counts too:** it moves to the new car with the others and resumes on it, selling the seats it
 advertises. The seat count is published and people search on it, so a commute selling four seats
-cannot run in a three-seater. Re-size the commute first, or use a bigger car. `replace-preview` →
-`blocked` says so before she confirms.
+cannot run in a three-seater. Re-size the commute first, or use a bigger car.
 
 **The old vehicle is kept**, inactive, with its documents. It is what carried every completed
 journey and the evidence that it was allowed to.
@@ -2170,16 +2137,61 @@ commute's existing days keep their old price until the horizon reaches new ones.
 yet. `VEHICLE_SEATS_NOT_APPROVED` (409) while the car has not been reviewed — nothing for the driver to
 fix, he waits for the review. The form carries on without a price; publishing is what's refused.
 
-#### `GET /commutes/{commute}/cancel-preview?action=pause|delete|replace_vehicle` — verified
+#### The Manage sheet: a day, a pause, a delete (D-29) — verified
 
-What pausing, deleting or replacing the car would cost **before** she confirms (C-9, PAY-23). Each
-cancels **every** confirmed seat on an upcoming day — inside the schedule lock too — and each seat
-costs the driver-cancel fee by the notice she gives now (16h+: 0 · 10–16h: 10 % · under 10h: 25 %).
-`replace_vehicle` counts every commute of hers: one car serves them all.
+Each call takes either direction's id; the trip's **two directions** are handled together (the linked way back too).
 
-Same shape as `GET /trips/{trip}/cancel-preview` (4.9): `affectedSeats`, `feePiastres`, `reason`,
-`perTrip[]`. **Two confirmations; the second shows the amount.** An automatic pause (a suspended
-car, a lapsed licence, unpaid commission) costs nothing.
+**`GET /commutes/{commute}/upcoming-days`** → `{ days[] { date, hoursAway, legs[] { leg: going|return, tripId, departureAtLocal, riders } } }`:
+the next 14 drive days, for "Tue 27 Oct in 34 h · Thu 29 · Sun 1 Nov". `riders` counts confirmed riders.
+
+**`GET /commutes/{commute}/days/{date}/cancel-preview?legs=both|going|return`** (default `both`) →
+`{ legs[] { leg, tripId, departureAtLocal, riders[] { firstName } }, feePiastres, notice: free|partial|late, feePercent, hoursAway }`.
+The fee is by notice, per confirmed seat of each chosen leg: `fees.driver_cancel_free_hours` (16) or more → free;
+down to `fees.driver_cancel_short_hours` (10) → `fees.driver_cancel_mid_percent` (10 %); under → `fees.driver_cancel_short_percent` (25 %).
+`date` is `YYYY-MM-DD` (Cairo).
+
+**`POST /commutes/{commute}/days/{date}/cancel { legs, reason? }`** cancels the chosen legs of that day in one call
+and answers `{ date, legs[] { leg, tripId, ridersTold }, feePiastres, notice }` with **`meta.undo`** (1.13). Riders'
+bookings become `CANCELLED_BY_DRIVER` (`cancelledReason: day_cancelled`); each rider gets `trip_day_cancelled`, and
+the fee and the reliability event are written, **only once the undo window passes**. Undo restores the days,
+bookings, seat offers and one-day requests exactly. `TRIP_NOT_CANCELLABLE` (409) when the date has no drive left
+to cancel.
+
+**Pause (D5.5, H15).** The driver picks the **first day off** (`from`). Riders keep their seats until then and
+lose them from that day.
+
+- **`GET /commutes/{commute}/pause-preview?from=YYYY-MM-DD`** → `{ from, dates[] { date, hoursAway }, riders[] { firstName, weekdays[] }, feePiastres, notice: free|partial|late, feePercent }`.
+  `dates[]` are the choices; `riders[]` everyone booked from `from` on, on either direction.
+- **`POST /commutes/{commute}/pause { from }`** (`from` today to 90 days ahead): new requests close **at once**
+  (`intake: PAUSED_FOR_PAUSE`, so `POST …/seat-requests` answers `409 COMMUTE_NOT_TAKING_REQUESTS`), booked
+  drives go on (`operation` stays `RUNNING`), riders booked from `from` get **`commute_pausing`**, and the fee is
+  charged **now**: the driver-cancel tiers above, priced from the tap, on the confirmed seats of the **first drive
+  day on or after `from`, both directions**. Later days are free; no riders on that day → free. A reliability
+  event is recorded only when there is a fee. `from` today applies at once.
+- **On `from`** the `commutes:apply-pauses` sweep sets `operation: PAUSED`; bookings from that day become
+  `CANCELLED_BY_DRIVER` with `cancelledReason: commute_paused` — no second fee, nothing on the rider's record, and
+  **no waiting list**. Weekly riders are remembered with their weekdays for the way back.
+- **`POST /commutes/{commute}/resume`** — **before `from`**: cancels the pause, `intake: OPEN`, `pausedFrom: null`,
+  the fee is credited back, the riders told get **`commute_pause_cancelled`**. **After it**: `operation: RUNNING`
+  and `intake: OPEN` at once; each remembered rider is offered her old weekdays back first (seat offers with
+  `source: driver_resume`, a head start, card reason `seat_back_offered`) and gets **`commute_resumed_seat_back`**
+  with `data.fromDate`. A trip **stopped** by staff or a lapsed paper resumes as before.
+- **`COMMUTE_NOT_PAUSABLE`** (409, `error.fields.status`, `intake`, `operation`): a draft, archived, already
+  pausing, paused or stopped trip, or one whose fee is overdue.
+
+**Delete (D5.6).**
+
+- **`GET /commutes/{commute}/delete-preview`** → `{ riders[] { firstName, weekdays[] }, nextDriveAt, nextDriveAtLocal, hoursAway, feePiastres, notice: free|partial|late, feePercent }`.
+  The **next drive** is the earliest drive of **either direction** with at least one confirmed rider (drives with
+  nobody don't count); `null` with no riders. Fee, on that drive's seats only: free with no riders or when it is
+  `fees.driver_delete_free_hours` (24) or more away; under that `fees.driver_delete_partial_percent` (10 %); under
+  `fees.driver_delete_late_hours` (10) `fees.driver_delete_late_percent` (25 %).
+- **`DELETE /commutes/{commute}`** archives **both directions** and answers the commute with **`meta.undo`**.
+  Nothing is told, freed or charged until the window passes; then every rider's bookings become
+  `CANCELLED_BY_DRIVER` (no fee and no record for her), each rider gets one **`commute_deleted_seat_cancelled`**
+  (`data.fromDate`), requests and waiting-list places close as `COMMUTE_ARCHIVED`, and the fee and one
+  reliability event are written when there is a fee. Undo restores the trip exactly. **`COMMUTE_LIVE`** (409,
+  `error.fields.tripId`) while a drive of either direction is live.
 
 #### `POST /commutes/{commute}/publish` — verified
 
@@ -2207,29 +2219,6 @@ themselves** the moment he is verified (`driver_verified`), with no second tap.
 | `DRIVER_COMMISSION_OVERDUE` | 403 | `amountOwedPiastres[]`, `dueAt[]`, `weekStart[]` (the oldest unpaid week, `YYYY-MM-DD`) | Commission is unpaid past its Friday (PAY-12). **Existing rides continue.** The same refusal applies to `resume`. Show the amount and how to pay. |
 
 `DRIVER_DEBT_LIMIT_REACHED` is gone (D-0006).
-
-#### `POST /commutes/{commute}/pause` · `/resume` — verified
-
-Pausing stops it being found, stops new days being generated, and 🔴 **cancels every future
-confirmed booking on it**. Resume re-checks the licence and vehicle and catches up the missed days.
-
-🔴 **This reversed on 2026-10-19 and it needs a confirmation step on your side.** Pausing used to
-leave existing bookings alone — "a driver who pauses for a week and resumes finds her group intact".
-It no longer does, and the screen must say so before she taps: *"This cancels N booked seats. They
-go back on your waiting list."*
-
-| | |
-|---|---|
-| **What is cancelled** | Confirmed bookings on days that are still `scheduled` and still in the future. Each becomes `CANCELLED_BY_DRIVER` with `cancelledReason: commute_paused`. |
-| **Not during a live run (COM-24)** | While one of its runs is `PREPARING`, `EN_ROUTE` or `IN_PROGRESS`, pause answers `409 COMMUTE_TRIP_IN_PROGRESS` with `error.fields.tripId`. The driver ends that run with Cancel Active Trip (`POST /trips/{trip}/cancel-active`) first. Hide Pause during a live run. |
-| **Where the passengers go** | Onto this commute's waiting list, keeping the terms she already approved, marked `displacedReason: commute_paused`. They are told once each, naming the number of days, with `commute_paused_seat_cancelled`. |
-| **No fan-out** | The freed seats are **not** offered to anybody. An offer would announce "a seat just opened" for a journey that has stopped — and would land on the women who just lost theirs. |
-| **Resume gives nothing back** | Cancelled seats never auto-restore (the resume head start for the riders who lost their seats is D-29, step 4). |
-
-> ⚠️ The same thing happens **without her tapping pause**: a commute is paused automatically when
-> her licence lapses or her vehicle is suspended. The passenger's notification is deliberately
-> passive — *"X's commute has been paused"* — because naming the real cause would tell her
-> passengers about her documents.
 
 #### `PATCH /commutes/{commute}/auto-book` — verified
 
@@ -2353,18 +2342,8 @@ that date (or that day is cancelled). `linkedCommute` is `null` when the commute
 
 #### `DELETE /commutes/{commute}` — active, profile complete
 
-On a draft this discards it: it leaves `GET /commutes` and nothing else happens. An unverified driver
-can discard a draft; anything else needs a verified identity.
-
-On anything else it archives. Nothing is deleted: history stays. 🔴 **Every upcoming day is cancelled, booked ones
-included** (Feature 03 C-8, COM-35): each confirmed seat becomes `CANCELLED_BY_DRIVER`, each
-passenger gets one `commute_deleted_seat_cancelled` (4.14), and every open request and waiting-list
-place on it closes as `COMMUTE_ARCHIVED` — nobody is put on a waiting list for a commute that no
-longer exists. 🔴 **Refused while a run is live (COM-24, COM-35):** if one of its runs is `PREPARING`,
-`EN_ROUTE` or `IN_PROGRESS`, delete answers `409 COMMUTE_TRIP_IN_PROGRESS` with `error.fields.tripId`, and
-nothing changes. The driver ends that run with Cancel Active Trip first. The driver pays the cancel fee by notice per
-confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) — **show it first** with
-`GET /commutes/{commute}/cancel-preview?action=delete`.
+On a draft this discards it (an unverified driver may). On anything else see **Delete** in the Manage sheet
+above: both directions are archived with Undo, and the riders are told and freed after the window.
 
 ---
 
@@ -3655,21 +3634,23 @@ leaves out paused commutes. `past` is newest first: `COMPLETED`, `CANCELLED` and
 `driverSharePiastres`, `passengerCount`, `durationSeconds`, `ratingAverage`, `cancelledBy`
 (`DRIVER` · `PLATFORM` · `null`), `passengersNotified` and `expiredAt`.
 
-#### `GET /driver/bookings/{booking}/cancel-preview` — active, profile complete, driver only
-
-The fee for removing or replacing this passenger now: `affectedSeats`, `feePiastres`, `reason`,
-`perTrip[]`. `409 BOOKING_NOT_CANCELLABLE` when the seat isn't confirmed.
-
-**`?scope=day|all`** (item 56, 2026-11-24; default `day`). `all` previews removing her from **every upcoming day of
-her seat on this commute**: `feePiastres` is the sum of each day's fee by its own notice, `perTrip[]` has one item per
-day. Both scopes add `scope`, `daysCount`, `firstTripDate` and `lastTripDate` ("All upcoming days · 12 days").
-
 #### `GET /bookings/{booking}` — active, profile complete
 
 **`returnOptions`** (P-11, her own booking only; same shape as on `GET /seat-requests/{seatRequest}`).
 
 Visible to its passenger or its driver; **404 for anybody else**, because a 403 would confirm the
 id exists. Carries the same History fields as `GET /my-bookings`, so the past trip screen is one call.
+
+The detail also carries (P-32, step 4):
+
+| Field | Meaning |
+|---|---|
+| `card` | A-01 card. Passenger reasons added here: `trip_pausing` (her trip is pausing), `trip_deleted` (a deleted trip), `seat_swapped_out`, `driver_cancelled`. The driver sees `rider_booked` · `drive_done`. |
+| `displacementReason` | On a `CANCELLED_BY_DRIVER` booking the trip took away: `commute_paused` · `commute_deleted`; else `null`. |
+| `pausedFrom` | While her trip is pausing (P6.7a): the first day off. `null` otherwise. |
+| `lastRideBeforePause` | `{ date, pickupLocal }` — her last ride before `pausedFrom`, or `null`. |
+| `stillYours` | On a `REMOVED_BY_SWAP` booking (P6.4): `{ daysMask, pickupLocal, pricePiastres }` — the days she keeps with this driver, or `null` when none are left. The driver's reason is never sent. |
+| `alternatives` | Other rides on her route: `{ count, fromDate }` for a pause or a delete, `{ count, weekday, aroundLocal }` for a swap; `null` when nothing changed. |
 
 #### `PATCH /bookings/{booking}/pickup-note` — active, profile complete
 
@@ -3687,7 +3668,7 @@ booking. Both sides read it as **`pickupNote`** on the booking.
 
 What cancelling **her own** seat now would cost her (TRIPS-18), from the same rule the cancel runs
 (PAY-21). Call it when the cancel sheet opens. The driver gets `404`: his previews are
-`GET /trips/{trip}/cancel-preview` and `GET /commutes/{commute}/cancel-preview`.
+the Manage sheet's (4.5).
 
 ```json
 { "feePiastres": 1425, "reason": "late_cancel_fee", "warning": true, "rung": 2, "waivedIfRefilled": true,
@@ -3756,36 +3737,14 @@ pickupLocal, pickupLabel, walkMinutes, vehicle {make, model, colour, plateNumber
 
 #### `PATCH /bookings/{booking}/cancel` — active, profile complete
 
-**Request:** `reason` (optional).
+**Request:** `reason` (optional). **The passenger's own booking only** (`404` for the driver and anybody else):
+the design gives the driver no way to remove one booked rider except a swap (D-18, BC-17); he cancels a whole day
+from the Manage sheet (4.5).
 
-Releases the seat under the same lock that takes it. Which side cancelled is read from **who the
-caller is**, never from the request — a passenger must not be able to record their own
-cancellation as the driver's, which would move the blame for a missed ride.
-
-**The decided fees apply** (`cancellationFeePiastres` on the booking stays `0`; the fee is on the
-ledger, 4.16):
-
-- **a passenger** within **12 hours** of departure → a late cancel on her own counter (see
-  `GET /account/warnings`): a warning first, then a share of the seat — held until departure and
-  **dropped if somebody from the waiting list takes the seat**. Earlier is free.
-- **a driver** → the driver-cancel fee by notice, per seat: **16h or more: 0 · 10–16h: 10 % ·
-  under 10h: 25 %**. A driver removing one passenger should use `POST /driver/bookings/{booking}/cancel`,
-  which asks for his reason.
-
-#### `POST /driver/bookings/{booking}/cancel` — active, profile complete, driver only
-
-The driver removing **one** passenger (C-5, COM-21) — for example one who refused a change he
-cannot do without. `{ "reason": "..." }` (required, 3–255; kept for support and his appeal, **never
-sent to her**). The booking becomes `CANCELLED_BY_DRIVER`, she is told and shown alternatives, the
-seat goes to the waiting list, and he pays the driver-cancel fee by notice (16h+: 0 · 10–16h: 10 %
-· under 10h: 25 % of her seat). `404` for anybody else's booking.
-
-**`scope`** (item 56, 2026-11-24): `day` (default, as above) or `all`. `all` cancels **every upcoming confirmed
-booking of hers on this commute**, each with its own fee by notice and each freed day offered to that day's waiting
-list, **ends her recurring seat** (her request becomes `ENDED`, her membership `REMOVED`) and sends her **one**
-notification, `removed_from_commute` ("Omar removed you from this commute (12 days)."). `day` now tells her
-"Omar removed you from 8/11." (`booking_cancelled`, `data.scope: day`). Returns the booking, with
-`meta: { scope, daysCount, cancelledBookingIds[] }`.
+Releases the seat under the same lock that takes it. Within **12 hours** of departure it is a late cancel on her
+own counter (see `GET /account/warnings`): a warning first, then a share of the seat, held until departure and
+**dropped if somebody from the waiting list takes the seat**. Earlier is free. `cancellationFeePiastres` on the
+booking stays `0`; the fee is on the ledger (4.16).
 
 #### `POST /bookings/{booking}/dispute` — active, profile complete
 
@@ -3949,8 +3908,8 @@ What a decision moves:
 
 | Code | When | Status |
 |---|---|---|
-| `removed_by_driver` | `POST /driver/bookings/{booking}/cancel` | `CANCELLED_BY_DRIVER` |
-| `day_cancelled` | The driver cancelled that day (`POST /trips/{trip}/cancel`) | `CANCELLED_BY_DRIVER` |
+| `removed_by_driver` | An older removal of one rider (the route is gone, BC-17) | `CANCELLED_BY_DRIVER` |
+| `day_cancelled` | The driver cancelled that day (`POST /commutes/{commute}/days/{date}/cancel`) | `CANCELLED_BY_DRIVER` |
 | `commute_paused` | The driver paused the commute | `CANCELLED_BY_DRIVER` |
 | `commute_deleted` | The driver deleted the commute, or the driver's account was deleted | `CANCELLED_BY_DRIVER` |
 | `commute_ended` | The commute's schedule ended | `CANCELLED_BY_DRIVER` |
@@ -4211,33 +4170,6 @@ One-tap rating after the drive is `POST /bookings/{booking}/rating` with stars o
 The driver's lock screen (A-05, D4.5), as for the passenger's (4.7). Content: `{ phase, nextStop {label, etaMinutes,
 plannedLocal}, nextRiderFirstName, onBoard[], stops[] {label, plannedLocal, done} }`. Ends when the drive completes.
 
-#### `GET /trips/{trip}/cancel-preview` — driver only
-
-What "Cancel today" would cost him, before he confirms (C-9): `affectedSeats`, `feePiastres`,
-`reason` (`none` · `mid_notice` 10–16h · `short_notice` under 10h) and `perTrip[]` (`tripId`,
-`departureAt`, `seats`, `percent`, `feePiastres`). **Two confirmations; the second shows the
-amount.** It is the same arithmetic the cancellation then charges.
-
-#### `POST /trips/{trip}/cancel` — active, profile complete, driver only — "Cancel today" (screen 23)
-
-`{ "reason"?: "..." }` (optional, up to 255). Calls off **one day**; the commute and every other day
-stand. `200` with the day (`ScheduledTrip`, `status: "CANCELLED"`, `seatsTaken: 0`).
-
-- Every booking on the day becomes `CANCELLED_BY_DRIVER` and every passenger gets a
-  `trip_day_cancelled` notification (4.14) with the driver's first name and the date — **never the
-  reason**, which may be personal and shows on a lock screen. The passengers pay nothing; the
-  driver pays the driver-cancel fee by notice per confirmed seat (16h+: 0 · 10–16h: 10 % · < 10h:
-  25 %) — **show it first** with `GET /trips/{trip}/cancel-preview`.
-- A pending one-day request for that date is expired.
-- `TRIP_NOT_CANCELLABLE` (409, `error.fields.status`) once the run has started, or if the day is
-  already cancelled. A run already under way is stopped with `POST /trips/{trip}/cancel-active`
-  below — **not** with `POST /trips/{trip}/status`, which refuses `CANCELLED` outright.
-- Anybody but the day's driver gets `404`.
-- A cancelled day stays cancelled: it cannot be booked or started, and is not regenerated.
-
-Ask for confirmation first, and say how many people will be told (`GET /driver/home` already
-has the count for today).
-
 #### `POST /trips/{trip}/cancel-active` — active, profile complete, driver only — "Cancel Active Trip"
 
 `{ "reason": "breakdown" | "accident" | "emergency" | "other", "note"?: "..." }` — `reason` is a
@@ -4278,7 +4210,7 @@ stopping the journey rather than cancelling a booking, and never behind the same
 - Neither the reason nor the note is **ever** sent to passengers. Support reads them on the booking.
 - Freed seats are offered to **nobody**: a seat on a run that has stopped is not a seat.
 - A passenger the driver already marked as a no-show keeps `NO_SHOW` and is not counted in `meta`.
-- `TRIP_NOT_STARTED` (409) if the run never began — use `POST /trips/{trip}/cancel`.
+- `TRIP_NOT_STARTED` (409) if the run never began — cancel the day from the Manage sheet (`POST /commutes/{commute}/days/{date}/cancel`).
   `TRIP_NOT_CANCELLABLE` (409, with `error.fields.status`) if it is already finished or cancelled.
   Since 2026-11-11 a `PREPARING` run (Start tapped, nobody aboard) is accepted here, with the same
   rules as `EN_ROUTE` with nobody aboard.
@@ -4895,6 +4827,7 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `pendingRequests.items[]` | The first 5, oldest first, each a seat request (4.7) with its `passenger`. |
 | `waitlist.count` | Distinct people waiting across all this driver's commutes: one person waiting on two days counts once. |
 | `pausedCommutes` | How many of this driver's commutes are paused, for any reason. `nextRun` can be `null` with this above 0. |
+| `pause` | H15 (D-29): `{ commuteId, state: pausing|paused, from, toldRiders[] { firstName } }` for a pause he set, or `null`. While `pausing`, `toldRiders` are the riders booked from `from`, and the card is `trip_pausing` (ranked with the needs-you cards, above the next drive); once `paused`, they are the riders who lost seats, and the card is the `waiting` label `paused`. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, as on `GET /home`. Also on the empty payload. |
 | `pausedCommuteReasons` | Why trips are not driving, each once: `paused` (the driver paused it) or the `operationReason` of a stopped one (`debt_unpaid`, `driver_suspended`, `account_suspended`, `licence_expired`, `vehicle_suspended`, `gender_review`, `by_staff`). `pausedCommutes` counts `ACTIVE` trips whose `operation` is not `RUNNING`. Read this to choose the message: `overall` stays `verified` for a debt suspension. |
 | `stats.onTimeRate` | `null` until it has been computed from completed runs. **Show a dash, not 0%** — a 0% badge on somebody's first morning is a number nobody earned. |
@@ -5595,8 +5528,12 @@ hold must still be able to read the notice that says so.
 | `trip_day_cancelled_by_platform` | passenger | the booking (offer Find another commute) | `tripId`, `bookingId` |
 | `pickup_change_expired` | passenger | the pickup request | `pickupRequestId`, `commuteId`, `seatRequestId`? |
 | `pickup_change_expired_for_driver` | driver | the pickup request | `pickupRequestId`, `commuteId`, `seatRequestId`? |
-| `commute_paused_seat_cancelled` · `vehicle_replaced_seat_cancelled` | passenger (back on the waiting list) | the commute | `commuteId`, `bookingId` |
-| `commute_deleted_seat_cancelled` | passenger (**not** on any list) | her bookings | `commuteId`, `bookingId` |
+| `commute_paused_seat_cancelled` | passenger, when a trip is **stopped** (not the driver's pause); she is back on the waiting list | the commute | `commuteId`, `bookingId` |
+| `commute_pausing` | passenger booked from the first day off (D-29) | her booking; it shows `pausedFrom`, `lastRideBeforePause`, `alternatives` | `commuteId`, `pausedFrom` |
+| `commute_pause_cancelled` | the riders told, when the driver resumes before the first day off | her booking (nothing changed) | `commuteId` |
+| `commute_resumed_seat_back` | a rider who lost her seat to a pause, on resume | her seat offers (`source: driver_resume`) | `commuteId`, `fromDate` |
+| `vehicle_changing` | each booked rider when the driver activates another car (BC-7) | her booking | `bookingId`, `commuteId`, `fromDate` |
+| `commute_deleted_seat_cancelled` | passenger (**not** on any list), once per rider after the undo window | her bookings; `alternatives { count, fromDate }` on the booking | `commuteId`, `bookingId`, `fromDate` |
 | `change_proposal_received` · `_revised` · `_applied` · `_rejected` | passenger / driver | the proposal (`GET /change-proposals/{proposal}` with the `changeProposalId`, for a passenger) | `changeProposalId` (+ `bookingId` / `commuteId`) |
 | `waitlist_cleared_by_change` | passenger | the commute; **Reapply** fills the form from `GET /seat-requests/{seatRequest}` with the `seatRequestId` (status `TERMS_CHANGED`) and `GET /commutes/{commute}/public` | `commuteId`, `seatRequestId`, `changeProposalId` |
 | `departure_time_changed` | driver | that day | `scheduledTripId`, `commuteId` |
@@ -6502,9 +6439,11 @@ when it isn't `PENDING` or `COUNTEROFFERED`.
 
 `{ "gender": null | "woman" | "man" }` → `{ id, gender }`. `null` means "not set": every read of the account then shows `gender: null`, and a seat request on a women-only commute answers `403 SEAT_REQUEST_WOMEN_ONLY` with `error.fields.reason: ["GENDER_NOT_SET"]`, so the app asks "Tell us your gender". It is stored as the old `prefer_not_to_say`, because a finished profile cannot hold no gender. `PUT /account/profile/basic` puts it back.
 
-#### `POST /testing/commutes/{commute}/pause` · `DELETE /testing/commutes/{commute}/pause`
+#### `POST /testing/commutes/{commute}/pause/apply-now`
 
-`POST { "reason": "women_only_check" }` (or `"gender_review"`) → `{ id, status: "ACTIVE", operation: "STOPPED", operationReason: "gender_review", pausedAt }`. The caller's own **women-only** commute, paused as staff do when a driver's gender is under review: its confirmed seats are cancelled the same way. `422` on a commute open to everyone; `404` if it isn't the caller's. `DELETE` resumes it without the review (`operation: "RUNNING"`, `operationReason: null`) and fills in the days that went by.
+Runs the pause's apply step (D-29) for this trip's two directions **now**, whatever `pausedFrom` says: `operation`
+becomes `PAUSED` and the bookings from `pausedFrom` on are freed. Answers `{ id, applied, intake, operation, pausedFrom }`.
+Schedule the pause first with `POST /commutes/{commute}/pause`. Replaces the old gender-check pause calls.
 
 #### `POST /testing/trips/{trip}/cancel-by-platform`
 
@@ -6787,7 +6726,7 @@ Do not design around either side of these. Ask before you build the screen.
 |---|---|---|
 | 1 | ~~**Which way does the platform fee go, and what is the rate?**~~ ✅ **Decided 2026-10-06:** deducted from the driver's price, 3% by default, changeable by operations. Screens 12 and 24 need new copy (see 4.7). | 12, 24, all money |
 | 2 | ~~**`firstName` + `lastName`, or one `fullName`?**~~ ✅ **Closed 2026-10-16: send either.** The endpoint now accepts `firstName` + `lastName` **or** `fullName`, so build the two-field screen the design draws and keep any existing `fullName` client working. *(This was briefly recorded as "one `fullName`" on the strength of F02's prose; reading the actual prototype markup showed two real inputs, `L_firstName` and `L_lastName`, so the design won and the server now takes both.)* `lastName` is optional — a single name is valid. | 7 |
-| 3 | ~~**A single day cancelled by the driver**~~ ✅ **Decided and built 2026-10-06:** `POST /trips/{trip}/cancel` (4.9). | 23, 46 |
+| 3 | ~~**A single day cancelled by the driver**~~ ✅ **Decided and built 2026-10-06:** `/trips/{trip}/cancel` (removed 2026-11-29) (4.9). | 23, 46 |
 | 4 | **"5 min late" as a third declared attendance state.** Screen 36 has the button; the model has `coming`/`away` only. It is also exactly what a wait timer exists to act on. | 36, 41 |
 | 5 | **`Seat belts (all seats)`** is not modelled anywhere, and **`Air conditioning`** is per commute, not per vehicle as screen 31 has it. | 31 |
 | 6 | **Attendance cut-off**: screen 20 says a fixed 9 PM; the implementation uses two hours before departure. Two different models. | 20, 36 |
@@ -6805,6 +6744,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 🗓️ **Backend brief, step 4 (changing plans), the Manage sheet. Breaking.** **New:** `GET /commutes/{commute}/upcoming-days`, `GET /commutes/{commute}/days/{date}/cancel-preview` and `POST /commutes/{commute}/days/{date}/cancel` (a day per leg, with Undo), `GET /commutes/{commute}/pause-preview`, `GET /commutes/{commute}/delete-preview`, staging `POST /testing/commutes/{commute}/pause/apply-now` (4.5, 4.17). 🔴 **Pause takes `{ from }`**: new requests close at once, the fee is charged at the tap by notice on the first day off, drives go on until `from`, riders are not put on a waiting list, and resume after `from` offers them their weekdays back first; resume before it cancels the pause and refunds the fee. 🔴 **Delete** archives both directions with Undo; the fee is on the next drive only (free at 24 h, 10 %, 25 % under 10 h); `409 COMMUTE_LIVE` replaces `COMMUTE_TRIP_IN_PROGRESS` on delete. New errors `409 COMMUTE_NOT_PAUSABLE`, `409 COMMUTE_LIVE`, `409 CAR_CHANGE_DROPS_RIDERS`. New pushes `commute_pausing`, `commute_pause_cancelled`, `commute_resumed_seat_back`, `vehicle_changing`; `vehicle_replaced_seat_cancelled` is no longer sent, and `commute_paused_seat_cancelled` only when a trip is stopped (a lapsed paper, a suspension, unpaid fee, staff), not for the driver's own pause. 🔴 **Activating another car keeps every booking** (BC-7). The booking detail adds `card`, `displacementReason`, `pausedFrom`, `lastRideBeforePause`, `stillYours`, `alternatives` (P-32); `GET /driver/home` adds `pause` (H15). **Removed (BC-17):** the commute cancel preview with `?action=`, the per-trip "Cancel today" preview and cancel, the driver's one-rider cancel and its preview (`PATCH /bookings/{booking}/cancel` is the passenger's only), the car replace preview and the two staging pause calls. |
 | 2026-11-29 | 🚗 **Backend brief, step 3 (ride day and cash). Breaking.** 🔴 **The group attendance calls (`/groups/{group}/attendance`) are removed** (BC-17): the evening answer is **`POST /bookings/{booking}/attendance`** `{answer: "coming"}` and **`POST /bookings/{booking}/skip`** (P-22), and `nextJourney.checkIn` is `{answer, canAnswer, freeUntil, freeUntilLocal}`; `attendance` counts are over the day's riders (the driver is not counted); `GROUP_ATTENDANCE_NOT_DECLARABLE` is gone. 🔒 **The plate is sent only from 00:00 Cairo on the ride's date** (BC-16), with `vehicle.plateShownFrom`. Pushes `evening_check` (21:00), `drive_tomorrow` (22:00), `leave_now`, `leave_now_driver` (replaces the driver's `trip_starts_soon`), `driver_running_late`, `rider_cant_come_today`, `unpaid_reported`, `unpaid_dispute_decided`. Home: `driverStartLocal`, `pickup.walkMinutes`, `live.comingFromLabel` (P-21, P-24). Booking: `attendanceAnswer`, `owedRidesPiastres`, `amountToPayPiastres`, `cashStatus`, `runningLate`, `arrivedAt`/`arrivedAtLocal`/`arrivalDeltaMinutes`, `keepRiding` (P-24, P-26, P-27). Cancel preview: `freeUntil`, `percent`, `next`, and `reason: driver_running_late` (P-27, P-28). No-show: `driverArrivedAt(Local)`, `waitedMinutes`, `ordinal`; the dispute `reason` is now a code (`i_was_at_pickup` · `driver_not_at_point` · `something_else`) with `note` (P-29). New `GET /bookings/{booking}/end-early-preview` (P-25), `GET /driver/trips/{trip}/plan` (D-21), `GET /trips/{trip}/running-late-preview` and `POST /trips/{trip}/running-late` (D-23, `422 RUNNING_LATE_CAP`, `409 RUNNING_LATE_TOO_LATE`), `POST /trips/{trip}/wait-timers/{booking}/extend` (D-22, `409 WAIT_ALREADY_EXTENDED`), `GET /trips/{trip}` adds `stops`, `nextStop`, `graceEndsAt(Local)`, `POST /trips/{trip}/cash` and `POST /bookings/{booking}/unpaid-report` (D-27, `409 UNPAID_REPORT_NOT_ALLOWED`); the passenger's "I paid" is the existing debt-entry appeal (P-41). End drive leaves a rider on board open; GPS drops riders off (D-25). Live Activity `POST`/`DELETE /bookings/{booking}/live-activity` and `/trips/{trip}/live-activity` (A-05). Quick replies `GET /chat/quick-replies` and `quickReplyKey` on messages (A-06). Testing: `/testing/attendance/evening-check/run`, `/testing/trips/{trip}/leave-reminders/run`, `/testing/clock/plate-day`, `/testing/debt/entries/{entry}/appeal/decide`. |
 | 2026-11-29 | 🙋 **Backend brief, step 2 (setup and asking). Breaking.** D-03 the fee comes out of the seat price (`keepPiastres`, `feePiastres`). D-05 one setup creates both directions; the separate way-back call is gone; publishing waits for verification (`AWAITING_VERIFICATION`). D-31 ride rules. 🔴 **Every request has `answerBy`** (P-14, `422 REQUEST_TOO_LATE`, `EXPIRED`, `seat_request_expired`; `expiresAt` is gone). Both ways in one request (`withReturn`, `requestGroupId`, `returnLeg`, `/driver/seat-request-groups/{group}/approve|reject`, `409 SEAT_REQUEST_GROUPED`, `422 RETURN_NOT_LINKED`). `POST /seat-requests/{seatRequest}/seen`. Decline needs `reasonCode`. Suggest a pickup with `allowKeep`, Undo and `POST .../counteroffer/keep` (`409 KEEP_NOT_ALLOWED`); `seat_counteroffer_answered` replaces the accepted/declined pushes; `seat_counteroffered` is `pickup_suggested`. Accept has Undo and `firstRide`. Driver card `fit`, `rider`, `days`, `suggestedStop`, `?sort=best`, `meta.counts`, `meta.autoBookSuggestion`; `PATCH /commutes/{commute}/auto-book` and `rider_auto_booked`. Trip page (P-09) `driver.fullName`, `rules` as chips, `days`, `instantBook`, `linkedReturn`, `pickup`, `reviews`, `price`. `returnOptions` (P-11), pickup preview `driverStops` (P-13), Home `stack` (P-20). Testing: `POST /testing/seat-requests/{seatRequest}/expire-now`. |
 | 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. **Driver waiting list (D-18):** new `GET /driver/commutes/{commute}/waitlist/by-day` (booked and waiting riders per weekday, in join order, with `offer.firstToTake`) and `DELETE /driver/waitlist/{seatRequest}` (push `removed_from_waitlist`, Undo). Removed (BC-17): the driver's all-commutes waiting list, the per-commute waiting list and the manual offers to chosen riders (`/driver/waitlist`, `/driver/commutes/{commute}/waitlist`, `/driver/commutes/{commute}/waitlist/offers`). `DELETE /driver/seat-offers/{offer}` on a swap head start offers the seat to everyone. **Swaps (D-18, BC-6):** new `GET /driver/commutes/{commute}/swaps/preview` and `POST /driver/commutes/{commute}/swaps` (`scope` `every_weekday` · `one_date`, `reason` required and never returned; ≥ 16 h before the first ride it touches, else `409 SWAP_TOO_LATE` with `hoursAway` and `nextPossibleDate`; `409 SWAP_RIDER_NOT_BOOKED`; no fee or record for anybody; Undo). It applies 16 h before through the new `swaps:apply-due` sweep (or `POST /testing/swaps/{swap}/age`): her bookings become **`REMOVED_BY_SWAP`** (`cancelCode` `swapped_out`), and the chosen rider gets the seat first. Removed: the replacement offer on a booking (`/driver/bookings/{booking}/replacement-offer`), the booking's `replacementOffer`, offer `source: replacement`, `closedReason: replaced_booking_cancelled`, cancel code `replaced`, the pushes `seat_replacement_accepted` / `seat_replacement_declined` and the `REPLACEMENT_*` errors. |
@@ -6817,7 +6757,7 @@ exist, and every live endpoint must be named here.
 | 2026-11-24 | 🔁 **Return trips, round 2.** `commute.returnCommute` adds `seatPricePiastres` and `seatsAvailable`, and comes on a waiting-list application too. Driver day rows (`GET /driver/trips`, `nextRun`, `laterThisWeek[]`, his `upcomingTrips[]`) add `linkedCommute`. The driver's booking rows add `linkedBooking`. `route-preview` adds `alsoOnLinked`. `nextJourney.dropoff` adds `estimatedArrivalAt` / `estimatedArrivalLocal`. Change proposals add `direction`. |
 | 2026-11-23 | 🔁 **Return trips (items 38, 39, 40, 46).** `direction` is `going` · `return` (old `to_work` / `to_home` are read as aliases). A Return is timed by `promisedDepartureTime` and never re-timed; its arrival is estimated. New day fields `direction`, `promisedDepartureAt` / `Local`, `estimatedArrivalAt` / `Local`. `POST .../return` makes a **linked** Return with the same days and seats and no times; `returnOfCommuteId`, `goingCommute`, `returnCommute`; deleting either side clears the link. **`COMMUTE_OVERLAPS` is replaced by `409 COMMUTE_SCHEDULE_OVERLAP`** (10-minute gap, also on draft schedule save, resume and change proposals). New `422 COMMUTE_NOT_GOING`, `409 COMMUTE_RETURN_EXISTS`. Search and demands take `direction` and `leaveAt` (window `returnWindowMinutes`, 30); `returnDemand` saves the ride back in one call. Seat requests carry `commute.returnCommute`; driver rows carry `alsoOnLinked`. Notifications carry `data.direction`. `GET /commutes/options` drops `defaults.direction` and adds `returnWindowMinutes`, `commuteGapMinutes`. New `POST /testing/commutes/linked-pair`. |
 | 2026-11-20 | 🔧 **`GET /testing/push-log` no longer answers `500`** when a stored push token can't be decrypted or the push provider can't start. It gains `pushProviderError` and `devices[].pushTokenReadable`. Push rows can fail with `token_unreadable` (the token is cleared) or `push_provider_error: …` instead of the job crashing. `meta.pushTokens` on `POST /testing/notifications` counts the tokens before sending (4.17). |
-| 2026-11-20 | 🧪 **Patrol run requests of 2026-11-20.** 🔴 A stop more than **3 km** from the road is refused with `422 COMMUTE_ROUTE_INVALID`: on a draft (`PUT /commutes/{commute}/route`, `pickups.{index}` / `dropoffs.{index}`, measured from the road between origin and destination) and on a change proposal or a change applied at once (`pickups.{index}`, measured from the commute's current route). Switching car compares the seats each day offers: the commute's default counts only when some day has no seats of its own. Seat offers gain **`conflictingSeatRequestId`**. `nextJourney` gains **`tripSessionId`**; `GET /safety/live-shares` takes `?tripId=`. `GET /driver/eligibility` documented as it is sent: `blockers[]` are objects. Testing (4.17): `/testing/seat-requests/{seatRequest}/close` takes `EXPIRED` and `ENDED`; new `PATCH /testing/account/fields`, `POST`/`DELETE /testing/commutes/{commute}/pause`, `GET /testing/push-log`; `POST /testing/notifications` answers `meta` with the push facts. |
+| 2026-11-20 | 🧪 **Patrol run requests of 2026-11-20.** 🔴 A stop more than **3 km** from the road is refused with `422 COMMUTE_ROUTE_INVALID`: on a draft (`PUT /commutes/{commute}/route`, `pickups.{index}` / `dropoffs.{index}`, measured from the road between origin and destination) and on a change proposal or a change applied at once (`pickups.{index}`, measured from the commute's current route). Switching car compares the seats each day offers: the commute's default counts only when some day has no seats of its own. Seat offers gain **`conflictingSeatRequestId`**. `nextJourney` gains **`tripSessionId`**; `GET /safety/live-shares` takes `?tripId=`. `GET /driver/eligibility` documented as it is sent: `blockers[]` are objects. Testing (4.17): `/testing/seat-requests/{seatRequest}/close` takes `EXPIRED` and `ENDED`; new `PATCH /testing/account/fields`, `POST`/`/testing/commutes/{commute}/pause` (removed 2026-11-29), `GET /testing/push-log`; `POST /testing/notifications` answers `meta` with the push facts. |
 | 2026-11-19 | 🧪 **Patrol run requests of 2026-11-19.** `nextJourney.live` is filled from the same itinerary as `GET /trips/{trip}/location`, and `driverDelay: "passed_your_stop"` also comes from the car's GPS (300 m past her stop along the route). New **`graceStartsAt` / `graceEndsAt`** on `nextJourney.live` and `GET /trips/{trip}/location`. Seat requests gain **`endedAt`** and `updatedAt`. A `REJECTED` change proposal no longer blocks a new one. `lastSearchedAt` matches on the saved filters only. 🔴 A driver's "offer to all" now gives each member **one offer per morning** in one `offerGroupId`, and accepting the group books every morning still open. Member-facing texts say YuGo. New and changed testing calls in 4.17. *Later the same day (D-0049):* pickup-change rows gain `expiresAt` / `expiredAt` and the status **`EXPIRED`** (notifications `pickup_change_expired`, `pickup_change_expired_for_driver`; testing call `POST /testing/pickup-requests/{pickupRequest}/expire`). A day cancelled by staff gives each passenger `trip_day_cancelled_by_platform` and `cancelledReason: "cancelled_by_platform"`. |
 | 2026-11-19 | 🧪 **More testing calls for Patrol (staging only, 4.17).** `POST /testing/change-proposals/{proposal}/expire`, `POST /testing/seat-requests/{seatRequest}/close`, `POST /testing/trips/{trip}/cancel-by-platform`, `POST /testing/driver/application/state`, `POST`/`DELETE /testing/driver/blocker`. A change proposal past its `expiresAt` now turns `EXPIRED` within a minute. New eligibility blocker `not_eligible` (testing only). |
 | 2026-11-17 | ⏸️ **Staff can pause a commute (C04). No new endpoint, no field changed or removed.** New `pausedReason` value **`by_staff`** and a new commute field **`pausedMessage`** (staff's text for the driver; `null` otherwise). Upcoming confirmed seats are cancelled with no fee, as with the other automatic reasons. Only staff resume it: the driver's Resume and Publish answer the existing `409 COMMUTE_INVALID_TRANSITION`, with `fields.pausedReason: ["by_staff"]`. The driver also gets a `staff_message` in the inbox. `pausedCommuteReasons` on `GET /driver/home` can carry `by_staff` (and `gender_review`). Staff warnings to a member (D20) arrive as an ordinary `staff_message` titled "A warning from RAFEEQ". |
@@ -6875,14 +6815,14 @@ exist, and every live endpoint must be named here.
 | 2026-11-01 | ⭐ **Rating edits (HISTORY-5 → HISTORY-7).** `PATCH /ratings/{rating}` changes only the fields sent: `"comment": null` clears it, a left-out `comment`/`tags`/`stars` is unchanged (before, a left-out comment was wiped and `stars` was required). Confirmed and pinned: stars-only `canceled_booking` feedback → `201`, a comment or tags on it → `422 VALIDATION_FAILED` on the field; rateable = `COMPLETED`, `ENDED_EARLY`, and the passenger's feedback on `CANCELLED_BY_DRIVER` — every other status `422 TRIP_NOT_RATEABLE`. No delete endpoint (B-3). |
 | 2026-11-06 | 🔒 **Driver answers (D-0035, D-0036).** 🔴 **The schedule lock is 12 hours, not 16.** Read `lockHours`. Driver-cancel fee tiers stay 16h / 10h. `PUT /commutes/{commute}/schedule` needs an arrival on every day: `422 COMMUTE_ARRIVAL_REQUIRED`, and a sent `departureTime` is ignored. A recurring approval skips days that are full or would break the arrival: `skippedDays[]` has `date` and `reason` (`full` · `breaks_arrival` · `unavailable`), and full and breaking days go on her waiting list. New notifications: `pickup_time_changed`, `seat_approved_partly`, `vehicle_registration_expired`, `vehicle_suspended`, `vehicle_reinstated`. Vehicles add `suspensionReason` and `registrationRenewalSubmittedAt`. `driver_item_expiring` now covers `vehicle_registration`. An approved driver can upload a renewed registration. Verification items are all `suspended` when the driver or account is suspended. The departure no longer moves later when a passenger leaves. |
 | 2026-11-06 | 🛣️ **Live run fixes.** `check-in` and `no-show` now mark the pickup stop reached, so Call moves to the next passenger. A late `exit-without-fee` sets attendance to `CANCELLED`, removes her stops from the route, and is refused once she is aboard. Attendance rows add `bookingStatus`. `GET /ratings/pending` includes ended-early rides. |
-| 2026-11-05 | 🚙 **Driver Commutes.** New: `GET /driver/trips`, `GET /driver/bookings/{booking}/cancel-preview`, `/driver/bookings/{booking}/replacement-offer` (removed 2026-11-29), `PATCH /driver/commutes/{commute}/seats`. `GET /driver/bookings` takes `commuteId`, `tripId` and `status`. A proposal with nobody affected now applies at once, and `CHANGE_PROPOSAL_NOBODY_AFFECTED` is gone. Proposal passengers have pickup times before and after. |
+| 2026-11-05 | 🚙 **Driver Commutes.** New: `GET /driver/trips`, `/driver/bookings/{booking}/cancel-preview` (removed 2026-11-29), `/driver/bookings/{booking}/replacement-offer` (removed 2026-11-29), `PATCH /driver/commutes/{commute}/seats`. `GET /driver/bookings` takes `commuteId`, `tripId` and `status`. A proposal with nobody affected now applies at once, and `CHANGE_PROPOSAL_NOBODY_AFFECTED` is gone. Proposal passengers have pickup times before and after. |
 | 2026-11-01 | 🧾 **Trips history (HISTORY-2, HISTORY-4).** `GET /my-bookings?scope=past` (finished, newest journey first) and `?scope=upcoming` (open, soonest first), paged on the filtered list; no `scope` is unchanged. Every booking on `/my-bookings` and `/bookings/{booking}` carries `myRating` — your own rating or `null`, never the other side's. A rating's `editableUntil` now matches what `PATCH` accepts: `null` once the deadline passed, and kept on visible `canceled_booking` feedback. |
 | 2026-11-01 | 🧾 **Trips history (HISTORY-1, HISTORY-9).** Every booking on `GET /my-bookings` and `GET /bookings/{booking}` now carries `commuteId`, `originLabel`, `destinationLabel` and `driver` (a `person`, first name only); the pickup and drop-off are the existing `meetingPoint`/`dropoffPoint`, fuzzed unless confirmed. New report category **`safety_concern`**, ranked **high**; `false_arrival` is live. |
 | 2026-11-01 | 🏠 **Home covers every passenger state (HOME-1 → HOME-10), additively.** `nextJourney` now also returns a journey that **ended on her today** (cancelled by the driver, expired, exited, completed-not-rated) and a past ride awaiting her rating when nothing is upcoming. New on it: **`phase`** (`scheduled` · `driver_en_route` · `driver_arrived` · `on_board` · `driver_delayed` · `cancelled_by_driver` · `expired` · `exited` · `completed`), `daysMask`, `pickup{label, at, local, lat, lng, isExact}`, `dropoff{label, promisedArrivalAt, promisedArrivalLocal}`, `live{…}` (poll every 30 s while not null), `canLeaveWithoutFee` (→ `POST /bookings/{booking}/exit-without-fee`), `endedAt`, `alternatives[]` (≤ 2), `completedAt`, `canRate`. New on `/home`: `unreadNotifications`, `demandAlert`; on `topMatches[]`: `demandTitle`, `seatsAvailable`, `driver.completedTrips`; on `savedSearches[]`: `lastSearchedAt`. **One new endpoint, `POST /matches/{match}/opened`** — call it when she taps a match, or `demandAlert.newMatchesCount` never goes down. Nothing existing changed meaning. |
 | 2026-11-01 | 🚗 **Driver verification: any order, selfie required, registration sides, and per-item notices (F2-1, F2-2, F2-4, F2-14, F2-15).** The application, licence and vehicle endpoints **no longer need an approved ID** — the five items go in any order as drafts; `identity_not_verified` is gone from `GET /driver/eligibility`. Submit needs all five sent (`missing[]` can now list `government_id` and `selfie`); staff approval needs the ID **and selfie** approved. New vehicle document types `registration_front` / `registration_back` (the single `registration` still counts); insurance and inspection never block. Notifications (driver only): `driver_item_approved`, `driver_item_rejected` (`itemKey`, `rejectionReason`), `driver_verified` (once; **replaces** `driver_documents_approved`), `driver_item_expiring` (**replaces** `licence_expiring`) (4.4, 4.14). |
 | 2026-11-01 | 🗑️ **Account deletion, the store-review sign-in, and the SMS transport (F1-4, F1-1, F1-6).** New: `GET /account/deletion` (may she delete, and why not) and `DELETE /account` — refused with `409 ACCOUNT_HAS_DEBT` / `409 ACCOUNT_HAS_TRIP_IN_FEE_WINDOW`; otherwise her trips are cancelled for free, every session ends, and she is anonymised (4.2). Public web page `{host}/delete-account` for Google Play. Server-side only: one store-review number with a fixed code works in production (`RAFEEQ_REVIEW_PHONE` / `RAFEEQ_REVIEW_OTP`, nothing for the app to build), and a real SMS transport is ready for the provider (`RAFEEQ_OTP_DRIVER=http`). |
 | 2026-11-01 | ❓ **"Did you ask to get off here?" (TRIP-20, PAY-28)** — new `POST /bookings/{booking}/early-drop` and the `early_drop_check` notification; bookings now return `feeLinePiastres`, `feeLineReason` and `earlyDrop`. A `false_arrival` report puts her no-show on that booking under review (TRIP-17). Staff now settle the money of payment disputes (PAY-31, PAY-32) and women-only misuse (PAY-47, the man is suspended until he pays) from the safety desk. |
-| 2026-11-01 | 🚗 **Driver fees (PAY-23 → PAY-29, C-5 → C-10).** New: `POST /driver/bookings/{booking}/cancel` (remove one passenger), `GET /trips/{trip}/cancel-preview` and `GET /commutes/{commute}/cancel-preview` (the fee before he confirms), `POST /account/debt/entries/{entry}/appeal` (48h). Cancelling seats costs the driver by notice (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) on one passenger, Cancel today, pause, delete, a new car and a block; ending a run that set off 100 %; never coming 50 %; a passenger leaving because he was late 25 %. After a breakdown, accident or emergency a passenger aboard pays the share of her route past 25 %; otherwise nothing — her booking's `paymentStatus` is the new `WAIVED`. `PATCH /bookings/{booking}/cancel` now applies the fees. End early is the full fare. |
+| 2026-11-01 | 🚗 **Driver fees (PAY-23 → PAY-29, C-5 → C-10).** New: `/driver/bookings/{booking}/cancel` (removed 2026-11-29) (remove one passenger), `/trips/{trip}/cancel-preview` (removed 2026-11-29) and `/commutes/{commute}/cancel-preview` (removed 2026-11-29) (the fee before he confirms), `POST /account/debt/entries/{entry}/appeal` (48h). Cancelling seats costs the driver by notice (16h+: 0 · 10–16h: 10 % · < 10h: 25 %) on one passenger, Cancel today, pause, delete, a new car and a block; ending a run that set off 100 %; never coming 50 %; a passenger leaving because he was late 25 %. After a breakdown, accident or emergency a passenger aboard pays the share of her route past 25 %; otherwise nothing — her booking's `paymentStatus` is the new `WAIVED`. `PATCH /bookings/{booking}/cancel` now applies the fees. End early is the full fare. |
 | 2026-11-01 | 💸 **Passenger fees (PAY-20 → PAY-22, TRIP-26, SAFE-11).** Three counters — `NO_SHOW`, `LATE_CANCEL`, `LATE_BOARDING` — each with its ladder and a 90-day reset; `MISSED_COMMITMENT` is history only. Warnings now carry `feePiastres`, `feeStatus`, `appealBy`. A late cancel's fee waits for departure and is dropped if the seat is refilled. Appeals close after 48 hours (`APPEAL_WINDOW_CLOSED`). `away` on the group attendance cancels that day. |
 | 2026-11-01 | 💳 **Debt and paying it (PAY-08 → PAY-17, PAY-34, PAY-45, PAY-46).** the old `/driver/balance` is gone; `GET /account/debt`, `GET /account/debt/statements` and `POST /account/debt/payments` replace it. Two sides per person (driver commission due Friday 23:59 Cairo; passenger fees on the next trip), no amount cap, +10 % once after the Friday, driving suspended after the second Friday, booking suspended after 14 days or over 200 EGP (`RIDING_SUSPENDED_FOR_DEBT`). Paying is "I paid" with an InstaPay reference that staff confirm. Section 4.16. |
 | 2026-10-31 | 🛡️ **Feature 03 safety, reliability and push (X-3, X-4, X-6, X-7, §8).** **Block:** new **`GET /safety/blocked-users/preview?userId=`** → `{bookingsToCancel, feePiastres, reason}`, and `POST /safety/blocked-users` now **cancels every upcoming booking the two share**, as the blocker (fee 0 today); the blocked person only sees a `booking_cancelled`. The id to block is **`otherPartyUserId`** on the booking (and `passengerUserId` on the driver's attendance rows) — `null` until the journey is over. **Reports:** four new categories (`false_arrival` · `dropped_early` · `women_only_misuse` · `abusive_review`) and a **24-hour window** after the journey ends — `409 REPORT_WINDOW_CLOSED`; no window without a `bookingId`; **no audio** yet (Q-007). **Trusted contacts: 3, not 5** (existing ones are kept). **Reliability:** 90-day window and the partners' weights (table in 4.2), new kinds `DRIVER_LATE` and `PASSENGER_LATE`; still gates nothing. **Push:** FCM HTTP v1 is built and switched on per server; eight new notification types (4.14). |
@@ -6934,8 +6874,8 @@ exist, and every live endpoint must be named here.
 | 2026-10-06 | **Added to 2.1: the local PIN, concretely** — client-side guidance, explicitly not a contract. Store the refresh token encrypted under a key DERIVED from the PIN rather than storing the PIN or a hash of it, so there is nothing on the device to run guesses against. Plus the states usually missed: `pinLength` comes from the server, a dead refresh token must not be reported as a wrong PIN, and a reinstall deliberately starts without a PIN. Nothing was removed. |
 | 2026-10-06 | **Correction:** `user.profileStatus` is `NOT_STARTED` · `BASIC_COMPLETE` — this file wrongly said `PHONE_ONLY`; the API never changed (4.2). `accountStatus` also lists `PENDING_DELETION`. The basic-profile request now lists every allowed value and the `YYYY-MM-DD` date format (4.2). |
 | 2026-10-06 | **Phase 8 starts — cash is now recorded.** A cash booking's `paymentStatus` turns `PAID` about two hours after the driver confirms the passenger travelled, and `DISPUTED` when the passenger contests the record (4.7). New refusal on `POST /commutes/{commute}/publish` and `/resume`: `DRIVER_DEBT_LIMIT_REACHED` (403) when a driver owes more than the limit in platform fees from cash trips; existing rides continue. No new endpoints. |
-| 2026-10-06 | **New: `POST /trips/{trip}/cancel` — "Cancel today" (screen 23, section 4.9).** A driver calls off one day before it starts; every passenger on it is told (new notification type `trip_day_cancelled`), bookings end as `CANCELLED_BY_DRIVER`, nothing is charged. |
-| 2026-10-06 | **Two product decisions.** (1) **The platform fee is deducted from the driver's price**, 3% by default and changeable by operations — screens 12 and 24 need new copy (4.7). (2) A driver may cancel a single day — `POST /trips/{trip}/cancel`. |
+| 2026-10-06 | **New: `/trips/{trip}/cancel` (removed 2026-11-29) — "Cancel today" (screen 23, section 4.9).** A driver calls off one day before it starts; every passenger on it is told (new notification type `trip_day_cancelled`), bookings end as `CANCELLED_BY_DRIVER`, nothing is charged. |
+| 2026-10-06 | **Two product decisions.** (1) **The platform fee is deducted from the driver's price**, 3% by default and changeable by operations — screens 12 and 24 need new copy (4.7). (2) A driver may cancel a single day — `/trips/{trip}/cancel` (removed 2026-11-29). |
 | 2026-10-06 | **Trip chat now refuses phone numbers and emails** (4.15): `POST /bookings/{booking}/messages` answers `422 CHAT_CONTACT_INFO_NOT_ALLOWED` and stores nothing. `containsContactInfo` stays in the shape and is always `false` for new messages. |
 | 2026-10-05 | **Five more notification types** (4.14): `booking_cancelled`, `match_found` (your saved request matched), `rating_due` / `rating_due_riders` when a run completes, and one `rating_reminder` on the last day of the rating window. No endpoint changes. `autoShareTrips` is still inactive — it needs an SMS/WhatsApp provider, not the in-app inbox (4.12). |
 | 2026-10-05 | **New: section 4.15 — trip chat.** Three endpoints: read a booking's conversation, send, report a message. Open from 24h before departure to 2h after the run; a blocked pair gets the same `CHAT_NOT_OPEN` as a closed window. Numbers and emails are allowed but flagged (`containsContactInfo`) — warn before acting on them. |

@@ -66,9 +66,9 @@ final readonly class DisplaceConfirmedBookingsAction
      *                              fee by timing per seat (PAY-23). Not when the platform did it.
      * @return int how many bookings were cancelled
      */
-    public function forCommute(CommuteOffer $offer, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null, bool $record = true, bool $tell = true, ?string $fromDate = null): int
+    public function forCommute(CommuteOffer $offer, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null, bool $record = true, bool $tell = true, ?string $fromDate = null, ?bool $rejoin = null): int
     {
-        return ReliabilityLedger::grouped(fn () => DB::transaction(function () use ($offer, $reason, $chargeDriver, $code, $record, $tell, $fromDate): int {
+        return ReliabilityLedger::grouped(fn () => DB::transaction(function () use ($offer, $reason, $chargeDriver, $code, $record, $tell, $fromDate, $rejoin): int {
             $bookings = self::futureConfirmedBookings($offer, $fromDate);
 
             if ($bookings->isEmpty()) {
@@ -87,7 +87,7 @@ final readonly class DisplaceConfirmedBookingsAction
              * Not for a deleted commute (C-8): there is no list left to wait on, so her request is
              * closed `commute_archived` with everybody else's — see ChangeCommuteStatusAction.
              */
-            if ($reason->rejoinsWaitlist()) {
+            if ($rejoin ?? $reason->rejoinsWaitlist()) {
                 $this->preserveOnWaitlist($offer, $bookings->pluck('seat_request_id')->filter()->unique(), $reason);
             }
 

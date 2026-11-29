@@ -262,6 +262,8 @@ enum NotificationType: string
 
     case CommuteResumedSeatBack = 'commute_resumed_seat_back';
 
+    case VehicleChanging = 'vehicle_changing';
+
     /**
      * The driver picked her off the waiting list and offered her seats (Feature 03 v5's explicit
      * exception to the automatic fan-out, used when a commute resumes).
@@ -556,6 +558,7 @@ enum NotificationType: string
             self::CommutePausing,
             self::CommutePauseCancelled,
             self::CommuteResumedSeatBack,
+            self::VehicleChanging,
             self::VehicleReplacedSeatCancelled,
             self::SeatsOfferedByDriver,
             self::PickupSuggested,

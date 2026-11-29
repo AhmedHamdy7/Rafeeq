@@ -129,3 +129,16 @@ it('refuses while a drive of either direction is live', function () {
 
     expect(CommuteOffer::query()->findOrFail($this->pair['going'])->status)->toBe(CommuteOfferStatus::Active);
 });
+
+it('shows the rider her deleted trip with no fee, the reason and other rides', function () {
+    $this->withToken($this->driverToken)->deleteJson("/api/v1/commutes/{$this->pair['going']}")->assertOk();
+    passUndoWindow();
+
+    $booking = $this->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->goingBooking}")->assertOk()->json('data');
+
+    expect($booking['status'])->toBe('CANCELLED_BY_DRIVER')
+        ->and($booking['displacementReason'])->toBe('commute_deleted')
+        ->and($booking['card']['reason'])->toBe('trip_deleted')
+        ->and($booking['alternatives'])->toHaveKeys(['count', 'fromDate'])
+        ->and($booking['cancellationFeePiastres'])->toBe(0);
+});

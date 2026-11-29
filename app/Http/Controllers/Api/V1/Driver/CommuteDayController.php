@@ -43,11 +43,11 @@ final class CommuteDayController extends Controller
 
         return ApiResponse::success([
             'date' => self::date($date),
-            'legs' => array_map(fn (array $leg): array => [
-                'leg' => $leg['leg'],
-                'tripId' => $leg['tripId'],
-                'ridersTold' => count($leg['riders']),
-            ], $preview['legs']),
+            'legs' => $trips->map(fn ($trip): array => [
+                'leg' => $pair->leg((string) $trip->commute_offer_id),
+                'tripId' => (string) $trip->getKey(),
+                'ridersTold' => $trip->bookings->count(),
+            ])->values()->all(),
             'feePiastres' => $preview['feePiastres'],
             'notice' => $preview['notice'],
         ], meta: ['undo' => $undo->toUndo()]);

@@ -79,6 +79,7 @@ return [
     'COMMUTE_NOT_TAKING_REQUESTS' => 'This trip is not taking new riders right now.',
     'COMMUTE_NOT_PAUSABLE' => 'This trip cannot be paused: it is not live, or a pause is already set.',
     'COMMUTE_LIVE' => 'This trip cannot be deleted while one of its drives is live. End that drive first.',
+    'CAR_CHANGE_DROPS_RIDERS' => 'This car has fewer seats than riders booked on one of your days. Lower that day first.',
     'SWAP_TOO_LATE' => "It's too close to the ride to swap. You can swap from the next date.",
     'SWAP_RIDER_NOT_BOOKED' => "She isn't booked on that day.",
     'UNDO_EXPIRED' => 'It is too late to undo this.',

@@ -87,13 +87,17 @@ final readonly class DeletePlan
         }
 
         return [
-            'riders' => array_values(array_map(fn (array $rider): array => [
-                'firstName' => $rider['firstName'],
-                'weekdays' => array_values(array_filter(
-                    array_map(fn (Weekday $day): string => $day->value, Weekday::cases()),
-                    fn (string $day): bool => isset($rider['weekdays'][$day]),
-                )),
-            ], $riders)),
+            'riders' => collect($riders)
+                ->map(fn (array $rider): array => [
+                    'firstName' => (string) $rider['firstName'],
+                    'weekdays' => collect(Weekday::cases())
+                        ->filter(fn (Weekday $day): bool => isset($rider['weekdays'][$day->value]))
+                        ->map(fn (Weekday $day): string => $day->value)
+                        ->values()
+                        ->all(),
+                ])
+                ->values()
+                ->all(),
             'nextDriveAt' => $this->nextDrive?->departure_at?->toIso8601String(),
             'nextDriveAtLocal' => $this->nextDrive?->departure_local?->format('Y-m-d H:i:s'),
             'hoursAway' => $this->nextDrive === null ? null : CommuteDays::hoursAway($this->nextDrive->departure_at),

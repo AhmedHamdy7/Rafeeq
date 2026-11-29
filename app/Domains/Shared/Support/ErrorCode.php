@@ -92,6 +92,7 @@ enum ErrorCode: string
     case CommuteNotTakingRequests = 'COMMUTE_NOT_TAKING_REQUESTS';
     case CommuteNotPausable = 'COMMUTE_NOT_PAUSABLE';
     case CommuteLive = 'COMMUTE_LIVE';
+    case CarChangeDropsRiders = 'CAR_CHANGE_DROPS_RIDERS';
     case UndoExpired = 'UNDO_EXPIRED';
     case IdempotencyKeyReused = 'IDEMPOTENCY_KEY_REUSED';
     case CommuteRouteInvalid = 'COMMUTE_ROUTE_INVALID';
@@ -469,6 +470,7 @@ enum ErrorCode: string
             self::CommuteNotTakingRequests,
             self::CommuteNotPausable,
             self::CommuteLive,
+            self::CarChangeDropsRiders,
             // A conflict, not a validation error: the request is well formed and
             // the seat count is legal — it is the already-booked passengers that
             // make it impossible right now.

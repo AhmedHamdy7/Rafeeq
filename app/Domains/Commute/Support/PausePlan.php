@@ -109,11 +109,14 @@ final readonly class PausePlan
     {
         return [
             'from' => $this->from,
-            'dates' => array_map(
-                fn (array $day): array => ['date' => $day['date'], 'hoursAway' => $day['hoursAway']],
-                CommuteDays::upcoming($pair),
-            ),
-            'riders' => array_map(fn (array $rider): array => ['firstName' => $rider['firstName'], 'weekdays' => $rider['weekdays']], $this->riders()),
+            'dates' => collect(CommuteDays::upcoming($pair))
+                ->map(fn (array $day): array => ['date' => (string) $day['date'], 'hoursAway' => (int) $day['hoursAway']])
+                ->values()
+                ->all(),
+            'riders' => collect($this->riders())
+                ->map(fn (array $rider): array => ['firstName' => (string) $rider['firstName'], 'weekdays' => collect($rider['weekdays'])->map(fn ($day): string => (string) $day)->values()->all()])
+                ->values()
+                ->all(),
             'feePiastres' => $this->feePiastres,
             'notice' => $this->notice(),
             'feePercent' => $this->feePercent,
