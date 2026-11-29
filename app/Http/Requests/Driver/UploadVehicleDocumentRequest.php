@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Driver;
 
 use App\Domains\Driver\Enums\VehicleDocumentType;
-use App\Domains\Verification\Support\DeclaredPaper;
+use App\Domains\Verification\Support\PaperDetails;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -38,7 +38,7 @@ final class UploadVehicleDocumentRequest extends FormRequest
             // When the document expires, if it says. Used to warn before a
             // registration lapses.
             'expiresAt' => ['nullable', 'date', 'date_format:Y-m-d'],
-            ...DeclaredPaper::rules(),
+            ...PaperDetails::carRules(),
         ];
     }
 }

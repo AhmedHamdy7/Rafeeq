@@ -385,7 +385,6 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/support/conversation',
         'GET /v1/support/conversation/messages',
         'POST /v1/support/conversation/messages',
-        'POST /v1/driver/documents/read',
         'GET /v1/account/record',
         'GET /v1/account/photo',
         'POST /v1/account/photo',

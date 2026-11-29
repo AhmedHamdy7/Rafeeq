@@ -9,7 +9,9 @@ use App\Domains\Verification\Actions\ReviewVerificationAction;
 use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
+use App\Domains\Verification\Support\PaperDetails;
 use App\Domains\Verification\Support\VerificationQueue as Queue;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -62,6 +64,9 @@ class VerificationQueue extends Component
 
     public string $reasonSide = '';
 
+    /** @var array<string, string|null> */
+    public array $endDates = [];
+
     public function mount(): void
     {
         $this->authorizeTo(AdminPermission::VerificationView);
@@ -71,13 +76,15 @@ class VerificationQueue extends Component
     {
         $this->authorizeTo(AdminPermission::VerificationDecide);
 
+        $this->validate(["endDates.{$id}" => PaperDetails::correctedDateRules()], attributes: ["endDates.{$id}" => __('admin.paper_details.fields.expiresAt')]);
+
         $verification = $this->pending($id);
         $admin = Auth::guard('admin')->user();
 
         try {
             $before = ['status' => $verification->status->value];
 
-            $action->approve($verification, $admin);
+            $action->approve($verification, $admin, filled($this->endDates[$id] ?? null) ? CarbonImmutable::parse($this->endDates[$id]) : null);
 
             AdminActionLog::record(
                 $admin,

@@ -15,6 +15,7 @@ use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
+use App\Domains\Verification\Support\PaperDetails;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,15 +42,28 @@ final readonly class ReviewVerificationAction
     {
         $this->assertUnderReview($verification);
 
+        $corrected = $expiresAt;
+
         if ($expiresAt === null && $verification->type === VerificationType::DrivingLicence) {
             $expiresAt = DriverProfile::query()->whereKey($verification->user_id)->first()?->licence_expiry;
         }
 
-        return DB::transaction(function () use ($verification, $reviewer, $expiresAt, $notify): UserVerification {
+        $expiresAt ??= PaperDetails::endDate($verification);
+
+        return DB::transaction(function () use ($verification, $reviewer, $expiresAt, $corrected, $notify): UserVerification {
+            if ($corrected !== null && $verification->type === VerificationType::DrivingLicence) {
+                DriverProfile::query()->whereKey($verification->user_id)->first()
+                    ?->forceFill(['licence_expiry' => $corrected->format('Y-m-d')])->save();
+            }
+
             $verification->status = VerificationStatus::Approved->value;
             $verification->reviewed_by = $reviewer->id;
             $verification->reviewed_at = now();
             $verification->rejection_reason = null;
+
+            if ($verification->expires_at?->isPast()) {
+                $verification->expires_at = null;
+            }
 
             if ($expiresAt !== null) {
                 // A document with an expiry (an ID, a licence) grants the level

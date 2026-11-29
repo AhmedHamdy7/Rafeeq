@@ -21,7 +21,9 @@ use App\Domains\Verification\Enums\RejectionCode;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
+use App\Domains\Verification\Support\PaperDetails;
 use App\Livewire\Admin\Concerns\ShowsMemberDetails;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +89,10 @@ class DriverApplications extends Component
 
     public array $renewalDates = [];
 
-    public array $renewalPlates = [];
+    public array $renewalCorrections = [];
+
+    /** @var array<string, string|null> */
+    public array $endDates = [];
 
     public array $renewalReasons = [];
 
@@ -113,7 +118,20 @@ class DriverApplications extends Component
         $profile = $this->pending($id);
         $admin = Auth::guard('admin')->user();
 
-        $this->validate($profile->vehicles->mapWithKeys(fn (Vehicle $vehicle): array => ["cars.{$vehicle->id}.plate" => ['nullable', 'string', 'max:20']])->all());
+        $licenceId = UserVerification::query()
+            ->where('user_id', $profile->user_id)
+            ->where('type', VerificationType::DrivingLicence->value)
+            ->value('id');
+
+        $rules = $profile->vehicles->reduce(fn (array $rules, Vehicle $vehicle): array => [...$rules, ...PaperDetails::carCorrectionRules("cars.{$vehicle->id}")], []);
+
+        if ($licenceId !== null) {
+            $rules["endDates.{$licenceId}"] = PaperDetails::correctedDateRules();
+        }
+
+        $this->validate($rules);
+
+        $licenceEndsOn = filled($this->endDates[$licenceId] ?? null) ? CarbonImmutable::parse($this->endDates[$licenceId]) : null;
 
         $reviews = $this->carReviews($profile);
 
@@ -126,16 +144,16 @@ class DriverApplications extends Component
         try {
             $before = ['status' => $profile->status->value];
 
-            $plates = array_map(fn (array $car): ?string => $car['plate'] ?? null, $this->cars);
+            $corrections = $this->cars;
 
-            DB::transaction(function () use ($profile, $admin, $action, $reviews, $plates): void {
+            DB::transaction(function () use ($profile, $admin, $action, $reviews, $corrections, $licenceEndsOn): void {
                 foreach ($profile->vehicles as $vehicle) {
                     [$seats, $tier, $hasAc] = $reviews[$vehicle->id];
 
                     app(ReviewVehicleAction::class)->execute($vehicle, $admin, $seats, $tier, $hasAc);
                 }
 
-                $action->approve($profile, $admin, $plates);
+                $action->approve($profile, $admin, $corrections, $licenceEndsOn);
             });
 
             AdminActionLog::record(
@@ -178,12 +196,14 @@ class DriverApplications extends Component
 
         abort_if($verification === null, 404);
 
+        $this->validate(["endDates.{$verificationId}" => PaperDetails::correctedDateRules()]);
+
         $admin = Auth::guard('admin')->user();
 
         try {
             $before = ['status' => $verification->status->value];
 
-            $action->approve($verification, $admin);
+            $action->approve($verification, $admin, filled($this->endDates[$verificationId] ?? null) ? CarbonImmutable::parse($this->endDates[$verificationId]) : null);
 
             AdminActionLog::record(
                 $admin,
@@ -364,13 +384,13 @@ class DriverApplications extends Component
 
         $this->validate([
             "renewalDates.{$vehicleId}" => ['required', 'date', 'after:today'],
-            "renewalPlates.{$vehicleId}" => ['nullable', 'string', 'max:20'],
+            ...PaperDetails::carCorrectionRules("renewalCorrections.{$vehicleId}"),
         ]);
 
         try {
-            $action->approveRenewal(Vehicle::query()->findOrFail($vehicleId), Auth::guard('admin')->user(), (string) $this->renewalDates[$vehicleId], $this->renewalPlates[$vehicleId] ?? null);
+            $action->approveRenewal(Vehicle::query()->findOrFail($vehicleId), Auth::guard('admin')->user(), (string) $this->renewalDates[$vehicleId], $this->renewalCorrections[$vehicleId] ?? []);
         } catch (DomainException $e) {
-            $this->addError("renewalPlates.{$vehicleId}", __('errors.'.$e->errorCode->value));
+            $this->addError("renewalCorrections.{$vehicleId}", __('errors.'.$e->errorCode->value));
 
             return;
         }

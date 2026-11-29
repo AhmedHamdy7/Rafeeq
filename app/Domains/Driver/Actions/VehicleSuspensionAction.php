@@ -99,7 +99,7 @@ final readonly class VehicleSuspensionAction
         });
     }
 
-    public function approveRenewal(Vehicle $vehicle, ?AdminUser $admin, string $expiresAt, ?string $plate = null): Vehicle
+    public function approveRenewal(Vehicle $vehicle, AdminUser $admin, string $expiresAt, array $corrections = []): Vehicle
     {
         $date = CarbonImmutable::parse($expiresAt);
 
@@ -107,8 +107,8 @@ final readonly class VehicleSuspensionAction
             throw DomainException::of(ErrorCode::ValidationFailed, fields: ['expiresAt' => [__('validation.after', ['attribute' => 'expiresAt', 'date' => 'today'])]]);
         }
 
-        return DB::transaction(function () use ($vehicle, $admin, $date, $plate): Vehicle {
-            $this->licence->execute($vehicle, $plate);
+        return DB::transaction(function () use ($vehicle, $admin, $date, $corrections): Vehicle {
+            $this->licence->execute($vehicle, [...$corrections, 'expiresAt' => $date->toDateString()]);
 
             $vehicle->documents()
                 ->whereIn('type', VehicleDocument::REGISTRATION_TYPES)
@@ -150,7 +150,7 @@ final readonly class VehicleSuspensionAction
     public function rejectRenewal(Vehicle $vehicle, AdminUser $admin, string $reason): Vehicle
     {
         return DB::transaction(function () use ($vehicle, $admin, $reason): Vehicle {
-            $vehicle->documents()->where('is_renewal', true)->update(['is_renewal' => false]);
+            $vehicle->documents()->where('is_renewal', true)->update(['is_renewal' => false, 'details' => null]);
 
             $vehicle->forceFill([
                 'registration_renewal_submitted_at' => null,

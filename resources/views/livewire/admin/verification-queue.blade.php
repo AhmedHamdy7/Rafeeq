@@ -51,7 +51,11 @@
                     @endif
 
                     @if ($maySeeDocuments)
-                        <x-rq-paper-read :documents="$card['papers']" />
+                        <x-rq-paper-details :documents="$card['papers']" />
+                    @endif
+
+                    @if ($mayDecide && $card['datedPaper'])
+                        <x-rq-end-date :verification-id="$card['id']" />
                     @endif
 
                     @if ($mayDecide)

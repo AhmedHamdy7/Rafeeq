@@ -67,7 +67,6 @@ final class SettingsCatalogue
         'driver.paper_warning_days' => ['group' => 'driver', 'min' => 1, 'max' => 90, 'unit' => 'days'],
         'driver.paper_reminder_first_days' => ['group' => 'driver', 'min' => 1, 'max' => 90, 'unit' => 'days'],
         'driver.paper_reminder_second_days' => ['group' => 'driver', 'min' => 1, 'max' => 30, 'unit' => 'days'],
-        'verification.auto_approve_confidence_percent' => ['group' => 'verification', 'min' => 50, 'max' => 100, 'unit' => 'percent'],
 
         // ---- Route limits (COM-31, COM-16; decision C8 of 2026-10-31) -----
         // The driver no longer chooses any of these.

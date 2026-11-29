@@ -266,7 +266,7 @@ it('keeps documents out of any serialized payload', function () {
     $document = IdentityDocument::sole();
 
     expect($document->toArray())->not->toHaveKey('file_path')
-        ->and($document->toArray())->not->toHaveKey('ocr_payload');
+        ->and($document->toArray())->not->toHaveKey('details');
 });
 
 /**

@@ -9,7 +9,6 @@ use App\Domains\Verification\Enums\DocumentKind;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Enums\VirusScanStatus;
-use App\Domains\Verification\Jobs\RereadPaper;
 use App\Domains\Verification\Models\IdentityDocument;
 use App\Domains\Verification\Support\DocumentIntake;
 use App\Domains\Verification\Support\DocumentStorage;
@@ -49,7 +48,7 @@ final readonly class UploadVerificationDocumentAction
         VerificationType $type,
         DocumentKind $kind,
         UploadedFile $file,
-        ?array $declared = null,
+        array $details = [],
     ): IdentityDocument {
         if (! VerificationRequirements::accepts($type, $kind)) {
             throw DomainException::of(ErrorCode::DocumentKindNotAccepted);
@@ -64,7 +63,7 @@ final readonly class UploadVerificationDocumentAction
             'kind' => $kind->value,
         ]);
 
-        return DB::transaction(function () use ($user, $verification, $kind, $stored, $declared): IdentityDocument {
+        return DB::transaction(function () use ($user, $verification, $kind, $stored, $details): IdentityDocument {
             // One document per kind per level: re-uploading a blurry ID front
             // replaces it rather than leaving a reviewer to guess which of two
             // is current.
@@ -87,13 +86,9 @@ final readonly class UploadVerificationDocumentAction
             // Not fillable on purpose — a scan result must never be something a
             // request can assert about its own upload.
             $document->virus_scan_status = VirusScanStatus::Clean->value;
-            $document->declared_payload = $declared;
+            $document->details = $details ?: null;
 
             $document->save();
-
-            if ($kind->paperKind() !== null) {
-                RereadPaper::dispatch(RereadPaper::IDENTITY, (string) $document->id)->afterCommit();
-            }
 
             // Uploading again after a rejection puts the level back to work,
             // so the Verification Centre stops showing a stale "needs action".

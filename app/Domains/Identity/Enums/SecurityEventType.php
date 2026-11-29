@@ -50,7 +50,6 @@ enum SecurityEventType: string
     case DriverRejected = 'driver_rejected';
     case DriverSuspended = 'driver_suspended';
     case DriverLicenceExpired = 'driver_licence_expired';
-    case DriverPaperAutoApproved = 'driver_paper_auto_approved';
 
     // ---- OTP lock (F1-5) ------------------------------------------------
     // Three wrong codes locked the number for this purpose (AUTH-08).

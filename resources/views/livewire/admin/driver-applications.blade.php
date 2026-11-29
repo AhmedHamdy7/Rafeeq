@@ -95,8 +95,16 @@
                                 @endforeach
                             </ul>
                             @if ($maySeeDocuments)
-                                <x-rq-paper-read :documents="$application->user->verifications->flatMap->documents" />
+                                <x-rq-paper-details :documents="$application->user->verifications->flatMap->documents" />
                             @endif
+                            @foreach ($application->user->verifications as $verification)
+                                @if ($verification->status === \App\Domains\Verification\Enums\VerificationStatus::Pending && (($mayDecideIdentity && $verification->type->value === 'government_id') || ($mayDecide && $verification->type->value === 'driving_licence')))
+                                    <div wire:key="end-date-field-{{ $verification->id }}">
+                                        <div class="ad-hint" style="margin-block-start:8px">{{ __('admin.details.values.'.$verification->type->value) }}</div>
+                                        <x-rq-end-date :verification-id="$verification->id" />
+                                    </div>
+                                @endif
+                            @endforeach
                         </section>
 
                         <section class="ad-drv__panel">
@@ -112,7 +120,7 @@
                                     </div>
                                     <div class="ad-hint">{{ __('admin.drivers.car.entered_seats', ['count' => $vehicle->seats]) }}</div>
                                     @if ($maySeeDocuments)
-                                        <x-rq-paper-read :documents="$vehicle->documents" />
+                                        <x-rq-paper-details :documents="$vehicle->documents" />
                                     @endif
 
                                     {{-- The car review (F2-7): the reviewer's answer, not the driver's entry. --}}
@@ -132,7 +140,7 @@
                                                 </select>
                                             </div>
                                         </div>
-                                        <x-rq-plate-input :vehicle="$vehicle" :model="'cars.'.$vehicle->id.'.plate'" />
+                                        <x-rq-licence-corrections :vehicle="$vehicle" :model="'cars.'.$vehicle->id" />
                                         <label class="ad-check">
                                             <input type="checkbox" wire:model="cars.{{ $vehicle->id }}.hasAc"> {{ __('admin.drivers.car.has_ac') }}@if ($vehicle->declared_ac !== null) <span class="ad-muted">· {{ __('admin.drivers.car.'.($vehicle->declared_ac ? 'declared_ac_yes' : 'declared_ac_no')) }}</span>@endif
                                         </label>
@@ -242,11 +250,11 @@
                         </header>
                         <p class="ad-hint" style="margin:0">{{ __('admin.drivers.cars_review.renewal_waiting') }}</p>
                         @if ($maySeeDocuments)
-                            <x-rq-paper-read :documents="$car->documents" />
+                            <x-rq-paper-details :documents="$car->documents" />
                         @endif
-                        @error("renewalPlates.{$car->id}") <p class="ad-error">{{ $message }}</p> @enderror
+                        @error("renewalCorrections.{$car->id}") <p class="ad-error">{{ $message }}</p> @enderror
                         @if ($mayDecide)
-                            <x-rq-plate-input :vehicle="$car" :model="'renewalPlates.'.$car->id" />
+                            <x-rq-licence-corrections :vehicle="$car" :model="'renewalCorrections.'.$car->id" :with-end-date="false" />
                             <div class="ad-drv__renew">
                                 <div class="ad-field">
                                     <label class="ad-label" for="renewal-date-{{ $car->id }}">{{ __('admin.drivers.cars_review.new_expiry') }}</label>

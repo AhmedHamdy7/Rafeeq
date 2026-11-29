@@ -7,31 +7,44 @@ use App\Domains\Driver\Support\CarLicencePapers;
 use App\Domains\Driver\Support\DuplicateDetector;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
-use App\Domains\Verification\Support\PaperText;
+use App\Domains\Verification\Support\PaperDetails;
 
 final readonly class ApproveCarLicenceAction
 {
-    public function execute(Vehicle $vehicle, ?string $chosenPlate = null): void
+    /**
+     * @param  array<string, mixed>  $corrections
+     */
+    public function execute(Vehicle $vehicle, array $corrections = []): void
     {
-        $chosen = trim(PaperText::clean((string) $chosenPlate));
-        $plate = $chosen !== '' ? $chosen : CarLicencePapers::plate($vehicle);
+        $corrections = PaperDetails::from($corrections);
+        $papers = CarLicencePapers::current($vehicle);
+        $plate = $corrections['plate'] ?? CarLicencePapers::value($vehicle, 'plate');
+        $changes = array_intersect_key($corrections, array_flip(['make', 'model', 'colour']));
 
         if ($plate !== null) {
-            if (DuplicateDetector::plateTaken($plate, $vehicle->id)) {
+            if (DuplicateDetector::plateTaken((string) $plate, $vehicle->id)) {
                 throw DomainException::of(ErrorCode::DriverDuplicateDetected);
             }
 
-            $vehicle->forceFill(['plate_number' => $plate])->save();
+            $changes['plate_number'] = (string) $plate;
         }
+
+        $vehicle->forceFill($changes)->save();
 
         $today = now('Africa/Cairo')->toDateString();
 
-        foreach (CarLicencePapers::current($vehicle) as $document) {
-            $endsOn = $document->declared_payload['expiresOn'] ?? $document->ocr_payload['fields']['expiresOn'] ?? null;
-
-            if ($document->expires_at === null && $endsOn !== null && $endsOn > $today) {
-                $document->forceFill(['expires_at' => $endsOn])->save();
+        foreach ($papers as $paper) {
+            if ($corrections !== []) {
+                $paper->details = [...($paper->details ?? []), ...$corrections];
             }
+
+            $endsOn = $paper->details['expiresAt'] ?? null;
+
+            if (isset($corrections['expiresAt']) || ($paper->expires_at === null && $endsOn !== null && $endsOn > $today)) {
+                $paper->expires_at = $endsOn;
+            }
+
+            $paper->save();
         }
     }
 }

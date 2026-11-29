@@ -28,17 +28,9 @@ final class CarLicencePapers
 
     public static function value(Vehicle $vehicle, string $field): string|int|null
     {
-        $documents = self::current($vehicle);
-
-        foreach ($documents as $document) {
-            if (isset($document->declared_payload[$field])) {
-                return $document->declared_payload[$field];
-            }
-        }
-
-        foreach ($documents as $document) {
-            if (isset($document->ocr_payload['fields'][$field])) {
-                return $document->ocr_payload['fields'][$field];
+        foreach (self::current($vehicle) as $document) {
+            if (isset($document->details[$field])) {
+                return $document->details[$field];
             }
         }
 
@@ -50,12 +42,5 @@ final class CarLicencePapers
         $seats = $vehicle === null ? null : self::value($vehicle, 'seats');
 
         return $seats === null ? null : (int) $seats;
-    }
-
-    public static function plate(Vehicle $vehicle): ?string
-    {
-        $plate = self::value($vehicle, 'plate');
-
-        return $plate === null || mb_strlen((string) $plate) > 20 ? null : (string) $plate;
     }
 }

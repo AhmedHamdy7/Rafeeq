@@ -93,6 +93,7 @@ final readonly class VerificationQueue
                 ->values()
                 ->all(),
             'papers' => $verification->documents->where('purged_at', null)->values(),
+            'datedPaper' => PaperDetails::isDated($verification->type),
             'risk' => self::risk($verification),
         ];
     }

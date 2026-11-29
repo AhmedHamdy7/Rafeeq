@@ -65,10 +65,6 @@ return [
     ],
 
     'verification' => [
-        'auto_approve_confidence_percent' => 90,
-        'read_timeout_seconds' => 3,
-        'reread_timeout_seconds' => 30,
-        'document_reads_per_hour' => 60,
         /*
          * How long before a licence expires the driver card starts warning her.
          *

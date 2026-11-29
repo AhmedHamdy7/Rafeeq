@@ -76,7 +76,7 @@ final readonly class PurgeExpiredFilesAction
 
                     $file->forceFill([
                         'purged_at' => now(),
-                        ...($file instanceof IdentityDocument || $file instanceof VehicleDocument ? ['ocr_payload' => null, 'declared_payload' => null] : []),
+                        ...($file instanceof IdentityDocument || $file instanceof VehicleDocument ? ['details' => null] : []),
                     ])->save();
 
                     $purged++;

@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **353 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **352 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**353 endpoints live** and tested, across the 47 designed screens:
+**352 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -799,7 +799,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/vehicles` | 4.4 Driver application and vehicles |
 | `GET /driver/vehicles/{vehicle}` | 4.4 Driver application and vehicles |
 | `GET /driver/vehicles/{vehicle}/seat-plan` | 4.4 Driver application and vehicles |
-| `POST /driver/documents/read` | 4.4 Driver application and vehicles |
 | `POST /bookings/{booking}/seat-move/decline` | 4.7 Seat requests and bookings |
 | `GET /driver/profile` | 4.11 Home aggregates |
 | `POST /driver/vehicles` | 4.4 Driver application and vehicles |
@@ -1766,11 +1765,11 @@ Each row:
 
 #### `POST /account/verifications/{type}/documents` — active, profile complete
 
-**Request:** `kind` (which side or type of document), `file` (jpeg/jpg/png/webp), and optionally what the driver
-corrected after `POST /driver/documents/read` (D-08): `declaredExpiresOn` (`YYYY-MM-DD`), `declaredMake`,
-`declaredModel`, `declaredColour`, `declaredSeats`, `declaredPlate`. Send only what he changed; the server reads the
-photo itself and the reviewer sees both. A `declaredExpiresOn` of today or earlier answers `422 DOCUMENT_EXPIRED`
-with `fields.expiredOn`.
+**Request:** `kind` (which side or type of document), `file` (jpeg/jpg/png/webp), and `expiresAt` (`YYYY-MM-DD`,
+optional): the paper's end date, typed by him (D-08). Send it for the national ID and the driving licence. The reviewer
+sees it beside the photo and can correct it, and the approved ID or licence level ends on that date (a driving licence ends on the
+date from the licence details when he gave one). A date of today or earlier answers `422 DOCUMENT_EXPIRED` with
+`fields.expiredOn`.
 
 | `type` | Accepted `kind` |
 |---|---|
@@ -1903,7 +1902,7 @@ and the one that explains why her commutes stopped.
 
 `completed` reads 4 for an approved driver with all four photos, and 3 when one document has expired.
 
-`seatsOnLicence` (from the car licence, `null` until read or declared) and `seatsOffered` (what his going trip offers,
+`seatsOnLicence` (what he typed from the car licence, as the reviewer confirmed or corrected it; `null` until he types it) and `seatsOffered` (what his going trip offers,
 `null` before he has one) draw "You offer 3 · you can raise it to 4 once approved" (D-08).
 
 #### `GET /driver/eligibility` — active, profile complete
@@ -2010,40 +2009,27 @@ endsAt, state: valid|ends_soon|expired, checkedAt}`. `ends_soon` is within `driv
 ends (`data.daysLeft`); an approved renewal sends `paper_renewed` with the new date. He keeps driving until the
 old end date.
 
-#### `POST /driver/documents/read` — active, profile complete
+#### His papers: he types them, a person checks them (D-08)
 
-Reads one side of a paper for him (D-08), multipart `{kind (driving_licence · car_licence · national_id), side (front ·
-back), image}` → `{fields {expiresOn, make, model, colour, seats, plate}, confidence, autoApproves, seatsOnLicence,
-seatsOffered}`. Fields he can see and correct ("Correct? · Edit"); any field can be `null`. `make`, `model`, `colour`,
-`seats` and `plate` come only from `car_licence`, written as printed (Arabic stays Arabic; digits are Latin).
-`confidence` is 0–100. The answer comes **within 3 s**: on a timeout, on a failure, and while the server has no
-reading service set up, every field is `null` and `confidence` is `0` — show the empty form. Nothing is stored by
-this call. `autoApproves` only says the read is sure enough; a renewal is judged on the uploaded papers (below).
-
-`seatsOnLicence` is what the car licence seats (from this read, else from the papers on his car); `seatsOffered` is
-what his going trip offers, `null` before he has one: "You offer 3 · you can raise it to 4 once approved". Both are
-also on `GET /driver/verification`. Once approved he raises it with `PATCH /driver/commutes/{commute}/seats`, up to
-the car's `approvedSeats` (`422 COMMUTE_SEATS_EXCEED_APPROVED` above it), which the reviewer sets with the licence's
-seats in front of him.
+Nothing reads the photos. He types the details and sends them with the upload, and **every paper goes to a
+reviewer**, renewals included. The reviewer sees what he typed beside the photos and can correct any of it.
 
 A paper that has ended: `422 DOCUMENT_EXPIRED` with `fields.expiredOn` ("This licence ended on 2 Mar 2025 · Retake with
-the renewed licence"). An image that can't be opened: `422 DOCUMENT_UNREADABLE` or `422 DOCUMENT_DIMENSIONS_TOO_LARGE`.
-Up to 60 reads an hour per driver, then `429 TOO_MANY_REQUESTS`.
+the renewed licence").
+
+`seatsOnLicence` is what he typed for the car licence, as the reviewer confirmed or corrected it; `seatsOffered` is
+what his going trip offers, `null` before he has one: "You offer 3 · you can raise it to 4 once approved". Both are on
+`GET /driver/verification`. Once approved he raises it with `PATCH /driver/commutes/{commute}/seats`, up to the car's
+`approvedSeats` (`422 COMMUTE_SEATS_EXCEED_APPROVED` above it), which the reviewer sets with the licence's seats in
+front of him.
 
 **The plate riders see.** When a car is approved (with the application, as a replacement car, or at a renewal), the
-plate from its car licence replaces the typed one: his `declaredPlate` if he sent one, else the plate read from the
-photo, and the reviewer can set it instead. With neither, the typed plate stays. A car paper with no end date takes the
-declared or read one at approval.
+plate for its car licence replaces the one entered with the car: the reviewer's correction if there is one, else the
+`plate` he sent with the licence. With neither, the car's plate stays. A car paper with no end date takes the one he
+typed. A renewal ends on the date the reviewer approves.
 
-**Renewals approved at once (D-35).** A renewed car licence is approved without a person, and `paper_renewed` is sent,
-only when all of these hold; otherwise a person checks it:
-
-- every side is uploaded again: `registration_front` **and** `registration_back`, or the single `registration`;
-- the server's careful second read of those photos is at least `verification.auto_approve_confidence_percent` (90) sure;
-- the new end date is in the future and later than the approved one (an approved paper with no end date never qualifies);
-- the plate matches the car's plate, and every part of the driver's account name is printed on the paper;
-- make, model and colour, where read, match the car's, and the seats read are not fewer than its `approvedSeats`;
-- nothing he sent as `declared*` disagrees with the read.
+**A renewal (D-35)** waits for the reviewer. He keeps driving until the old end date, and `paper_renewed` carries the
+new date once it is approved. If it is refused, upload it again with the details.
 
 #### `GET /driver/vehicles/{vehicle}/seat-plan` · `POST /driver/vehicles/{vehicle}/activate` (D-36)
 
@@ -2066,11 +2052,12 @@ move made to her.
 
 #### `POST /driver/vehicles/{vehicle}/documents` — active, profile complete
 
-**Request:** `type`, `file`, `expiresAt`. `expiresAt` is optional and the app should not send it:
-the reviewer sets the registration expiry (PROF-30). It also takes `declaredExpiresOn`, `declaredMake`,
-`declaredModel`, `declaredColour`, `declaredSeats` and `declaredPlate`, what the driver corrected after the read
-(D-08). An `expiresAt` or `declaredExpiresOn` of today or earlier answers `422 DOCUMENT_EXPIRED` with
-`fields.expiredOn`.
+**Request:** `type`, `file`, and optionally what he typed from the paper (D-08): `expiresAt` (`YYYY-MM-DD`, its end
+date), and for the car licence (`registration`, `registration_front`, `registration_back`) `make`, `model`, `colour`,
+`seats` (1–60, as printed on the licence) and `plate` (up to 20 characters; Arabic digits are stored as Latin). Send
+each value with either side; where both sides carry one, the front's wins. The car fields are ignored on other types.
+An `expiresAt` of today or earlier answers `422 DOCUMENT_EXPIRED` with `fields.expiredOn`. On a renewal the old end
+date stays until the reviewer approves the new one.
 
 **Upload limits, on this endpoint and `POST /account/verifications/{type}/documents`:** a file up to
 **8 MB** and **16 megapixels**. Over 8 MB answers `422 VALIDATION_FAILED`; a whole request over
@@ -7134,12 +7121,12 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
-| 2026-12-02 | 🔎 **Papers are read for him (D-08).** `POST /driver/documents/read` returns real fields (when the server has a reading service) plus `seatsOnLicence` / `seatsOffered`, also on `GET /driver/verification`; it can now answer `DOCUMENT_UNREADABLE`, `DOCUMENT_DIMENSIONS_TOO_LARGE` and `TOO_MANY_REQUESTS`. Both document uploads accept `declared*` and can answer `DOCUMENT_EXPIRED`. The car licence's plate becomes the plate riders see at approval, and a clear car-licence renewal is approved at once. |
+| 2026-12-02 | ✍️ **He types his papers, a person checks them (D-08). Breaking.** The call that read a paper for him is **removed** and no renewal is approved without a reviewer. Both document uploads take `expiresAt`, and the car licence also takes `make`, `model`, `colour`, `seats` and `plate`; they replace the `declared*` fields. `seatsOnLicence` / `seatsOffered` stay on `GET /driver/verification`. The plate the reviewer approves becomes the plate riders see, and an approved ID ends on the date he typed unless the reviewer corrects it. |
 | 2026-12-02 | 🏠 **A new draft starts from Home and Work (D-06).** `POST /commutes` now answers with `locations[]` filled from the driver's saved places: Home → Work going, Work → Home for `direction: return`. |
 | 2026-12-02 | 📸 **Car photos are required (D-07). Breaking.** Submit, by button or by itself, needs `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`; `missing[]` names the ones still wanted. `completed` / `of` on `GET /driver/verification` and the Home verification summary now count the four items. |
 | 2026-12-02 | 📍 **Backend brief, step 5: pickups where riders wait (D-04).** **1 new endpoint:** `GET /commutes/{commute}/road-pickups` (suggested and candidate pickups snapped to public places, riders counted, `tooFar` past the whole-trip cap). New settings `commute.demand_corridor_meters`, `commute.own_stops_max_added_minutes`, `commute.own_stops_max_added_meters`. |
 | 2026-12-02 | 🪪 **Backend brief, step 5: verification in four items, why an item was refused, draft progress (D-06, D-07, D-09).** `GET /driver/verification` adds `groups[]` (`id_selfie`, `driving_licence`, `car_licence`, `car_photos` with four named slots), each with `state`, `parts[]`, `editable`, `rejection`, and `expectedHours`. Vehicle document types `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`. Each refused item carries `rejection {reason, reasonCode, side, canRetake, talkToUs}`. `GET /commutes` adds `stepsDone`/`stepsTotal` on drafts. `GET /account/debt` lists the payment method paid with last first (`paymentMethods[].lastUsed`). |
-| 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat, reading papers (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **9 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, `POST /driver/documents/read`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
+| 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **8 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
 | 2026-12-02 | 🔁 **Backend brief, step 5: change car without dropping anyone (D-36, P-32).** **2 new endpoints:** `GET /driver/vehicles/{vehicle}/seat-plan` and `POST /bookings/{booking}/seat-move/decline`. `POST /driver/vehicles/{vehicle}/activate` takes `moves[]` and `keepOldCar[]`; a moved rider gets `seat_moved`; the old car can keep a weekday (per-weekday car schedule). |
 | 2026-12-02 | 🚘 **Backend brief, step 5: driver profile, car papers, reliability (D-33, D-35, D-37, D-39).** **2 new endpoints:** `GET /driver/profile` (ETag) and `GET /driver/vehicles/{vehicle}` (`papers[]`). Paper reminders at 30 and 7 days (`daysLeft`); `paper_renewed` on an approved renewal. Reliability adds `counts`; 🔴 `events[].weight` is `full` · `light` (number in `points`); appeals take `reasonCode` and show `answerBy`. |
 | 2026-12-02 | 👤 **Backend brief, step 5: profile (P-36 → P-38, P-43, Q-9). Breaking.** `GET /account/stats` is the profile screen in one payload (ETag). **6 new endpoints:** `GET /account/record`, `GET|POST|DELETE /account/photo`, `POST /account/phone/change` and `/verify` (`409 PHONE_TAKEN`). 🔴 `email` is gone from the account (Q-9); gender and date of birth are locked after sign-up (`422 FIELD_LOCKED`). A driver sees an approved passenger photo as `rider.photoUrl`. |

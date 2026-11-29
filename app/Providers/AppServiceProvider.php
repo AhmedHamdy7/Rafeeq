@@ -44,12 +44,9 @@ use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Trip\Contracts\LiveActivitySender;
 use App\Domains\Trip\Support\FcmLiveActivitySender;
 use App\Domains\Trip\Support\LogLiveActivitySender;
-use App\Domains\Verification\Contracts\DocumentReader;
 use App\Domains\Verification\Contracts\VirusScanner;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
-use App\Domains\Verification\Support\GoogleVisionDocumentReader;
-use App\Domains\Verification\Support\NullDocumentReader;
 use App\Domains\Verification\Support\SignatureVirusScanner;
 use App\Http\Middleware\SetAdminLocale;
 use App\Http\OpenApi\DescribeErrorResponses;
@@ -140,14 +137,6 @@ class AppServiceProvider extends ServiceProvider
         // Same shape, same reason: the real engine is not chosen yet, and
         // `SignatureVirusScanner` refuses to run in production so a deploy
         // without one fails rather than accepting unscanned uploads.
-        $this->app->bind(DocumentReader::class, fn () => filled(config('services.google_vision.key'))
-            ? new GoogleVisionDocumentReader(
-                apiKey: (string) config('services.google_vision.key'),
-                endpoint: (string) config('services.google_vision.endpoint'),
-                timeoutSeconds: (int) config('rafeeq.verification.read_timeout_seconds'),
-                rereadTimeoutSeconds: (int) config('rafeeq.verification.reread_timeout_seconds'),
-            )
-            : new NullDocumentReader);
 
         $this->app->bind(VirusScanner::class, fn () => match (config('rafeeq.verification.virus_scanner')) {
             'signature' => new SignatureVirusScanner,

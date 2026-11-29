@@ -26,6 +26,7 @@ use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
 use App\Domains\Verification\Support\VerificationCentre;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,9 +49,9 @@ final readonly class ReviewDriverApplicationAction
     ) {}
 
     /**
-     * @param  array<string, string|null>  $plates
+     * @param  array<string, array<string, mixed>>  $corrections
      */
-    public function approve(DriverProfile $profile, AdminUser $reviewer, array $plates = []): DriverProfile
+    public function approve(DriverProfile $profile, AdminUser $reviewer, array $corrections = [], ?CarbonImmutable $licenceEndsOn = null): DriverProfile
     {
         $this->assertDecidable($profile);
 
@@ -85,12 +86,12 @@ final readonly class ReviewDriverApplicationAction
             ]);
         }
 
-        return DB::transaction(function () use ($profile, $reviewer, $licence, $plates): DriverProfile {
+        return DB::transaction(function () use ($profile, $reviewer, $licence, $corrections, $licenceEndsOn): DriverProfile {
             $previous = $profile->status;
 
             if ($licence !== null && $licence->status !== VerificationStatus::Approved) {
                 $licence->forceFill(['status' => VerificationStatus::Pending->value])->save();
-                $this->reviewVerification->approve($licence, $reviewer, notify: false);
+                $this->reviewVerification->approve($licence, $reviewer, $licenceEndsOn, notify: false);
             }
 
             $profile->status = DriverProfileStatus::Approved->value;
@@ -102,8 +103,8 @@ final readonly class ReviewDriverApplicationAction
             // Approving the driver approves the car they were reviewed with.
             // Leaving it pending would produce an approved driver who still
             // cannot publish anything, with nothing on screen explaining why.
-            $profile->vehicles()->get()->each(function (Vehicle $vehicle) use ($plates): void {
-                $this->carLicence->execute($vehicle, $plates[$vehicle->id] ?? null);
+            $profile->vehicles()->get()->each(function (Vehicle $vehicle) use ($corrections): void {
+                $this->carLicence->execute($vehicle, $corrections[$vehicle->id] ?? []);
 
                 $vehicle->forceFill([
                     'verification_status' => VehicleVerificationStatus::Approved->value,

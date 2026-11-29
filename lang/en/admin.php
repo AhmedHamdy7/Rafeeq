@@ -52,23 +52,24 @@ return [
      * The review queue's check lines. Each one is a fact about the submission, shown
      * to a reviewer who is deciding — never a verdict about the person.
      */
-    'paper_read' => [
-        'title' => 'Read from :paper',
-        'read' => 'Read from the photo',
-        'typed' => 'Driver corrected to',
-        'differs' => 'Different',
-        'confidence' => ':percent% sure',
-        'name_found' => 'The account name is on it',
-        'name_missing' => 'The account name was not found on it',
-        'plate_for_riders' => 'Plate riders will see',
-        'plate_hint' => 'Leave empty to use the plate shown in the box.',
-        'licence_seats' => 'The car licence says :count seats.',
+    'paper_details' => [
+        'title' => 'Driver entered for :paper',
+        'corrections_hint' => 'Check these against the photos. Fill a box only to correct what the driver entered.',
+        'end_date_hint' => 'Fill this only if the photo shows another date.',
+        'corrections' => [
+            'plate' => 'Correct the plate riders will see',
+            'make' => 'Correct the make',
+            'model' => 'Correct the model',
+            'colour' => 'Correct the colour',
+            'seats' => 'Correct the seats on the licence',
+            'expiresAt' => 'Correct the end date',
+        ],
         'fields' => [
-            'expiresOn' => 'Ends on',
+            'expiresAt' => 'Ends on',
             'make' => 'Make',
             'model' => 'Model',
             'colour' => 'Colour',
-            'seats' => 'Seats',
+            'seats' => 'Seats on the licence',
             'plate' => 'Plate',
         ],
     ],
@@ -777,7 +778,6 @@ return [
             'driver__paper_warning_days' => 'Show a paper as ending this many days before',
             'driver__paper_reminder_first_days' => 'First paper reminder, days before it ends',
             'driver__paper_reminder_second_days' => 'Second paper reminder, days before it ends',
-            'verification__auto_approve_confidence_percent' => 'Read confidence that renews a paper without a reviewer',
             'ui__undo_seconds' => 'Undo window after an action',
             'chat__opens_hours_before' => 'Chat opens before departure',
             'chat__grace_minutes' => 'Chat stays open after the trip',

@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * by an authorized Action, never by exposing this column directly.
  */
 #[Fillable(['user_verification_id', 'kind', 'file_path', 'file_hash', 'mime_type', 'size_bytes', 'expires_at', 'purge_after'])]
-#[Hidden(['file_path', 'ocr_payload', 'declared_payload'])]
+#[Hidden(['file_path', 'details'])]
 class IdentityDocument extends Model
 {
     /** @use HasFactory<IdentityDocumentFactory> */
@@ -29,9 +29,7 @@ class IdentityDocument extends Model
         return [
             'kind' => DocumentKind::class,
             'size_bytes' => 'integer',
-            'ocr_payload' => 'encrypted:array',
-            'declared_payload' => 'encrypted:array',
-            'read_at' => 'datetime',
+            'details' => 'encrypted:array',
             'virus_scan_status' => VirusScanStatus::class,
             'expires_at' => 'datetime',
             'purge_after' => 'date',

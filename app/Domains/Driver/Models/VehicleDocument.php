@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable(['vehicle_id', 'type', 'file_path', 'file_hash', 'expires_at', 'purge_after'])]
-#[Hidden(['file_path', 'ocr_payload', 'declared_payload'])]
+#[Hidden(['file_path', 'details'])]
 class VehicleDocument extends Model
 {
     /** @use HasFactory<VehicleDocumentFactory> */
@@ -31,9 +31,7 @@ class VehicleDocument extends Model
             'expiry_warned_for' => 'datetime',
             'expiry_warned_days' => 'integer',
             'type' => VehicleDocumentType::class,
-            'ocr_payload' => 'encrypted:array',
-            'declared_payload' => 'encrypted:array',
-            'read_at' => 'datetime',
+            'details' => 'encrypted:array',
             'is_renewal' => 'boolean',
             'verification_status' => VehicleVerificationStatus::class,
             'expires_at' => 'date',

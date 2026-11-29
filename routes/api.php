@@ -32,7 +32,6 @@ use App\Http\Controllers\Api\V1\Commute\ChangeProposalController;
 use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\Driver\CommuteController;
 use App\Http\Controllers\Api\V1\Driver\CommuteDayController;
-use App\Http\Controllers\Api\V1\Driver\DocumentReadController;
 use App\Http\Controllers\Api\V1\Driver\DriverApplicationController;
 use App\Http\Controllers\Api\V1\Driver\DriverDrivesController;
 use App\Http\Controllers\Api\V1\Driver\DriverEarningsController;
@@ -429,7 +428,6 @@ Route::prefix('v1')->group(function (): void {
             Route::get('vehicles/{vehicle}/seat-plan', [VehicleController::class, 'seatPlan']);
             Route::post('vehicles/{vehicle}/activate', [VehicleController::class, 'activate']);
             Route::post('vehicles/{vehicle}/documents', [VehicleController::class, 'storeDocument']);
-            Route::post('documents/read', DocumentReadController::class);
         });
 
     Route::prefix('commutes')

@@ -12,6 +12,7 @@ use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Support\VehicleSettings;
 use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Verification\Support\PaperDetails;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
@@ -56,7 +57,7 @@ class ReplacementCars extends Component
             return;
         }
 
-        $this->validate(["cars.{$vehicle->id}.plate" => ['nullable', 'string', 'max:20']]);
+        $this->validate(PaperDetails::carCorrectionRules("cars.{$vehicle->id}"));
 
         $tier = VehicleTier::tryFrom((string) ($car['tier'] ?? '')) ?? VehicleTier::Standard;
         $hasAc = (bool) ($car['hasAc'] ?? false);
@@ -65,7 +66,7 @@ class ReplacementCars extends Component
         try {
             $before = ['verification_status' => $vehicle->verification_status?->value];
 
-            $action->approve($vehicle, $admin, (int) $seats, $tier, $hasAc, $car['plate'] ?? null);
+            $action->approve($vehicle, $admin, (int) $seats, $tier, $hasAc, $car);
 
             $fresh = $vehicle->fresh();
 
