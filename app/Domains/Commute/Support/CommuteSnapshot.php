@@ -6,6 +6,7 @@ use App\Domains\Commute\Models\CommuteLocation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteRule;
 use App\Domains\Commute\Models\CommuteSchedule;
+use App\Domains\Commute\Models\CommuteVehicleSchedule;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
@@ -24,6 +25,7 @@ final class CommuteSnapshot
         'schedule',
         'rules',
         'vehicle',
+        'vehicleSchedule.vehicle',
         'driverProfile.user.stats',
         'driverProfile.user.verifications',
     ];
@@ -80,7 +82,7 @@ final class CommuteSnapshot
         CommuteOffer::saved($byOffer);
         CommuteOffer::deleted($byOffer);
 
-        foreach ([CommuteLocation::class, CommuteSchedule::class, CommuteRule::class] as $model) {
+        foreach ([CommuteLocation::class, CommuteSchedule::class, CommuteRule::class, CommuteVehicleSchedule::class] as $model) {
             $model::saved(fn ($row) => self::forget([(string) $row->commute_offer_id]));
             $model::deleted(fn ($row) => self::forget([(string) $row->commute_offer_id]));
         }

@@ -15,6 +15,7 @@ use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\DaysLabel;
+use App\Domains\Matching\Support\TripsRidersNeed;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtLedger;
 use App\Domains\Payment\Support\DebtStanding;
@@ -32,7 +33,17 @@ final class DriverDrives
     public const string TIMEZONE = 'Africa/Cairo';
 
     /**
-     * @return array{requests: array{needsYou: int, rows: list<array{seatRequestId: string, firstName: string|null, kind: string, leg: string, daysLabel: string, fit: string}>, waitingList: int}|null, today: array{date: string, items: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>, total: int}, draft: array{commuteId: string, stepsDone: int, stepsTotal: int, legs: list<array{leg: string, label: string|null, state: string}>}|null, trips: array{items: list<array{commuteId: string, label: string|null, daysLabel: string, legs: list<string>, seats: int, status: string, pausedFrom: string|null}>, total: int}, week: array{from: string, to: string, days: list<array{date: string, drives: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>}>, total: int, noDrives: list<string>}, fee: array{soFarPiastres: int, projectedPiastres: int, dueAt: string}, ridersNeedTrip: array{items: list<array<string, mixed>>, total: int}}
+     * @return array{items: list<array{id: string, riders: int, originLabel: string|null, destinationLabel: string|null, daysMask: int, firstDriveDate: string|null, going: array{arriveByLocal: string, riders: int}, wayBack: array{leaveAtLocal: string, riders: int}|null, free: array{fromLocal: string, toLocal: string, hours: int, nearLabel: string|null}|null, keepPerDrivePiastres: int}>, total: int}
+     */
+    private static function ridersNeedTrip(string $driverId): array
+    {
+        $page = TripsRidersNeed::page(TripsRidersNeed::homeOf($driverId), null, self::SHOWN);
+
+        return ['items' => $page['items'], 'total' => $page['total']];
+    }
+
+    /**
+     * @return array{requests: array{needsYou: int, rows: list<array{seatRequestId: string, firstName: string|null, kind: string, leg: string, daysLabel: string, fit: string}>, waitingList: int}|null, today: array{date: string, items: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>, total: int}, draft: array{commuteId: string, stepsDone: int, stepsTotal: int, missing: list<string>, legs: list<array{leg: string, label: string|null, state: string}>}|null, trips: array{items: list<array{commuteId: string, label: string|null, daysLabel: string, legs: list<string>, seats: int, status: string, pausedFrom: string|null}>, total: int}, week: array{from: string, to: string, days: list<array{date: string, drives: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>}>, total: int, noDrives: list<string>}, fee: array{soFarPiastres: int, projectedPiastres: int, dueAt: string}, ridersNeedTrip: array{items: list<array{id: string, riders: int, originLabel: string|null, destinationLabel: string|null, daysMask: int, firstDriveDate: string|null, going: array{arriveByLocal: string, riders: int}, wayBack: array{leaveAtLocal: string, riders: int}|null, free: array{fromLocal: string, toLocal: string, hours: int, nearLabel: string|null}|null, keepPerDrivePiastres: int}>, total: int}}
      */
     public static function aggregate(string $driverId): array
     {
@@ -50,7 +61,7 @@ final class DriverDrives
             'trips' => self::trips($commutes),
             'week' => $week,
             'fee' => self::fee($driverId),
-            'ridersNeedTrip' => ['items' => [], 'total' => 0],
+            'ridersNeedTrip' => self::ridersNeedTrip($driverId),
         ];
     }
 
@@ -220,8 +231,16 @@ final class DriverDrives
     }
 
     /**
+     * @return array{commuteId: string, stepsDone: int, stepsTotal: int, missing: list<string>, legs: list<array{leg: string, label: string|null, state: string}>}|null
+     */
+    public static function draftOf(string $driverId): ?array
+    {
+        return self::draft(self::commutes($driverId));
+    }
+
+    /**
      * @param  Collection<int, CommuteOffer>  $commutes
-     * @return array{commuteId: string, stepsDone: int, stepsTotal: int, legs: list<array{leg: string, label: string|null, state: string}>}|null
+     * @return array{commuteId: string, stepsDone: int, stepsTotal: int, missing: list<string>, legs: list<array{leg: string, label: string|null, state: string}>}|null
      */
     private static function draft(Collection $commutes): ?array
     {
@@ -243,6 +262,7 @@ final class DriverDrives
             'commuteId' => (string) $draft->id,
             'stepsDone' => (int) $route + (int) $schedule + (int) $seats,
             'stepsTotal' => 3,
+            'missing' => array_values(array_filter([$route ? null : 'route', $schedule ? null : 'days', $schedule ? null : 'time', $seats ? null : 'seats'])),
             'legs' => array_values(array_filter([
                 ['leg' => 'going', 'label' => self::label($draft), 'state' => $route && $schedule ? 'set' : 'not_published'],
                 $return === null ? null : ['leg' => 'return', 'label' => self::label($return), 'state' => self::hasRoute($return) && (int) ($return->schedule?->days_mask ?? 0) > 0 ? 'set' : 'not_published'],

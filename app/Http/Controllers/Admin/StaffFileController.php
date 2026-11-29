@@ -8,6 +8,7 @@ use App\Domains\Driver\Models\VehicleDocument;
 use App\Domains\Identity\Models\User;
 use App\Domains\Reliability\Models\ReliabilityAppealEvidence;
 use App\Domains\Safety\Models\IncidentEvidence;
+use App\Domains\Support\Models\SupportMessage;
 use App\Domains\Verification\Models\IdentityDocument;
 use App\Domains\Verification\Support\DocumentStorage;
 use App\Http\Controllers\Controller;
@@ -103,6 +104,15 @@ final class StaffFileController extends Controller
         $member = User::query()->whereKey($user)->whereNotNull('photo_path')->firstOrFail();
 
         return $this->serve($storage, (string) $member->photo_path, null, 'member.view_uploaded_photo', $member);
+    }
+
+    public function supportImage(string $message, DocumentStorage $storage): Response
+    {
+        $this->authorizeTo(AdminPermission::TicketView);
+
+        $sent = SupportMessage::query()->whereKey($message)->whereNotNull('image_path')->firstOrFail();
+
+        return $this->serve($storage, (string) $sent->image_path, null, 'support.view_image', $sent->conversation);
     }
 
     private function serve(DocumentStorage $storage, string $path, ?string $expectedHash, string $auditAction, $subject): Response

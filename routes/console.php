@@ -279,6 +279,11 @@ Schedule::command('proposals:remind-and-close')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('demand:build-trips')
+    ->everyTenMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('places:build-popular')
     ->dailyAt('02:30')
     ->withoutOverlapping()

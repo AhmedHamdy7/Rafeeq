@@ -36,6 +36,7 @@ use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\DrawableRoad;
 use App\Domains\Geo\ValueObjects\Route;
 use App\Domains\Identity\Enums\Capability;
+use App\Domains\Matching\Support\RoadDemand;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -559,6 +560,17 @@ final class CommuteController extends Controller
     {
         return DriverProfile::query()->whereKey($request->user()->id)->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
+    }
+
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function roadDemand(Request $request, string $commute): JsonResponse
+    {
+        $offer = $this->owned($request, $commute);
+
+        return ApiResponse::success([
+            ...RoadDemand::for($offer),
+            'demandCount' => RoadDemand::count($offer),
+        ]);
     }
 
     private function owned(Request $request, string $commuteId): CommuteOffer

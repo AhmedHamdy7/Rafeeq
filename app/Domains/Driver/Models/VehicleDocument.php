@@ -29,6 +29,7 @@ class VehicleDocument extends Model
     {
         return [
             'expiry_warned_for' => 'datetime',
+            'expiry_warned_days' => 'integer',
             'type' => VehicleDocumentType::class,
             'verification_status' => VehicleVerificationStatus::class,
             'expires_at' => 'date',

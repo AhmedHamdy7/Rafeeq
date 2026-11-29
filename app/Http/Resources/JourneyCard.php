@@ -8,6 +8,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\CarOnDay;
 use App\Domains\Trip\Support\PlateDay;
 use Illuminate\Support\Carbon;
 
@@ -109,12 +110,14 @@ final class JourneyCard
      */
     public static function vehicle(CommuteOffer $offer, BookingStatus $status, ?ScheduledTrip $trip = null, ?string $bookingId = null): array
     {
+        $car = CarOnDay::for($offer, $trip);
+
         return [
-            'make' => $offer->vehicle?->make,
-            'model' => $offer->vehicle?->model,
-            'colour' => LocalisedLabel::of($offer->vehicle?->colour),
-            'seats' => $offer->vehicle?->seats,
-            'plateNumber' => PlateDay::shows($status, $trip, $bookingId) ? $offer->vehicle?->plate_number : null,
+            'make' => $car?->make,
+            'model' => $car?->model,
+            'colour' => LocalisedLabel::of($car?->colour),
+            'seats' => $car?->seats,
+            'plateNumber' => PlateDay::shows($status, $trip, $bookingId) ? $car?->plate_number : null,
             'plateShownFrom' => $trip === null ? null : PlateDay::from($trip)->toIso8601String(),
         ];
     }

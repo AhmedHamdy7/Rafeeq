@@ -81,6 +81,20 @@ return [
         'view_only' => 'You can see this queue but not decide on it.',
     ],
 
+    'support_chats' => [
+        'title' => 'Support chat',
+        'count' => '{0} No conversations yet.|{1} :count conversation.|[2,*] :count conversations.',
+        'empty' => 'No conversations yet.',
+        'pick' => 'Pick a conversation to read it.',
+        'unread' => 'New',
+        'member' => 'Member',
+        'staff' => 'YuGo team',
+        'image' => 'Open the photo',
+        'reply' => 'Reply',
+        'send' => 'Send reply',
+        'sent' => 'Reply sent.',
+    ],
+
     'profile_photos' => [
         'title' => 'Profile photos',
         'waiting' => '{0} No photos waiting.|{1} :count photo waiting.|[2,*] :count photos waiting.',
@@ -723,6 +737,12 @@ return [
             'geo__walk_cache_days' => 'How long a real walking route is kept',
             'search__count_cache_seconds' => 'Seconds a search count is cached',
             'search__popular_radius_meters' => 'Radius for “Popular on YuGo” ride counts',
+            'reliability__appeal_answer_days' => 'Days YuGo takes to answer a reliability appeal',
+            'support__expected_reply_minutes' => 'Usual time for YuGo to answer the support chat',
+            'driver__paper_warning_days' => 'Show a paper as ending this many days before',
+            'driver__paper_reminder_first_days' => 'First paper reminder, days before it ends',
+            'driver__paper_reminder_second_days' => 'Second paper reminder, days before it ends',
+            'verification__auto_approve_confidence_percent' => 'Read confidence that renews a paper without a reviewer',
             'ui__undo_seconds' => 'Undo window after an action',
             'chat__opens_hours_before' => 'Chat opens before departure',
             'chat__grace_minutes' => 'Chat stays open after the trip',

@@ -48,6 +48,8 @@ return [
         'ledger' => 'Ledger',
         'announcements' => 'Announcements',
         'support' => 'Support cases',
+        'support_chats' => 'Support chat',
+        'profile_photos' => 'Profile photos',
         'settings' => 'Settings',
         'content' => 'Content',
         'app_versions' => 'App versions',

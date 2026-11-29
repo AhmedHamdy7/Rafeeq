@@ -55,6 +55,7 @@ return [
     'DRIVER_APPLICATION_LOCKED' => 'Your application is being reviewed and cannot be changed. Withdraw it first if you need to make a correction.',
     'VEHICLE_LOCKED' => "Your car is being reviewed and can't be changed right now. You can change it once the review is done.",
     'DRIVER_APPLICATION_INCOMPLETE' => 'Some required details or documents are still missing.',
+    'DOCUMENT_EXPIRED' => 'This paper has ended. Retake it with the renewed one.',
     'DRIVER_LICENCE_EXPIRED' => 'Your licence isn\'t valid. Renew it to continue.',
     'DRIVER_LICENCE_MINIMUM_VALIDITY' => 'Your licence must be valid for at least :days more days.',
     'DRIVER_DUPLICATE_DETECTED' => 'Some of these details are already registered. Please check what you entered, or contact support.',

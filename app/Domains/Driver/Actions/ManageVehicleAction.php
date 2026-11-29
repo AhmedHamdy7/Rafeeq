@@ -3,21 +3,27 @@
 namespace App\Domains\Driver\Actions;
 
 use App\Domains\Booking\Actions\DisplaceConfirmedBookingsAction;
+use App\Domains\Booking\Actions\SeatMoveAction;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\ScheduledTripStatus;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Commute\Models\CommuteVehicleSchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Support\DuplicateDetector;
+use App\Domains\Driver\Support\SeatPlan;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -33,6 +39,7 @@ use Illuminate\Support\Facades\DB;
 final readonly class ManageVehicleAction
 {
     public function __construct(
+        private SeatMoveAction $seatMoves,
         private ClearVehicleRejectionAction $clearRejection,
     ) {}
 
@@ -108,58 +115,36 @@ final readonly class ManageVehicleAction
      * index never sees two active rows and the driver is never left with none.
      */
     /**
-     * Making one of the driver's vehicles the active one — which is how a replacement car enters
-     * service (Feature 02 v3: "vehicle replacement = new re-verification request").
-     *
-     * 🔒 **The approval check is new and it is the point of this method now.** Activation used to
-     * flip `is_active` for any vehicle the driver owned, approved or not. That did not let her
-     * carry anybody — `usableVehicle()` is re-run at publish and at trip start, so a commute bound
-     * to a now-inactive car refuses — but it let her take her own working commutes offline with one
-     * tap and no warning, and every passenger booked on them would have found out when the run
-     * failed to start. v3 says "prevent new driving on unapproved replacement"; refusing here is
-     * the cheapest place to honour it.
-     *
-     * 🔴 **Confirmed future bookings are CANCELLED, and this reverses what this method used to do.**
-     *
-     * Until Feature 03 v5 (2026-10-18) they were kept: the commutes moved to the new car and every
-     * passenger was told which plate to look for (product decision, 2026-10-16, implemented and
-     * tested). v5 overrides it in terms — *"Replace Vehicle requires new verification and cancels
-     * all future confirmed bookings across that driver's commutes; displaced riders enter preserved
-     * waitlists. Keep account, score, history, templates. No automatic restoration."*
-     *
-     * The argument v5 wins on is the one the old behaviour could not answer. A replacement car
-     * starts a **fresh verification**, and `usableVehicle()` refuses to start a run in a car no
-     * reviewer has approved. So a booking "kept" on the new car was never a seat she could actually
-     * ride in — it was a confirmed booking the platform already knew it could not honour, and she
-     * would have found out at the kerb. Cancelling says so now, while she can still arrange
-     * something else, and puts her back on the list so she gets first look when the new car clears.
-     *
-     * 🔴 Note that this fires for EVERY activation, including a driver returning to a previous car
-     * she still has approved — v5 allows that return "without re-verification" but still says
-     * canceled bookings do not come back. The seats were already cancelled when she left that car,
-     * so there is nothing to cancel on the way back; the sweep simply finds nothing.
+     * @param  list<array{membershipId: string, toWeekday: string}>  $moves
+     * @param  list<array{commuteId: string, weekday: string, untilDate: string}>  $keepOldCar
      */
-    public function activate(DriverProfile $profile, Vehicle $vehicle): Vehicle
+    public function activate(DriverProfile $profile, Vehicle $vehicle, array $moves = [], array $keepOldCar = []): Vehicle
     {
         if ($vehicle->verification_status !== VehicleVerificationStatus::Approved) {
             throw DomainException::of(ErrorCode::VehicleNotAllowed, fields: [
-                // `?->` because a model that has been saved but not reloaded holds null here: the
-                // column's `pending` default lives in the database, not in the instance.
                 'verificationStatus' => [$vehicle->verification_status?->value ?? 'pending'],
             ]);
         }
 
-        return DB::transaction(function () use ($profile, $vehicle): Vehicle {
+        return DB::transaction(function () use ($profile, $vehicle, $moves, $keepOldCar): Vehicle {
             $outgoing = $profile->vehicles()
                 ->where('is_active', true)
                 ->whereKeyNot($vehicle->id)
                 ->get();
 
             $moving = $this->commutesOn($profile, $outgoing);
+            $plan = SeatPlan::for($profile, $vehicle);
+
+            foreach ($moves as $move) {
+                $this->applyMove($plan, $move, $moving, $vehicle, $outgoing->first());
+            }
 
             foreach ($moving as $offer) {
-                self::assertKeepsEveryRider($offer, $vehicle);
-                CreateCommuteOfferAction::assertCommuteFitsVehicle($offer, $vehicle);
+                if (($offer->operation ?? CommuteOperation::Running) !== CommuteOperation::Running) {
+                    CreateCommuteOfferAction::assertCommuteFitsVehicle($offer, $vehicle);
+                }
+
+                $this->fitTrips($offer, $vehicle, $outgoing->firstWhere('id', $offer->vehicle_id), $keepOldCar);
             }
 
             $outgoing->each(fn (Vehicle $other) => $other->forceFill(['is_active' => false])->save());
@@ -178,25 +163,80 @@ final readonly class ManageVehicleAction
         });
     }
 
-    public static function assertKeepsEveryRider(CommuteOffer $offer, Vehicle $vehicle): void
+    /**
+     * @param  array{days: list<array{commuteId: string, weekday: string, riders: list<array{membershipId: string, canMoveTo: list<string>}>}>}  $plan
+     * @param  array{membershipId: string, toWeekday: string}  $move
+     * @param  Collection<int, CommuteOffer>  $moving
+     */
+    private function applyMove(array $plan, array $move, Collection $moving, Vehicle $vehicle, ?Vehicle $previous): void
     {
-        $seats = (int) $vehicle->approved_seats;
+        foreach ($plan['days'] as $day) {
+            foreach ($day['riders'] as $rider) {
+                if ($rider['membershipId'] !== $move['membershipId']) {
+                    continue;
+                }
 
-        $over = ScheduledTrip::query()
-            ->where('commute_offer_id', $offer->getKey())
-            ->where('status', ScheduledTripStatus::Scheduled->value)
-            ->where('departure_at', '>', now())
-            ->where('seats_taken', '>', $seats)
-            ->orderBy('departure_at')
-            ->first(['id', 'trip_date', 'seats_taken']);
+                if (! in_array($move['toWeekday'], $rider['canMoveTo'], true)) {
+                    throw DomainException::of(ErrorCode::CarChangeDropsRiders, fields: ['moves' => [$move['membershipId']]]);
+                }
 
-        if ($over !== null) {
-            throw DomainException::of(ErrorCode::CarChangeDropsRiders, fields: [
-                'commuteId' => [(string) $offer->getKey()],
-                'date' => [$over->trip_date->toDateString()],
-                'over' => [(string) ((int) $over->seats_taken - $seats)],
-            ]);
+                $offer = $moving->firstWhere('id', $day['commuteId'])->loadMissing('driverProfile.user');
+                $request = SeatRequest::query()->lockForUpdate()->findOrFail($rider['membershipId']);
+
+                $this->seatMoves->move($request, $offer, Weekday::from($day['weekday']), Weekday::from($move['toWeekday']), $vehicle, $previous);
+
+                return;
+            }
         }
+
+        throw DomainException::of(ErrorCode::ValidationFailed, fields: ['moves' => [$move['membershipId']]]);
+    }
+
+    /**
+     * @param  list<array{commuteId: string, weekday: string, untilDate: string}>  $keepOldCar
+     */
+    private function fitTrips(CommuteOffer $offer, Vehicle $vehicle, ?Vehicle $previous, array $keepOldCar): void
+    {
+        $seats = SeatPlan::seatsOn($offer, $vehicle);
+        $kept = [];
+
+        foreach ($keepOldCar as $keep) {
+            if ($keep['commuteId'] !== (string) $offer->id || $previous === null) {
+                continue;
+            }
+
+            $kept[$keep['weekday']] = $keep['untilDate'];
+            $today = now('Africa/Cairo')->toDateString();
+
+            CommuteVehicleSchedule::query()->updateOrCreate(['commute_offer_id' => $offer->id, 'weekday' => $keep['weekday'], 'from_date' => $today], ['vehicle_id' => $previous->id]);
+            CommuteVehicleSchedule::query()->updateOrCreate(
+                ['commute_offer_id' => $offer->id, 'weekday' => $keep['weekday'], 'from_date' => CarbonImmutable::parse($keep['untilDate'])->addDay()->toDateString()],
+                ['vehicle_id' => $vehicle->id],
+            );
+        }
+
+        foreach (SeatPlan::futureTrips($offer) as $trip) {
+            $weekday = Weekday::of($trip->trip_date)->value;
+
+            if (isset($kept[$weekday]) && $trip->trip_date->toDateString() <= $kept[$weekday]) {
+                continue;
+            }
+
+            $trip = ScheduledTrip::query()->lockForUpdate()->findOrFail($trip->id);
+
+            if ((int) $trip->seats_taken > $seats) {
+                throw DomainException::of(ErrorCode::CarChangeDropsRiders, fields: [
+                    'commuteId' => [(string) $offer->getKey()],
+                    'date' => [$trip->trip_date->toDateString()],
+                    'over' => [(string) ((int) $trip->seats_taken - $seats)],
+                ]);
+            }
+
+            $trip->forceFill(['seats_total' => min((int) $trip->seats_total, $seats)])->save();
+        }
+
+        $offer->forceFill(['seats_total' => min((int) ($offer->seats_total ?? $seats), $seats)])->save();
+        $offer->weekdaySchedules()->whereNotNull('seats_total')->where('seats_total', '>', $seats)->update(['seats_total' => $seats]);
     }
 
     /**

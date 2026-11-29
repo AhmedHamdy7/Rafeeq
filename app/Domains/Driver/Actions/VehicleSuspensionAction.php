@@ -126,6 +126,20 @@ final readonly class VehicleSuspensionAction
                 $this->tellReinstated($vehicle);
             }
 
+            $vehicle->loadMissing('driverProfile.user');
+            $driver = $vehicle->driverProfile?->user;
+
+            if ($driver !== null) {
+                Notifier::send($driver, NotificationType::PaperRenewed, params: [
+                    'paper' => __('notifications.driver_items.vehicle_registration', [], $driver->preferred_language ?: config('app.locale')),
+                    'date' => $date->toDateString(),
+                ], data: [
+                    'vehicleId' => (string) $vehicle->id,
+                    'key' => 'car_licence',
+                    'endsAt' => $date->toDateString(),
+                ], dedupeKey: "paper_renewed:{$vehicle->id}:{$date->toDateString()}");
+            }
+
             return $vehicle;
         });
     }

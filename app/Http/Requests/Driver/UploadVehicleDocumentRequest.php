@@ -36,7 +36,7 @@ final class UploadVehicleDocumentRequest extends FormRequest
 
             // When the document expires, if it says. Used to warn before a
             // registration lapses.
-            'expiresAt' => ['nullable', 'date', 'date_format:Y-m-d', 'after:today'],
+            'expiresAt' => ['nullable', 'date', 'date_format:Y-m-d'],
         ];
     }
 }

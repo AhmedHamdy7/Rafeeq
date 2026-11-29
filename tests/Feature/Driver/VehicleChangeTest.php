@@ -133,11 +133,10 @@ it('refuses a car with fewer seats than a booked day holds, and changes nothing'
 /**
  * 🔴 The edge case that would otherwise leave a commute advertising more seats than the car has.
  */
-it('refuses the whole swap when the replacement has too few seats for a live commute', function () {
+it('fits a live commute to a smaller car when no booked rider loses a seat (D-36)', function () {
     $driverToken = approvedDriver();
     $vehicleId = test()->withToken($driverToken)->getJson('/api/v1/driver/vehicles')->json('data.0.id');
 
-    // Four approved seats on the original car, all offered.
     Vehicle::findOrFail($vehicleId)->forceFill(['approved_seats' => 4])->save();
     $commuteId = readyCommute($driverToken, $vehicleId, ['seatsTotal' => 4]);
     test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
@@ -151,21 +150,13 @@ it('refuses the whole swap when the replacement has too few seats for a live com
     $small = Vehicle::query()->where('plate_number', 'ط ح س 1122')->sole();
     $small->forceFill(['verification_status' => VehicleVerificationStatus::Approved->value, 'approved_seats' => 3])->save();
 
-    // C-3: the replacement's APPROVED seats are what the commute is checked against.
-    test()->withToken($driverToken)
-        ->postJson("/api/v1/driver/vehicles/{$small->getKey()}/activate")
-        ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_SEATS_EXCEED_APPROVED')
-        ->assertJsonPath('error.fields.approvedSeats.0', '3');
+    test()->withToken($driverToken)->postJson("/api/v1/driver/vehicles/{$small->getKey()}/activate")->assertOk();
 
-    /*
-     * Nothing half-applied. The alternative to refusing is cancelling a booked seat, which the
-     * product decision rules out, or leaving the commute pointing at an inactive car, which breaks
-     * it silently — so the driver finds out now, while she can still choose.
-     */
-    expect(CommuteOffer::findOrFail($commuteId)->vehicle_id)->toBe($vehicleId)
-        ->and(Vehicle::findOrFail($vehicleId)->is_active)->toBeTrue()
-        ->and($small->refresh()->is_active)->toBeFalse();
+    $offer = CommuteOffer::findOrFail($commuteId);
+
+    expect($offer->vehicle_id)->toBe($small->id)
+        ->and((int) $offer->seats_total)->toBe(3)
+        ->and(ScheduledTrip::query()->where('commute_offer_id', $commuteId)->where('seats_total', '>', 3)->exists())->toBeFalse();
 });
 
 it('approves a replacement car through the testing call, after which it can be activated', function () {

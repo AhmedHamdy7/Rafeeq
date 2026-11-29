@@ -79,6 +79,20 @@ return [
         'view_only' => 'تقدر تشوف الطابور بس مش تقرر فيه.',
     ],
 
+    'support_chats' => [
+        'title' => 'محادثات الدعم',
+        'count' => '{0} مفيش محادثات لسه.|{1} محادثة واحدة.|[2,*] :count محادثات.',
+        'empty' => 'مفيش محادثات لسه.',
+        'pick' => 'اختار محادثة عشان تقراها.',
+        'unread' => 'جديد',
+        'member' => 'العضو',
+        'staff' => 'فريق YuGo',
+        'image' => 'افتح الصورة',
+        'reply' => 'الرد',
+        'send' => 'ابعت الرد',
+        'sent' => 'الرد اتبعت.',
+    ],
+
     'profile_photos' => [
         'title' => 'صور الحسابات',
         'waiting' => '{0} مفيش صور مستنية.|{1} صورة واحدة مستنية.|[2,*] :count صور مستنية.',
@@ -720,6 +734,12 @@ return [
             'geo__walk_cache_days' => 'مدة الاحتفاظ بمسار المشي الحقيقي',
             'search__count_cache_seconds' => 'مدة حفظ عدد نتائج البحث',
             'search__popular_radius_meters' => 'نطاق حساب الرحلات في «الأكثر طلبًا»',
+            'reliability__appeal_answer_days' => 'عدد الأيام لرد يوجو على تظلم الالتزام',
+            'support__expected_reply_minutes' => 'الوقت المعتاد لرد يوجو في شات الدعم',
+            'driver__paper_warning_days' => 'اعرض إن الورقة قربت تخلص قبلها بالأيام دي',
+            'driver__paper_reminder_first_days' => 'أول تذكير بالورقة، قبل ما تخلص بكام يوم',
+            'driver__paper_reminder_second_days' => 'تاني تذكير بالورقة، قبل ما تخلص بكام يوم',
+            'verification__auto_approve_confidence_percent' => 'نسبة ثقة القراءة اللي تجدد الورقة من غير مراجع',
             'ui__undo_seconds' => 'مهلة التراجع بعد أي إجراء',
             'chat__opens_hours_before' => 'المحادثة بتفتح قبل القيام بـ',
             'chat__grace_minutes' => 'المحادثة بتفضل مفتوحة بعد الرحلة',

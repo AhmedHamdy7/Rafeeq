@@ -26,6 +26,7 @@ use App\Domains\Identity\Contracts\OtpSender;
 use App\Domains\Identity\Support\HttpSmsOtpSender;
 use App\Domains\Identity\Support\LogOtpSender;
 use App\Domains\Identity\Support\PersonSnapshot;
+use App\Domains\Matching\Support\RidersNeedPublishing;
 use App\Domains\Matching\Support\SupplyVersion;
 use App\Domains\Matching\Support\TripPageSnapshot;
 use App\Domains\Notification\Contracts\PushSender;
@@ -43,9 +44,11 @@ use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Trip\Contracts\LiveActivitySender;
 use App\Domains\Trip\Support\FcmLiveActivitySender;
 use App\Domains\Trip\Support\LogLiveActivitySender;
+use App\Domains\Verification\Contracts\DocumentReader;
 use App\Domains\Verification\Contracts\VirusScanner;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
+use App\Domains\Verification\Support\NullDocumentReader;
 use App\Domains\Verification\Support\SignatureVirusScanner;
 use App\Http\Middleware\SetAdminLocale;
 use App\Http\OpenApi\DescribeErrorResponses;
@@ -136,6 +139,8 @@ class AppServiceProvider extends ServiceProvider
         // Same shape, same reason: the real engine is not chosen yet, and
         // `SignatureVirusScanner` refuses to run in production so a deploy
         // without one fails rather than accepting unscanned uploads.
+        $this->app->bind(DocumentReader::class, NullDocumentReader::class);
+
         $this->app->bind(VirusScanner::class, fn () => match (config('rafeeq.verification.virus_scanner')) {
             'signature' => new SignatureVirusScanner,
             default => throw new InvalidArgumentException(
@@ -189,6 +194,7 @@ class AppServiceProvider extends ServiceProvider
         DriverChecklist::register();
         TripPageSnapshot::register();
         ProfileStateBumps::register();
+        RidersNeedPublishing::register();
 
         Gate::define('viewPulse', fn (?object $user = null): bool => HorizonServiceProvider::staffMaySee());
 

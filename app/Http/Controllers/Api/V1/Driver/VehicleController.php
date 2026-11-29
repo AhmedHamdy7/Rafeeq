@@ -8,10 +8,13 @@ use App\Domains\Driver\Actions\UploadVehicleDocumentAction;
 use App\Domains\Driver\Enums\VehicleDocumentType;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Driver\Support\DriverPapers;
+use App\Domains\Driver\Support\SeatPlan;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
+use App\Http\Requests\Driver\ActivateVehicleRequest;
 use App\Http\Requests\Driver\StoreVehicleRequest;
 use App\Http\Requests\Driver\UpdateVehicleRequest;
 use App\Http\Requests\Driver\UploadVehicleDocumentRequest;
@@ -89,11 +92,11 @@ final class VehicleController extends Controller
         ErrorCode::ValidationFailed,
         ErrorCode::CarChangeDropsRiders,
     )]
-    public function activate(Request $request, string $vehicle, ManageVehicleAction $action): JsonResponse
+    public function activate(ActivateVehicleRequest $request, string $vehicle, ManageVehicleAction $action): JsonResponse
     {
         $profile = $this->profile($request);
 
-        $activated = $action->activate($profile, $this->ownedVehicle($profile, $vehicle));
+        $activated = $action->activate($profile, $this->ownedVehicle($profile, $vehicle), $request->moves(), $request->keepOldCar());
 
         return ApiResponse::success(new VehicleResource($activated->load('documents')));
     }
@@ -106,6 +109,7 @@ final class VehicleController extends Controller
         ErrorCode::DocumentRejectedByScanner,
         ErrorCode::DocumentUnreadable,
         ErrorCode::DocumentDimensionsTooLarge,
+        ErrorCode::DocumentExpired,
         ErrorCode::NotFound,
     )]
     public function storeDocument(
@@ -116,6 +120,11 @@ final class VehicleController extends Controller
     ): JsonResponse {
         $profile = $this->profile($request);
         $target = $this->ownedVehicle($profile, $vehicle);
+        $expiresAt = $request->validated('expiresAt');
+
+        if ($expiresAt !== null && $expiresAt <= now('Africa/Cairo')->toDateString()) {
+            throw DomainException::of(ErrorCode::DocumentExpired, fields: ['expiredOn' => [(string) $expiresAt]]);
+        }
 
         $action->execute(
             owner: $request->user(),
@@ -141,6 +150,24 @@ final class VehicleController extends Controller
      * Scoped to the caller's own vehicles, and 404 for anyone else's — a 403
      * would confirm the id exists, which is an enumeration oracle (Bible §6).
      */
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function seatPlan(Request $request, string $vehicle): JsonResponse
+    {
+        $profile = $this->profile($request);
+
+        return ApiResponse::success(SeatPlan::for($profile, $this->ownedVehicle($profile, $vehicle)));
+    }
+
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function show(Request $request, string $vehicle): JsonResponse
+    {
+        $profile = $this->profile($request);
+        $car = $this->ownedVehicle($profile, $vehicle)->load('documents');
+        $request->user()->setRelation('driverProfile', $profile);
+
+        return ApiResponse::success((new VehicleResource($car))->withPapers(DriverPapers::for($request->user(), $car)));
+    }
+
     private function ownedVehicle(DriverProfile $profile, string $vehicleId): Vehicle
     {
         return $profile->vehicles()->whereKey($vehicleId)->first()

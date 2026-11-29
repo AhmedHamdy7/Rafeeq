@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\Auth\SessionController;
 use App\Http\Controllers\Api\V1\Booking\BookingController;
 use App\Http\Controllers\Api\V1\Booking\PickupPointRequestController;
 use App\Http\Controllers\Api\V1\Booking\PickupPreviewController;
+use App\Http\Controllers\Api\V1\Booking\SeatMoveController;
 use App\Http\Controllers\Api\V1\Booking\SeatOfferController;
 use App\Http\Controllers\Api\V1\Booking\SeatRequestController;
 use App\Http\Controllers\Api\V1\Booking\SwapController;
@@ -31,9 +32,12 @@ use App\Http\Controllers\Api\V1\Commute\ChangeProposalController;
 use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\Driver\CommuteController;
 use App\Http\Controllers\Api\V1\Driver\CommuteDayController;
+use App\Http\Controllers\Api\V1\Driver\DocumentReadController;
 use App\Http\Controllers\Api\V1\Driver\DriverApplicationController;
 use App\Http\Controllers\Api\V1\Driver\DriverDrivesController;
 use App\Http\Controllers\Api\V1\Driver\DriverEarningsController;
+use App\Http\Controllers\Api\V1\Driver\DriverProfileController;
+use App\Http\Controllers\Api\V1\Driver\TripsRidersNeedController;
 use App\Http\Controllers\Api\V1\Driver\VehicleController;
 use App\Http\Controllers\Api\V1\Group\GroupAbsenceController;
 use App\Http\Controllers\Api\V1\Group\GroupController;
@@ -56,6 +60,7 @@ use App\Http\Controllers\Api\V1\Search\RecentSearchController;
 use App\Http\Controllers\Api\V1\Search\SavedSearchController;
 use App\Http\Controllers\Api\V1\Search\SearchController;
 use App\Http\Controllers\Api\V1\Search\SearchPreviewController;
+use App\Http\Controllers\Api\V1\Support\SupportConversationController;
 use App\Http\Controllers\Api\V1\Testing\TestingCasesController;
 use App\Http\Controllers\Api\V1\Testing\TestingController;
 use App\Http\Controllers\Api\V1\Testing\TestingDataController;
@@ -156,6 +161,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('swaps/{swap}/age', [TestingTripsController::class, 'ageSwap']);
         Route::post('undo/{token}/expire', [TestingUndoController::class, 'expire']);
         Route::post('places/build-popular', [TestingDiscoveryController::class, 'buildPopular']);
+        Route::post('demand/build-trips', [TestingDiscoveryController::class, 'buildTrips']);
         Route::post('commute-demands/{demand}/expire', [TestingTripsController::class, 'expireDemand']);
         Route::post('notifications', [TestingTripsController::class, 'writeNotification']);
         Route::post('bookings/{booking}/dispute/decide', [TestingCasesController::class, 'decideDispute']);
@@ -417,10 +423,13 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('application', [DriverApplicationController::class, 'withdraw']);
 
             Route::get('vehicles', [VehicleController::class, 'index']);
+            Route::get('vehicles/{vehicle}', [VehicleController::class, 'show']);
             Route::post('vehicles', [VehicleController::class, 'store']);
             Route::patch('vehicles/{vehicle}', [VehicleController::class, 'update']);
+            Route::get('vehicles/{vehicle}/seat-plan', [VehicleController::class, 'seatPlan']);
             Route::post('vehicles/{vehicle}/activate', [VehicleController::class, 'activate']);
             Route::post('vehicles/{vehicle}/documents', [VehicleController::class, 'storeDocument']);
+            Route::post('documents/read', DocumentReadController::class);
         });
 
     Route::prefix('commutes')
@@ -445,6 +454,7 @@ Route::prefix('v1')->group(function (): void {
              * `price-suggestion` slider when the driver stopped choosing the price (D-0016).
              */
             Route::get('{commute}/price', [CommuteController::class, 'price']);
+            Route::get('{commute}/road-demand', [CommuteController::class, 'roadDemand']);
         });
 
     /*
@@ -509,6 +519,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('home', [HomeController::class, 'passenger'])->middleware(['account.active', 'etag.aggregate:home']);
         Route::get('rides/overview', RidesOverviewController::class)->middleware(['account.active', 'etag.aggregate:rides_overview']);
         Route::get('driver/home', [HomeController::class, 'driver'])->middleware(['account.active', 'etag.aggregate:driver_home']);
+        Route::get('driver/profile', [DriverProfileController::class, 'show'])->middleware(['account.active', 'etag.aggregate:driver_profile']);
         Route::post('undo/{token}', UndoController::class);
 
         /*
@@ -564,6 +575,9 @@ Route::prefix('v1')->group(function (): void {
          */
         // Content staff write on the dashboard (help, support contact, terms, guidelines).
         Route::get('support/contact', [ContentController::class, 'supportContact']);
+        Route::get('support/conversation', [SupportConversationController::class, 'show']);
+        Route::get('support/conversation/messages', [SupportConversationController::class, 'messages']);
+        Route::post('support/conversation/messages', [SupportConversationController::class, 'send'])->middleware('throttle:safety-reports');
 
         /*
          * Notifications (Phase 12, Chapter 11). Signed-in tier, not active: a member whose
@@ -764,6 +778,7 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('seat-requests/{seatRequest}/waitlist/{weekday}', [WaitlistController::class, 'leaveDay']);
 
         Route::get('my-bookings', [BookingController::class, 'mine']);
+        Route::post('bookings/{booking}/seat-move/decline', [SeatMoveController::class, 'decline'])->middleware('idempotent');
         Route::get('bookings/{booking}', [BookingController::class, 'show']);
         Route::patch('bookings/{booking}/cancel', [BookingController::class, 'cancel']);
         // TRIPS-18: what cancelling her seat now would cost her, before she confirms.
@@ -853,6 +868,9 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('driver/trips', [DriverTripController::class, 'index']);
         Route::get('driver/earnings', [DriverEarningsController::class, 'show']);
+        Route::get('driver/trips-riders-need', [TripsRidersNeedController::class, 'index']);
+        Route::get('driver/trips-riders-need/{clusterKey}', [TripsRidersNeedController::class, 'show']);
+        Route::post('driver/trips-riders-need/{clusterKey}/draft', [TripsRidersNeedController::class, 'draft']);
         Route::get('driver/drives', [DriverDrivesController::class, 'show'])->middleware('etag.aggregate:driver_drives');
         Route::get('driver/drives/today', [DriverDrivesController::class, 'today']);
         Route::get('driver/drives/week', [DriverDrivesController::class, 'week']);

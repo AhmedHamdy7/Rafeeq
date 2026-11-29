@@ -69,7 +69,7 @@ final class ReliabilityController extends Controller
             // person, which makes an id an oracle for whose record exists.
             ?? throw DomainException::of(ErrorCode::NotFound);
 
-        $appealed = $action->file($request->user(), $target, (string) $request->validated('reason'));
+        $appealed = $action->file($request->user(), $target, (string) $request->validated('reason'), $request->validated('reasonCode'));
         $appeal = ReliabilityAppeals::last($appealed);
 
         return ApiResponse::success([

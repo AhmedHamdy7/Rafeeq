@@ -7,6 +7,7 @@ use App\Domains\Reliability\Models\ReliabilityAppealEvidence;
 use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Reliability\Support\EventFee;
 use App\Domains\Reliability\Support\ReliabilityAppeals;
+use App\Domains\Reliability\Support\ReliabilityCounts;
 use App\Domains\Reliability\Support\ReliabilityLedger;
 use App\Domains\Reliability\Support\ReliabilitySettings;
 
@@ -73,6 +74,7 @@ final class ReliabilityResource
 
         return [
             'score' => ReliabilityLedger::scoreFor($userId, $role),
+            'counts' => ReliabilityCounts::for($userId, $role, $events),
             'events' => $items,
         ];
     }
@@ -96,7 +98,8 @@ final class ReliabilityResource
         return [
             'id' => (string) $event->getKey(),
             'kind' => strtoupper($event->kind->value),
-            'weight' => $event->weight,
+            'weight' => ReliabilityCounts::weightOf($event),
+            'points' => $event->weight,
             'occurredAt' => $event->occurred_at->toIso8601String(),
             'bookingId' => $event->booking_id,
             'tripId' => $event->scheduled_trip_id,
@@ -121,6 +124,9 @@ final class ReliabilityResource
                 'id' => (string) $last->getKey(),
                 'round' => $last->round,
                 'status' => $last->status(),
+                'state' => $last->status(),
+                'reasonCode' => $last->reason_code,
+                'answerBy' => $last->resolved_at === null ? $last->created_at?->addDays(ReliabilitySettings::appealAnswerDays())->toIso8601String() : null,
                 'appealedAt' => $last->created_at?->toIso8601String(),
                 'decidedAt' => $last->resolved_at?->toIso8601String(),
                 'declineReasonCode' => $last->decline_reason_code?->value,

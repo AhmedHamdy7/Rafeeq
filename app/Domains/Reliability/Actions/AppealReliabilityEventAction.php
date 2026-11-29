@@ -19,13 +19,13 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class AppealReliabilityEventAction
 {
-    public function file(User $member, ReliabilityEvent $event, string $reason): ReliabilityEvent
+    public function file(User $member, ReliabilityEvent $event, string $reason, ?string $reasonCode = null): ReliabilityEvent
     {
         if ($event->user_id !== $member->id) {
             throw DomainException::of(ErrorCode::NotFound);
         }
 
-        return DB::transaction(function () use ($member, $event, $reason): ReliabilityEvent {
+        return DB::transaction(function () use ($member, $event, $reason, $reasonCode): ReliabilityEvent {
             $event = ReliabilityEvent::query()->whereKey($event->getKey())->lockForUpdate()->firstOrFail();
 
             $refusal = ReliabilityAppeals::refusal($event);
@@ -39,7 +39,7 @@ final readonly class AppealReliabilityEventAction
                 ->prepend($event);
 
             foreach ($targets as $target) {
-                $this->open($member, $target, $reason);
+                $this->open($member, $target, $reason, $reasonCode);
             }
 
             return $event->refresh();
@@ -77,7 +77,7 @@ final readonly class AppealReliabilityEventAction
             ->get();
     }
 
-    private function open(User $member, ReliabilityEvent $event, string $reason): void
+    private function open(User $member, ReliabilityEvent $event, string $reason, ?string $reasonCode = null): void
     {
         $appeal = new ReliabilityEventAppeal;
 
@@ -85,6 +85,7 @@ final readonly class AppealReliabilityEventAction
             'reliability_event_id' => $event->getKey(),
             'user_id' => $member->id,
             'round' => ReliabilityAppeals::made($event) + 1,
+            'reason_code' => $reasonCode,
             'reason' => $reason,
             'evidence_count' => ReliabilityAppeals::evidenceCount($event),
         ])->save();

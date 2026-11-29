@@ -70,6 +70,7 @@ enum ErrorCode: string
     case VehicleLocked = 'VEHICLE_LOCKED';
     case DriverApplicationIncomplete = 'DRIVER_APPLICATION_INCOMPLETE';
     case LicenceExpired = 'DRIVER_LICENCE_EXPIRED';
+    case DocumentExpired = 'DOCUMENT_EXPIRED';
     /*
      * One code for every duplicate, whichever field it was. Telling an
      * applicant WHICH of a national id, a licence number or a plate already
@@ -448,6 +449,7 @@ enum ErrorCode: string
             self::OrganizationEmailMismatch,
             self::DriverApplicationIncomplete,
             self::LicenceExpired,
+            self::DocumentExpired,
             self::VehicleNotAllowed => 422,
 
             // 403: the account is fine, this person just may not do it yet.

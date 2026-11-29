@@ -27,6 +27,7 @@ final class AppealReliabilityEventRequest extends FormRequest
              * morning is all there is to read.
              */
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
+            'reasonCode' => ['sometimes', 'nullable', 'string', 'in:accident,breakdown,rider_late,other'],
         ];
     }
 }

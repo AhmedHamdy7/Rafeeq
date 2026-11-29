@@ -64,6 +64,10 @@ final class SettingsCatalogue
         'pricing.min_seat_divisor' => ['group' => 'commute', 'min' => 1, 'max' => 7, 'unit' => 'seats'],
         // PROF-28: the fewest seats a car may be approved for at verification.
         'driver.min_approved_seats' => ['group' => 'commute', 'min' => 1, 'max' => 7, 'unit' => 'seats'],
+        'driver.paper_warning_days' => ['group' => 'driver', 'min' => 1, 'max' => 90, 'unit' => 'days'],
+        'driver.paper_reminder_first_days' => ['group' => 'driver', 'min' => 1, 'max' => 90, 'unit' => 'days'],
+        'driver.paper_reminder_second_days' => ['group' => 'driver', 'min' => 1, 'max' => 30, 'unit' => 'days'],
+        'verification.auto_approve_confidence_percent' => ['group' => 'verification', 'min' => 50, 'max' => 100, 'unit' => 'percent'],
 
         // ---- Route limits (COM-31, COM-16; decision C8 of 2026-10-31) -----
         // The driver no longer chooses any of these.
@@ -141,6 +145,8 @@ final class SettingsCatalogue
         // ---- Reliability score (Feature 03 files X-3, D3/D4) -------------
         // Points lost per event. Only a number for now: it gates nothing (D4).
         'reliability.window_days' => ['group' => 'reliability', 'min' => 30, 'max' => 365, 'unit' => 'days'],
+        'reliability.appeal_answer_days' => ['group' => 'reliability', 'min' => 1, 'max' => 14, 'unit' => 'days'],
+        'support.expected_reply_minutes' => ['group' => 'support', 'min' => 5, 'max' => 1440, 'unit' => 'minutes'],
         // Below the driver-cancel free window (16 h): the mid-notice row is "10–16 h".
         'reliability.late_cancellation_hours' => ['group' => 'reliability', 'min' => 1, 'max' => 15, 'unit' => 'hours'],
         'reliability.weights.driver_no_show' => ['group' => 'reliability', 'min' => 0, 'max' => 50, 'unit' => 'score_points'],

@@ -65,6 +65,7 @@ return [
     ],
 
     'verification' => [
+        'auto_approve_confidence_percent' => 90,
         /*
          * How long before a licence expires the driver card starts warning her.
          *
@@ -1158,6 +1159,7 @@ return [
     | line by line in front of whoever is ending it.
     */
     'reliability' => [
+        'appeal_answer_days' => 2,
         /*
          * 🔴 **The weights decided by the partners on 2026-10-31** (Feature 03 files X-3, decisions
          * D3/D4, Q-067). They replace the placeholders this block used to ship. Points LOST per
@@ -1262,6 +1264,9 @@ return [
     ],
 
     'driver' => [
+        'paper_warning_days' => 30,
+        'paper_reminder_first_days' => 30,
+        'paper_reminder_second_days' => 7,
         // Chapter 3 §7: "vehicle year configurable". The floor is a policy
         // decision about what the platform is willing to put passengers in,
         // not a technical limit.
@@ -1468,6 +1473,7 @@ return [
     ],
 
     'support' => [
+        'expected_reply_minutes' => 60,
         'email' => env('RAFEEQ_SUPPORT_EMAIL', 'sahla.aao007@gmail.com'),
         'working_hours_en' => null,
         'working_hours_ar' => null,

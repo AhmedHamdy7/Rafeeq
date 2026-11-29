@@ -17,6 +17,19 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class VehicleResource extends JsonResource
 {
+    /** @var list<array{key: string, endsAt: string|null, state: string, checkedAt: string|null}>|null */
+    private ?array $papers = null;
+
+    /**
+     * @param  list<array{key: string, endsAt: string|null, state: string, checkedAt: string|null}>  $papers
+     */
+    public function withPapers(array $papers): self
+    {
+        $this->papers = $papers;
+
+        return $this;
+    }
+
     public function toArray(Request $request): array
     {
         $documents = [];
@@ -67,6 +80,7 @@ final class VehicleResource extends JsonResource
             'submittedAt' => $this->created_at?->toIso8601String(),
             'approvalValidUntil' => $this->approvalValidUntil(),
             'documents' => $documents,
+            'papers' => $this->when($this->papers !== null, fn (): array => $this->papers ?? []),
         ];
     }
 

@@ -10,6 +10,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Models\WaitlistEntry;
 use App\Domains\Booking\Support\WaitlistEligibility;
+use App\Domains\Card\Enums\DriverCardReason;
 use App\Domains\Card\Support\DriverHomeCards;
 use App\Domains\Card\Support\HomePriority;
 use App\Domains\Card\Support\NextBoundary;
@@ -23,12 +24,17 @@ use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteSnapshot;
 use App\Domains\Commute\Support\ComputedDeparture;
 use App\Domains\Commute\Support\DriverPause;
+use App\Domains\Commute\Support\PricingSettings;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Support\DriverChecklist;
+use App\Domains\Driver\Support\DriverDrives;
+use App\Domains\Driver\Support\DriverPapers;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Identity\Enums\AccountStatus;
 use App\Domains\Identity\Models\User;
 use App\Domains\Identity\Support\PersonSnapshot;
+use App\Domains\Matching\Support\RoadDemand;
+use App\Domains\Matching\Support\TripsRidersNeed;
 use App\Domains\Notification\Enums\NotificationChannel;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtStanding;
@@ -108,7 +114,7 @@ final readonly class DriverHome
             'greetingName' => $user->public_first_name,
             'suspension' => $user->account_status === AccountStatus::Suspended ? SuspensionSummary::forMember($user) : null,
             'verification' => $verification,
-            'upNext' => HomePriority::forDriver($candidates)?->toArray(),
+            'upNext' => $this->upNext($request, $candidates, $commutes, $standing, $verification),
             'needsYouCount' => count(array_filter($candidates, fn (HomeCandidate $candidate): bool => $candidate->card->needsYou())),
             'expiredRun' => $this->expiredRun($trips),
             'nextRun' => $nextRun,
@@ -126,6 +132,10 @@ final readonly class DriverHome
                 'onTimeRate' => $profile->on_time_rate === null ? null : (float) $profile->on_time_rate,
                 'completedTrips' => $profile->completed_trips_count,
             ],
+            'tripsRidersNeedCount' => $scalars['ridersNeed'],
+            'commission' => ['percent' => PricingSettings::commissionRatePercent(), 'minPiastres' => PricingSettings::minCommissionPiastres()],
+            'isVerified' => ($verification['overall'] ?? null) === 'verified',
+            'ridersNearYou' => $commutes->isEmpty() ? $this->ridersNearYou((string) $user->id) : [],
             'badges' => [
                 'drives' => $pending['count'],
                 'drivesMoneyDot' => $standing->isBlocked() || $standing->owedPiastres() > 0,
@@ -173,13 +183,17 @@ final readonly class DriverHome
             'pausedCommuteReasons' => [],
             'unreadNotifications' => $this->scalars((string) $user->id, [], null)['unread'],
             'stats' => ['onTimeRate' => null, 'completedTrips' => 0],
+            'tripsRidersNeedCount' => $this->scalars((string) $user->id, [], null)['ridersNeed'],
+            'commission' => ['percent' => PricingSettings::commissionRatePercent(), 'minPiastres' => PricingSettings::minCommissionPiastres()],
+            'isVerified' => false,
+            'ridersNearYou' => $this->ridersNearYou((string) $user->id),
             'badges' => ['drives' => 0, 'drivesMoneyDot' => false, 'profileDot' => false],
         ];
     }
 
     /**
      * @param  list<string>  $ids
-     * @return array{unread: int, pending: int, waiting: int}
+     * @return array{unread: int, pending: int, waiting: int, ridersNeed: int}
      */
     private function scalars(string $userId, array $ids, ?ScheduledTrip $trip): array
     {
@@ -189,7 +203,8 @@ final readonly class DriverHome
         $row = DB::connection(ReadConnection::NAME)->selectOne(
             'select (select count(*) from notifications where user_id = ? and channel = ? and read_at is null and dismissed_at is null) as unread, '
             ."(select count(*) from seat_requests where commute_offer_id in ({$in}) and status = ?) as pending, "
-            ."(select count(distinct passenger_user_id) from seat_requests where commute_offer_id in ({$in}) and status = ?) as waiting",
+            ."(select count(distinct passenger_user_id) from seat_requests where commute_offer_id in ({$in}) and status = ?) as waiting, "
+            .'(select count(*) from demand_trips) as riders_need',
             [$userId, NotificationChannel::InApp->value, ...$ids, SeatRequestStatus::Pending->value, ...$ids, $live[0]],
         );
 
@@ -197,6 +212,7 @@ final readonly class DriverHome
             'unread' => (int) ($row->unread ?? 0),
             'pending' => (int) ($row->pending ?? 0),
             'waiting' => (int) ($row->waiting ?? 0),
+            'ridersNeed' => (int) ($row->riders_need ?? 0),
         ];
     }
 
@@ -548,5 +564,94 @@ final readonly class DriverHome
         }
 
         return $notices;
+    }
+
+    /**
+     * @param  list<HomeCandidate>  $candidates
+     * @param  Collection<int, CommuteOffer>  $commutes
+     * @param  array<string, mixed>  $verification
+     * @return array<string, mixed>|null
+     */
+    private function upNext(Request $request, array $candidates, Collection $commutes, DebtStanding $standing, array $verification): ?array
+    {
+        $pick = HomePriority::forDriver($candidates);
+
+        if ($pick === null) {
+            return null;
+        }
+
+        $reason = $pick->homeCard->card->reason;
+        $details = match ($reason) {
+            DriverCardReason::SetupUnfinished => ['draft' => $this->draftCard((string) $request->user()->id, $commutes)],
+            DriverCardReason::VerificationUnfinished, DriverCardReason::PhotoRetake => ['verification' => [
+                'done' => (int) ($verification['completed'] ?? 0),
+                'of' => (int) ($verification['of'] ?? 0),
+                'next' => $verification['actionItem']['key'] ?? null,
+                'actionItem' => $verification['actionItem'] ?? null,
+            ]],
+            DriverCardReason::VerificationChecking => ['checking' => [
+                'expectedHours' => 24,
+                'demandCount' => $this->demandOnAwaiting($commutes),
+            ]],
+            DriverCardReason::FeeDue => ['debt' => ['owedPiastres' => $standing->owedPiastres(), 'dueAt' => $standing->dueAt()->toIso8601String()]],
+            DriverCardReason::FeeOverdue => ['debt' => [
+                'overduePiastres' => $standing->overduePiastres,
+                'wasDueAt' => $standing->dueAt()->toIso8601String(),
+                'lateFeePiastres' => $standing->lateFeePiastres,
+            ]],
+            DriverCardReason::PaperEnding, DriverCardReason::PaperExpired => ['paper' => DriverPapers::endingSoon(DriverPapers::for($request->user(), $request->user()->driverProfile?->vehicles()->where('is_active', true)->with('documents')->first()))],
+            DriverCardReason::OpenNoRequest => ['roadDemand' => ($open = $commutes->first(fn (CommuteOffer $commute): bool => $commute->takesRequests())) === null ? null : RoadDemand::for(CommuteOffer::query()->with('locations')->findOrFail($open->id))],
+            default => [],
+        };
+
+        return $pick->toArray(['details' => $details === [] ? null : $details]);
+    }
+
+    /**
+     * @param  Collection<int, CommuteOffer>  $commutes
+     * @return array<string, mixed>|null
+     */
+    private function draftCard(string $driverId, Collection $commutes): ?array
+    {
+        $draft = DriverDrives::draftOf($driverId);
+
+        if ($draft === null) {
+            return null;
+        }
+
+        $offer = CommuteOffer::query()->with(['locations', 'schedule'])->find($draft['commuteId']);
+
+        return [...$draft, 'demandRiders' => $offer === null ? 0 : RoadDemand::count($offer)];
+    }
+
+    /**
+     * @param  Collection<int, CommuteOffer>  $commutes
+     */
+    private function demandOnAwaiting(Collection $commutes): int
+    {
+        $awaiting = $commutes->first(fn (CommuteOffer $commute): bool => $commute->status === CommuteOfferStatus::AwaitingVerification);
+
+        return $awaiting === null ? 0 : RoadDemand::count(CommuteOffer::query()->with(['locations', 'schedule'])->findOrFail($awaiting->id));
+    }
+
+    /**
+     * @return list<array{clusterKey: string, destinationLabel: string|null, riders: int, fromAreaLabel: string|null, arriveByLocal: string, typicalDaysMask: int}>
+     */
+    private function ridersNearYou(string $userId): array
+    {
+        $items = [];
+
+        foreach (TripsRidersNeed::page(TripsRidersNeed::homeOf($userId), null, 2)['items'] as $item) {
+            $items[] = [
+                'clusterKey' => $item['id'],
+                'destinationLabel' => $item['destinationLabel'],
+                'riders' => $item['riders'],
+                'fromAreaLabel' => $item['originLabel'],
+                'arriveByLocal' => $item['going']['arriveByLocal'],
+                'typicalDaysMask' => $item['daysMask'],
+            ];
+        }
+
+        return $items;
     }
 }

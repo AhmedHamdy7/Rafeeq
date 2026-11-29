@@ -368,7 +368,7 @@ final class DriverChecklist
             return false;
         }
 
-        $days = (int) config('rafeeq.verification.licence_expiry_warning_days', 30);
+        $days = PaperReminders::warningDays();
 
         return $expiry->isBetween(now(), now()->addDays($days));
     }

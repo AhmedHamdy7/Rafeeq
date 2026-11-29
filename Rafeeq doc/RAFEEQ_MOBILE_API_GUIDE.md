@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **339 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **352 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**339 endpoints live** and tested, across the 47 designed screens:
+**352 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -797,6 +797,11 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/eligibility` | 4.4 Driver application and vehicles |
 | `GET /driver/verification` | 4.4 Driver application and vehicles |
 | `GET /driver/vehicles` | 4.4 Driver application and vehicles |
+| `GET /driver/vehicles/{vehicle}` | 4.4 Driver application and vehicles |
+| `GET /driver/vehicles/{vehicle}/seat-plan` | 4.4 Driver application and vehicles |
+| `POST /driver/documents/read` | 4.4 Driver application and vehicles |
+| `POST /bookings/{booking}/seat-move/decline` | 4.7 Seat requests and bookings |
+| `GET /driver/profile` | 4.11 Home aggregates |
 | `POST /driver/vehicles` | 4.4 Driver application and vehicles |
 | `PATCH /driver/vehicles/{vehicle}` | 4.4 Driver application and vehicles |
 | `POST /driver/vehicles/{vehicle}/activate` | 4.4 Driver application and vehicles |
@@ -819,6 +824,10 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /commutes/options` | 4.5 Commutes (driver) |
 | `GET /commutes/{commute}/route-preview` | 4.5 Commutes (driver) |
 | `GET /commutes/{commute}/price` | 4.5 Commutes (driver) |
+| `GET /commutes/{commute}/road-demand` | 4.5 Commutes (driver) |
+| `GET /driver/trips-riders-need` | 4.5 Commutes (driver) |
+| `GET /driver/trips-riders-need/{clusterKey}` | 4.5 Commutes (driver) |
+| `POST /driver/trips-riders-need/{clusterKey}/draft` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/publish` | 4.5 Commutes (driver) |
 | `POST /commutes/{commute}/resume` | 4.5 Commutes (driver) |
 | `PUT /commutes/{commute}/route` | 4.5 Commutes (driver) |
@@ -984,6 +993,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `PUT /safety/auto-share` | 4.12 Safety |
 | `GET /safety/live-shares` | 4.12 Safety |
 | `POST /testing/driver/approve` | 4.17 Testing (staging only) |
+| `POST /testing/demand/build-trips` | 4.17 Testing (staging only) |
 | `POST /testing/attendance/evening-check/run` | 4.17 Testing (staging only) |
 | `POST /testing/trips/{trip}/leave-reminders/run` | 4.17 Testing (staging only) |
 | `POST /testing/clock/plate-day` | 4.17 Testing (staging only) |
@@ -1063,6 +1073,9 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /sos/{sos}/cancel` | 4.12 Safety |
 | `GET /content/{key}` | 4.18 Content |
 | `GET /support/contact` | 4.18 Content |
+| `GET /support/conversation` | 4.18 Content |
+| `GET /support/conversation/messages` | 4.18 Content |
+| `POST /support/conversation/messages` | 4.18 Content |
 | `GET /app/version` | 4.19 App version |
 | `GET /notifications` | 4.14 Notifications |
 | `PATCH /notifications/read` | 4.14 Notifications |
@@ -1486,7 +1499,10 @@ she has to be able to read it, and the reasons, **before** a review rather than 
 |---|---|
 | `asDriver` / `asPassenger` | **Two separate records.** One account is one person doing two things; a driver's cancellations never reach her passenger standing. |
 | `score` | `0`–`perfectScore`, and **lower is worse**. Everybody starts at `perfectScore`: a new member has not failed anybody, and starting her at zero would make the number say she had. |
-| `events[]` | `id` · `kind` · `weight` · `occurredAt` · `bookingId` / `tripId` / `commuteId` · `cause` · `groupId` · `cancelReason` · `person` · `counts` · `reversedAt` · `canAppeal` · `appealsLeft` · `needsNewEvidence` · `appealBy` · `appealRefusal` · `appeal` · `evidence[]` · `fee`. At most 50 per role, newest first. |
+| `counts` | Over the last 90 days (D-37): `{onTime {done, of}, late, daysCancelled {count, noticeHours}, ridersLeftWaiting}`. `noticeHours` is how long before the drive the latest cancelled day was cancelled. No thresholds are sent. |
+| `events[].weight` | 🔴 Now `full` · `light` (D-37): `light` when the event weighs less than the full weight of its kind ("Told riders 34 h before · counts lightly"); the number moved to `points`. |
+| `events[].appeal` | Adds `state`, `reasonCode` and `answerBy` (the appeal date plus `reliability.appeal_answer_days`, 2). Filing takes `reasonCode` (`accident` · `breakdown` · `rider_late` · `other`) next to `reason`. |
+| `events[]` | `id` · `kind` · `weight` · `points` · `occurredAt` · `bookingId` / `tripId` / `commuteId` · `cause` · `groupId` · `cancelReason` · `person` · `counts` · `reversedAt` · `canAppeal` · `appealsLeft` · `needsNewEvidence` · `appealBy` · `appealRefusal` · `appeal` · `evidence[]` · `fee`. At most 50 per role, newest first. |
 | `id` | The event id — what the appeal and evidence calls take. |
 | `cause` | Why a driver event happened: `cancelled_booking` · `replacement` (she took a replacement offer's passenger instead) · `cancelled_day` · `pause` · `commute_deleted` · `vehicle_replaced` · `active_trip_cancelled`. `null` on lateness and no-show events and on events recorded before 2026-11-14. |
 | `groupId` | Shared by every event of **one act** — one pause, one vehicle replacement, one cancelled day, one stopped trip. Group rows on it to show "Paused commute · 5 bookings canceled". `null` on single events and older ones. |
@@ -1961,6 +1977,42 @@ journey and the evidence that it was allowed to.
 Makes this the active vehicle and deactivates the others, in one transaction — so there is never a
 moment with none active, and never one with two.
 
+#### `GET /driver/vehicles/{vehicle}` — active, profile complete
+
+One car (D-35): the vehicle (as in the list) plus `papers[] {key: car_licence|driving_licence|national_id,
+endsAt, state: valid|ends_soon|expired, checkedAt}`. `ends_soon` is within `driver.paper_warning_days` (30).
+`404` for somebody else's car. `driver_item_expiring` now comes twice per paper, at 30 and at 7 days before it
+ends (`data.daysLeft`); an approved renewal sends `paper_renewed` with the new date. He keeps driving until the
+old end date.
+
+#### `POST /driver/documents/read` — active, profile complete
+
+Reads one side of a paper for him (D-08), multipart `{kind (driving_licence · car_licence · national_id), side (front ·
+back), image}` → `{fields {expiresOn, make, model, colour, seats, plate}, confidence, autoApproves}`. Fields he can see
+and correct ("Correct? · Edit"); any field can be `null`. **There is no reading service yet, so every field is `null` and
+`confidence` is `0`** — show the empty form. A paper that has ended: `422 DOCUMENT_EXPIRED` with `fields.expiredOn`
+("This licence ended on 2 Mar 2025 · Retake with the renewed licence"). `POST /driver/vehicles/{vehicle}/documents` with
+an `expiresAt` of today or earlier answers the same `422 DOCUMENT_EXPIRED`.
+
+#### `GET /driver/vehicles/{vehicle}/seat-plan` · `POST /driver/vehicles/{vehicle}/activate` (D-36)
+
+Change car without cancelling anyone. `seat-plan` → `{vehicleId, seats, days[] {commuteId, weekday, over, dates[],
+riders[] {membershipId, bookingId, firstName, canMoveTo[]}}, blocked[] {commuteId, weekday, riders}}`: each
+weekday of a trip moving to this car that has more booked riders than the car's seats, who rides it, and the
+weekdays each weekly rider could move to. `blocked` lists the days where too few riders can move.
+`activate` takes `{moves[] {membershipId, toWeekday}, keepOldCar[] {commuteId, weekday, untilDate}}`: a move
+puts that rider's weekly seat on the other weekday and tells her (`seat_moved`); `keepOldCar` lets the current
+car keep that weekday until `untilDate` while the new car runs the rest. **Activation keeps every booking**:
+a plan that would still leave a rider without her seat answers `409 CAR_CHANGE_DROPS_RIDERS` with
+`fields.commuteId`, `fields.date`, `fields.over`. Riders get `vehicle_changing`; each booking's `vehicle` is the
+car that drives that day.
+
+#### `POST /bookings/{booking}/seat-move/decline` — active, profile complete
+
+She keeps her day (P-32, D-36): the moved seats go and her original weekday comes back; when the new car has
+no room that day, the old car keeps it. Answers `{declined: true, weekday}`. `404` unless the booking came from a
+move made to her.
+
 #### `POST /driver/vehicles/{vehicle}/documents` — active, profile complete
 
 **Request:** `type`, `file`, `expiresAt`. `expiresAt` is optional and the app should not send it:
@@ -2185,6 +2237,32 @@ commute's existing days keep their old price until the horizon reaches new ones.
 `COMMUTE_INCOMPLETE` (422) with `error.fields.missing` (`route` or `vehicle`) when either isn't there
 yet. `VEHICLE_SEATS_NOT_APPROVED` (409) while the car has not been reviewed — nothing for the driver to
 fix, he waits for the review. The form carries on without a price; publishing is what's refused.
+
+#### `GET /commutes/{commute}/road-demand` — active, profile complete
+
+Road demand on his trip (D-11, D-10): `{extraDays[] {weekday, riders}, wayBack {riders, wantedLeaveLocal, yourLeaveLocal,
+seatsFree} | null, times[] {arriveByLocal, riders}, demandCount}`. Built from the trips riders need whose start is within
+5 km of his start and whose end is within 3 km of his end. `extraDays` are weekdays he doesn't drive that riders want;
+`times` are the arrival times riders ask for, most riders first; `demandCount` is the riders whose days overlap his
+("12 riders already want this road"). No names. `404` for somebody else's trip. "Add Monday" is a change (D-29).
+
+#### Trips riders need (D-42 → D-45) — active, profile complete
+
+`GET /driver/trips-riders-need?near=anywhere|lat,lng&cursor=` → `{total, items[]}`, `meta.nextCursor`. Riders who watch
+the same road (start within ~1 km, same end, arrive within the same 30 minutes, overlapping days) are one item, rebuilt
+every 10 minutes. Item: `{id (clusterKey), riders, originLabel, destinationLabel, daysMask, firstDriveDate,
+going {arriveByLocal, riders}, wayBack {leaveAtLocal, riders} | null, free {fromLocal, toLocal, hours, nearLabel} | null,
+keepPerDrivePiastres}`. Most riders first. `near` defaults to `anywhere`; with a point it keeps the trips starting near it.
+Labels are area and place names, never what a rider typed; riders are counted, never named.
+
+`GET /driver/trips-riders-need/{clusterKey}` adds `pickups[] {label, riders, plannedLocal}`, `day[] {kind (leave · arrive
+· free · leave_back · back), local, hours?}`, `firstDrives[] {date}`, `tooSoon {date} | null` (the day too soon to fill)
+and `keep {perDrivePiastres, perWeekPiastres}`. `404` once the riders are gone.
+
+`POST /driver/trips-riders-need/{clusterKey}/draft` → `201 {commuteId, status, wayBack {enabled: false, riders,
+leaveAtLocal}}`: a draft trip with that road, pickups, days and time, ready to check and publish. When it is published,
+each rider watching it gets `trip_live_for_you` (the way back: `way_back_live_for_you`). A driver whose saved Home is in a
+new trip's area gets `trip_riders_need_near_you` in the inbox.
 
 #### The Manage sheet: a day, a pause, a delete (D-29) — verified
 
@@ -4932,6 +5010,11 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `greetingName` | |
 | `upNext` | **The one card Home shows (D-01)**, or `null`: `{label, seeAllCount, homeCard}`, the same wrapper as `GET /home`. `label` is the section heading: `now` · `today` · `needs_you` · `up_next` · `waiting` · `paused`. `homeCard.kind` is `drive` (a drive, or a trip that is a draft, paused or pausing), `seat_request` (then `homeCard.request` is the row of `pendingRequests.items`) or `account` (fee, papers, verification). Order: `drive_live` → `drive_today` → `fee_overdue` · `request_new` · `photo_retake` · `fee_due` (due within 48 h) · `paper_ending` · `setup_unfinished` · `verification_unfinished` · `trip_pausing` → `drive_next` → `verification_checking` · `open_no_request` · `trip_paused`. |
 | `needsYouCount` | How many of his cards are `NEEDS_YOU`. Also `0` on the empty payload. |
+| `upNext.details` | What the card needs to draw itself, by reason, or `null`: `draft` (setup unfinished: the `draft` of `GET /driver/drives` plus `demandRiders`), `verification {done, of, next, actionItem}`, `checking {expectedHours, demandCount}` (riders waiting for his trip while he is checked, D-10), `debt` (`owedPiastres, dueAt` or `overduePiastres, wasDueAt, lateFeePiastres`), `paper` (the paper ending soonest), `roadDemand` (`GET /commutes/{commute}/road-demand` without `demandCount`). |
+| `tripsRidersNeedCount` | How many trips riders need across Cairo ("No fixed trip? Trips riders need · 14", D-02). |
+| `commission` | `{percent, minPiastres}`: the YuGo fee today, for "you keep" lines before a trip exists. |
+| `isVerified` | `true` once his driver checks are approved. |
+| `ridersNearYou` | While he has no trip: up to 3 trips riders need near his saved Home, `{clusterKey, destinationLabel, riders, fromAreaLabel, arriveByLocal, typicalDaysMask}`. Riders are counted, never named. |
 | `verification` | `{overall, completed, of, licenceExpiresAt, actionItem, suspensionReason}` — the checklist of 4.4 without `items`. `null` for an account that is not a driver. |
 | `expiredRun` | The run that expired today, or `null`: `{tripId, commuteId, originLabel, destinationLabel, departureAt, departureLocal, expiredAt, expiredLocal}`. Goes away by itself at the end of that local day. |
 | `nextRun` | The soonest run that has not finished, on **any** day, or `null`. A run not started after its departure stays here, on its own local day, until the sweep expires it. |
@@ -4967,6 +5050,15 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `stats.completedTrips` | |
 | `badges` | The 3-tab bar (D-01): `{drives, drivesMoneyDot, profileDot}`. `drives` is `pendingRequests.count`; `drivesMoneyDot` is `true` while the YuGo fee is due or overdue; `profileDot` is `true` while a paper ends within 30 days or has ended. The later days of the week are `GET /driver/drives/week`. |
 
+#### `GET /driver/profile` — the driver's profile in one call (D-33, D-39)
+
+ETag/`304` (1.14). `{drives, rating, ratingsCount, reliability, drivingSince (YYYY-MM), areaLabel, car {id, make,
+model, colour, year, seats, plateNumber, state}, paperEndingSoon {key, endsAt, daysLeft} | null, fee
+{owedPiastres, dueAt}, rulesSummary[], locale, account {fullName, nameLocked, genderLocked}, verifiedPapers[]}`.
+Name and gender come from the ID and are locked (fix through Help); `verifiedPapers` lists the papers on file
+and not ended (`car_licence`, `driving_licence`, `national_id`). `404` for an account that never applied.
+Switching to riding uses the existing role switch.
+
 #### `GET /driver/drives` — the Drives tab in one call (D-28; D5.1–D5.1d, D7.3)
 
 ETag/`304` as Home (1.14). **At most 3 rows per section**, with `total` for "See all · N".
@@ -4975,11 +5067,11 @@ ETag/`304` as Home (1.14). **At most 3 rows per section**, with `total` for "See
 |---|---|
 | `requests` | `{needsYou, rows[], waitingList}`, or **`null` when nobody is waiting for his answer** (hide the section). Rows are the pending requests, best fit first then nearest deadline: `{seatRequestId, firstName, kind (one_ride · every_week), leg (going · return), daysLabel ("Sun 6 Dec" for one ride, "Sun–Thu" or "Sun, Tue" for every week, in the request's language), fit (fits · costs)}`. `waitingList` counts riders on his waiting lists. |
 | `today` | `{date, items[], total}`. Each drive `{tripId, date, leg, leaveAtLocal, destinationLabel, riders, seatsTaken, seatsTotal, card}` (`card` is 1.15). |
-| `draft` | His unfinished setup, or `null`: `{commuteId, stepsDone, stepsTotal (3: route, days and time, car and seats), legs[] {leg, label, state (set · not_published)}}`. |
+| `draft` | His unfinished setup, or `null`: `{commuteId, stepsDone, stepsTotal (3: route, days and time, car and seats), missing[] (route · days · time · seats), legs[] {leg, label, state (set · not_published)}}`. |
 | `trips` | `{items[], total}`: each trip `{commuteId, label ("Rehab → Smart Village"), daysLabel, legs (going, return), seats, status, pausedFrom}`; a going trip and its linked way back are one item. `status`: `paused` once the pause has started, `pausing` while a pause is scheduled for a later date (new requests are closed, drives go on), else `open`. The full list is `GET /commutes`. |
 | `week` | This week, Sat → Fri Cairo: `{from, to, days[] {date, drives[]}, total, noDrives[]}`. `days` are the next days with drives from today (at most 3); `total` counts the week's drives; `noDrives` lists the dates with none. |
 | `fee` | `{soFarPiastres, projectedPiastres, dueAt}`: owed now, owed once this week's booked riders are dropped off, and when it is due. |
-| `ridersNeedTrip` | `{items[], total}`: trips riders need near him (D-43, step 5). Empty for now. |
+| `ridersNeedTrip` | `{items[], total}`: trips riders need near his saved Home (D-43), the item shape of `GET /driver/trips-riders-need`. |
 
 #### `GET /driver/drives/today` · `GET /driver/drives/week` — optional `?from=YYYY-MM-DD` (any day of the week; default this week)
 
@@ -5668,11 +5760,11 @@ hold must still be able to read the notice that says so.
 |---|---|---|---|
 | `seat_requested` | driver | the request card | `seatRequestId`, `kind` (`seat_request`) |
 | `seat_request_sent` | passenger, **inbox only** (P-35) | her request | `seatRequestId`, `commuteId` (+ `requestGroupId`) |
-| `seat_moved` | passenger moved to another weekday by a car change (D-36) | her booking; **Keep my day** declines the move (D-36) | `bookingId`, `commuteId`, `fromWeekday`, `toWeekday` |
+| `seat_moved` | passenger moved to another weekday by a car change (D-36) | her booking; **Keep my day** calls `POST /bookings/{booking}/seat-move/decline` | `bookingId`, `commuteId`, `fromWeekday`, `toWeekday` |
 | `trip_live_for_you` · `way_back_live_for_you` | passenger whose watch matched a trip just published from Trips riders need (D-45) | the trip page | `commuteId`, `demandId` |
 | `trip_riders_need_near_you` | driver, **inbox only** (D-46) | Trips riders need | `clusterKey` |
 | `support_reply` | both | the support chat (A-10) | `conversationId` |
-| `paper_renewed` | driver | his car (D-35) | `vehicleId`, `key`, `endsAt` |
+| `paper_renewed` | driver | his car (`GET /driver/vehicles/{vehicle}`) | `vehicleId`, `key`, `endsAt` |
 | ⭐ `waitlist_application_received` | driver | the request card, as a waiting-list application (4.7) | `seatRequestId`, `kind` (`waitlist_application`) |
 | `seat_approved` · `seat_declined` | passenger | her request / booking | `seatRequestId` (+ `commuteId` on approval; `requestGroupId` on a both-ways request; on a decline `reasonCode`, `alternativesCount`, `alternativesAroundLocal`). One per group. |
 | `seat_request_expired` | passenger | her request | `seatRequestId`, `answerBy`, `alternativesCount`, `alternativesAroundLocal` (+ `requestGroupId`). Nobody answered by `answerBy` (P-14). |
@@ -6113,6 +6205,10 @@ neither is distinguishable from the other.
 For the automated tests. **All of them answer `404`** unless the server has `RAFEEQ_TESTING_API=true`
 and is not production. When on, any signed-in account can call them, and each acts only on the
 caller's own account and commutes.
+
+#### `POST /testing/demand/build-trips`
+
+Rebuilds the trips riders need now instead of waiting for the 10-minute run. Answers `{trips}`, how many there are.
 
 #### `POST /testing/driver/approve`
 
@@ -6707,6 +6803,13 @@ The texts staff write on the dashboard's **Content** page. **Public**: no token 
 - `version` goes up by one on every save. Cache the text and refetch when you open the screen; if `version` changed, the text did.
 - `404 NOT_FOUND` until staff have written that text, also while both languages are empty (and for any other `key`). Show your built-in fallback, or hide the button (guidelines).
 
+`GET /support/conversation` — her chat with YuGo support (A-10), one per member: `{id, expectedReplyMinutes,
+unreadCount, lastMessageAt}`. `GET /support/conversation/messages` (cursor, newest first) → `{id, mine, body, hasImage,
+context, readAt, sentAt}`; reading it marks the team's replies read. `POST /support/conversation/messages` (multipart
+`{body?, image?, context?}`, one of body or image) → `201` the message. `context` names what she is asking about, e.g.
+the refused item from D-09 (`talkToUs`). The team answers from the dashboard (**Support chat**); she gets
+`support_reply`, and Reverb `support.message` on `user.{id}`.
+
 `GET /support/contact` — the support card, from the dashboard's **Settings → Support contact**. Readable by a banned member.
 
 ```json
@@ -6960,6 +7063,9 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat, reading papers (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **9 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, `POST /driver/documents/read`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
+| 2026-12-02 | 🔁 **Backend brief, step 5: change car without dropping anyone (D-36, P-32).** **2 new endpoints:** `GET /driver/vehicles/{vehicle}/seat-plan` and `POST /bookings/{booking}/seat-move/decline`. `POST /driver/vehicles/{vehicle}/activate` takes `moves[]` and `keepOldCar[]`; a moved rider gets `seat_moved`; the old car can keep a weekday (per-weekday car schedule). |
+| 2026-12-02 | 🚘 **Backend brief, step 5: driver profile, car papers, reliability (D-33, D-35, D-37, D-39).** **2 new endpoints:** `GET /driver/profile` (ETag) and `GET /driver/vehicles/{vehicle}` (`papers[]`). Paper reminders at 30 and 7 days (`daysLeft`); `paper_renewed` on an approved renewal. Reliability adds `counts`; 🔴 `events[].weight` is `full` · `light` (number in `points`); appeals take `reasonCode` and show `answerBy`. |
 | 2026-12-02 | 👤 **Backend brief, step 5: profile (P-36 → P-38, P-43, Q-9). Breaking.** `GET /account/stats` is the profile screen in one payload (ETag). **6 new endpoints:** `GET /account/record`, `GET|POST|DELETE /account/photo`, `POST /account/phone/change` and `/verify` (`409 PHONE_TAKEN`). 🔴 `email` is gone from the account (Q-9); gender and date of birth are locked after sign-up (`422 FIELD_LOCKED`). A driver sees an approved passenger photo as `rider.photoUrl`. |
 | 2026-12-02 | 🔔 **Backend brief, step 5: Activity and notification groups (A-07, A-08, P-35, P-42, D-41, BC-13). Breaking.** Inbox rows add `target {kind, id, card}` and `group`. 🔴 **Preferences are groups now**: `GET /notifications/preferences` → `sections[]` of groups; `PATCH` takes `groups[] {key, enabled}`; `422 NOTIFICATION_GROUP_LOCKED` replaces `NOTIFICATION_CATEGORY_LOCKED`; a switch governs the push, the inbox row is always written. Every request she sends writes an inbox-only `seat_request_sent`. New types `seat_moved`, `trip_live_for_you`, `way_back_live_for_you`, `trip_riders_need_near_you` (inbox only), `support_reply`, `paper_renewed`. |
 | 2026-12-02 | 🧭 **Backend brief, step 5: Rides tab (P-33, P-34).** **New `GET /rides/overview`** (`next`, `requests`, `waitingLists`, `watching`, `bookedThisWeek`, `needsYouCount`; ETag/304). Bookings add `outcome`; the history list adds `rateBy` and `warning`. |

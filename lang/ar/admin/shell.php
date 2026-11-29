@@ -48,6 +48,8 @@ return [
         'ledger' => 'دفتر الحسابات',
         'announcements' => 'الإعلانات',
         'support' => 'حالات الدعم',
+        'support_chats' => 'محادثات الدعم',
+        'profile_photos' => 'صور الحسابات',
         'settings' => 'الإعدادات',
         'content' => 'المحتوى',
         'app_versions' => 'إصدارات التطبيق',

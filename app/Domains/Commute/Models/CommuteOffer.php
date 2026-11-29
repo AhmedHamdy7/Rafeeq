@@ -40,6 +40,8 @@ class CommuteOffer extends Model
     protected function casts(): array
     {
         return [
+            'source_demand_ids' => 'array',
+            'riders_told_at' => 'datetime',
             'auto_book_enabled' => 'boolean',
             'auto_book_offered_at' => 'datetime',
             'auto_book_answered_at' => 'datetime',
@@ -128,6 +130,11 @@ class CommuteOffer extends Model
     public function rules(): HasMany
     {
         return $this->hasMany(CommuteRule::class);
+    }
+
+    public function vehicleSchedule(): HasMany
+    {
+        return $this->hasMany(CommuteVehicleSchedule::class)->orderBy('from_date');
     }
 
     public function scheduledTrips(): HasMany

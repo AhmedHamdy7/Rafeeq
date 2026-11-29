@@ -50,6 +50,7 @@ use App\Livewire\Admin\SosDetail;
 use App\Livewire\Admin\Statistics;
 use App\Livewire\Admin\Support;
 use App\Livewire\Admin\SupportCase;
+use App\Livewire\Admin\SupportChats;
 use App\Livewire\Admin\System;
 use App\Livewire\Admin\Team;
 use App\Livewire\Admin\VerificationQueue;
@@ -144,6 +145,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('reports/{incident}', ReportDetail::class)->name('reports.show');
         Route::get('appeals', Appeals::class)->name('appeals');
         Route::get('support', Support::class)->name('support');
+        Route::get('support-chats', SupportChats::class)->name('support-chats');
         Route::get('support/{ticket}', SupportCase::class)->name('support.show');
         Route::get('team', Team::class)->name('team');
         Route::get('escort', Escort::class)->name('escort');
@@ -193,6 +195,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('files/vehicle-documents/{vehicleDocument}', [StaffFileController::class, 'vehicleDocument'])->name('files.vehicle-document');
         Route::get('files/photos/{user}', [StaffFileController::class, 'photo'])->name('files.photo');
         Route::get('files/uploaded-photos/{user}', [StaffFileController::class, 'uploadedPhoto'])->name('files.uploaded-photo');
+        Route::get('files/support-images/{message}', [StaffFileController::class, 'supportImage'])->name('files.support-image');
 
         /*
          * POST, and therefore CSRF-protected. A GET sign-out can be triggered by any

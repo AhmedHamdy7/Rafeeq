@@ -24,6 +24,11 @@ final class ReliabilitySettings
     }
 
     /** Fewer hours' notice than this is a short-notice cancellation ("< 10h"). */
+    public static function appealAnswerDays(): int
+    {
+        return max(1, (int) self::get('reliability.appeal_answer_days'));
+    }
+
     public static function lateCancellationHours(): int
     {
         return max(0, (int) self::get('reliability.late_cancellation_hours'));
