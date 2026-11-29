@@ -2184,12 +2184,18 @@ lose them from that day.
   with `data.fromDate`. A trip **stopped** by staff or a lapsed paper resumes as before.
 - **`COMMUTE_NOT_PAUSABLE`** (409, `error.fields.status`, `intake`, `operation`): a draft, archived, already
   pausing, paused or stopped trip, or one whose fee is overdue.
+- A drive running late (its scheduled time passed, the declared late time still ahead) is still to come: a pause
+  from that day frees its seats and its fee is priced from the scheduled time.
+- Owed rides (P-41) on a booking that a pause, delete, cancelled day or swap frees move to her next ride with that
+  driver, or stay owed until `settleBy`.
 
 **Delete (D5.6).**
 
 - **`GET /commutes/{commute}/delete-preview`** → `{ riders[] { firstName, weekdays[] }, nextDriveAt, nextDriveAtLocal, hoursAway, feePiastres, notice: free|partial|late, feePercent }`.
   The **next drive** is the earliest drive of **either direction** with at least one confirmed rider (drives with
-  nobody don't count); `null` with no riders. Fee, on that drive's seats only: free with no riders or when it is
+  nobody don't count); `null` with no riders. A drive whose time has passed but whose declared running-late
+  time (`POST /trips/{trip}/running-late`) is still ahead counts, priced from its scheduled time, so it is always
+  `late`. Fee, on that drive's seats only: free with no riders or when it is
   `fees.driver_delete_free_hours` (24) or more away; under that `fees.driver_delete_partial_percent` (10 %); under
   `fees.driver_delete_late_hours` (10) `fees.driver_delete_late_percent` (25 %).
 - **`DELETE /commutes/{commute}`** archives **both directions** and answers the commute with **`meta.undo`**.
@@ -6824,6 +6830,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 🧩 **Step 4 follow-ups.** A drive whose scheduled time has passed but whose declared running-late time is still ahead counts as the next drive of a delete and as a drive of a pause from that day (priced from its scheduled time). Owed rides move off a booking a pause, delete or swap frees. The push `removed_from_commute` is gone (its only sender, the driver's remove-from-all-days, was removed in BC-17). One `card.updated` version per rider per Action. |
 | 2026-11-30 | 💱 **Backend brief, step 4: re-pricing on the commission start date (BC-15).** No new endpoint. 🔴 **When staff change the commission rate or minimum on the dashboard, every future drive is re-priced with the new split** (`GET /commutes/{commute}/price`, `keepPiastres` / `feePiastres` and the plan follow); **a rider already booked keeps her seat price**, only the YuGo fee and what the driver keeps on her seat move. A nightly sweep (`pricing:reprice-future-trips`) catches any drive missed. |
 | 2026-11-30 | 🚗 **Backend brief, step 4: the Drives tab (D-28).** **3 new endpoints:** `GET /driver/drives` (requests, today, draft, trips, week, fee, ridersNeedTrip; at most 3 rows per section with `total`; ETag/304) and the See all lists `GET /driver/drives/today` and `GET /driver/drives/week?from=` (4.11). |
 | 2026-11-30 | 💵 **Backend brief, step 4: earnings (D-32).** **1 new endpoint:** `GET /driver/earnings?month=YYYY-MM` → `keptPiastres`, `rides`, `weeks[]` and cursor-paged `pastDrives` (4.16); no fee anywhere in it. |
