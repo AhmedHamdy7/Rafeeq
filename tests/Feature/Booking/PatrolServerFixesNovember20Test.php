@@ -7,6 +7,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Trip\Models\TripSession;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -29,8 +30,7 @@ it('refuses a pickup far off the published route when the commute is edited', fu
     [$commuteId, $tripId] = nov20Commute($driver, '01020001009');
 
     $fields = test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/commutes/{$commuteId}/change-proposals", [
-        'scheduledTripId' => $tripId,
-        'scope' => 'all_future_on_this_weekday',
+        'effectiveFrom' => CarbonImmutable::now('Africa/Cairo')->addDays(8)->toDateString(),
         'pickupPoints' => [
             ['lat' => 30.0624, 'lng' => 31.3614, 'address' => 'Ring Road'],
             ['lat' => 29.9602, 'lng' => 31.2569, 'address' => 'Maadi'],
@@ -45,15 +45,14 @@ it('refuses a pickup far off the published route when the commute is edited', fu
     ]);
 });
 
-it('still applies a pickup on the road to a commute nobody booked', function () {
+it('still takes a pickup on the road for a commute nobody booked', function () {
     $driver = approvedDriver('01020001009', 'driver');
-    [$commuteId, $tripId] = nov20Commute($driver, '01020001009');
+    [$commuteId] = nov20Commute($driver, '01020001009');
 
     test()->flushHeaders()->withToken($driver)->postJson("/api/v1/driver/commutes/{$commuteId}/change-proposals", [
-        'scheduledTripId' => $tripId,
-        'scope' => 'all_future_on_this_weekday',
+        'effectiveFrom' => CarbonImmutable::now('Africa/Cairo')->addDays(8)->toDateString(),
         'pickupPoints' => [['lat' => 30.0624, 'lng' => 31.3614, 'address' => 'Ring Road']],
-    ])->assertStatus(201)->assertJsonPath('data.status', 'APPLIED');
+    ])->assertStatus(201)->assertJsonPath('data.status', 'PENDING')->assertJsonPath('data.affectedCount', 0);
 });
 
 it('lets a driver switch to a smaller car when every day offers fewer seats than the default', function () {

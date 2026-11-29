@@ -5,13 +5,16 @@ namespace App\Domains\Commute\Models;
 use App\Domains\Commute\Enums\ChangeRiderResponse;
 use App\Domains\Identity\Models\User;
 use App\Domains\Shared\Enums\Weekday;
+use Database\Factories\ChangeProposalRiderFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ChangeProposalRider extends Model
 {
-    use HasUlids;
+    /** @use HasFactory<ChangeProposalRiderFactory> */
+    use HasFactory, HasUlids;
 
     protected function casts(): array
     {
