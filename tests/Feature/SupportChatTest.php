@@ -1,18 +1,23 @@
 <?php
 
 use App\Domains\Admin\Enums\AdminRole;
+use App\Domains\Admin\Models\AdminAction;
 use App\Domains\Admin\Models\PlatformSetting;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Notification;
+use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\SupportChat\Events\SupportMessageSent;
 use App\Domains\SupportChat\Models\SupportCannedReply;
 use App\Domains\SupportChat\Models\SupportConversation;
+use App\Domains\SupportChat\Models\SupportMessage;
 use App\Domains\SupportChat\Support\SupportHours;
 use App\Livewire\Admin\SupportChat as SupportChatPage;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 /**
@@ -197,3 +202,70 @@ it('is closed to roles without ticket.view', function (AdminRole $role) {
 
     Livewire::test(SupportChatPage::class)->assertForbidden();
 })->with([AdminRole::Finance, AdminRole::Verification]);
+
+it('tells her how long a person usually takes to answer (A-10)', function () {
+    supportChatAtNoon();
+    $token = verifiedPassenger('01112223344');
+
+    $this->withToken($token)->getJson('/api/v1/support/chat')->assertOk()->assertJsonPath('data.expectedReplyMinutes', 60);
+
+    PlatformSetting::query()->create(['setting_key' => 'support.expected_reply_minutes', 'setting_value' => 15, 'value_type' => 'integer']);
+
+    $this->withToken($token)->getJson('/api/v1/support/chat')->assertJsonPath('data.expectedReplyMinutes', 15);
+});
+
+it('takes a photo and what she is asking about, with or without text (A-10, D-09)', function () {
+    Storage::fake('documents');
+    supportChatAtNoon();
+    $token = verifiedPassenger('01112223344');
+
+    $this->withToken($token)->post('/api/v1/support/chat/messages', [
+        'context' => 'verification:driving_licence',
+        'image' => UploadedFile::fake()->image('licence.png', 400, 300),
+    ], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('data.body', null)
+        ->assertJsonPath('data.hasImage', true)
+        ->assertJsonPath('data.context', 'verification:driving_licence');
+
+    $this->withToken($token)->getJson('/api/v1/support/chat')
+        ->assertJsonPath('data.messages.0.hasImage', true)
+        ->assertJsonPath('data.messages.0.context', 'verification:driving_licence');
+
+    $path = SupportMessage::query()->sole()->image_path;
+
+    Storage::disk('documents')->assertExists($path);
+    expect(getimagesizefromstring(Storage::disk('documents')->get($path))['mime'])->toBe('image/jpeg');
+
+    $this->withToken($token)->postJson('/api/v1/support/chat/messages', ['context' => 'profile'])->assertStatus(422);
+    $this->withToken($token)->postJson('/api/v1/support/chat/messages', ['body' => 'Hi', 'context' => str_repeat('a', 121)])->assertStatus(422);
+});
+
+it('shows staff the context and the photo, and audits each opening and reply', function () {
+    Storage::fake('documents');
+    supportChatAtNoon();
+    $token = verifiedPassenger('01112223344');
+    $this->withToken($token)->post('/api/v1/support/chat/messages', [
+        'context' => 'verification:driving_licence',
+        'image' => UploadedFile::fake()->image('licence.jpg', 400, 300),
+    ], ['Accept' => 'application/json'])->assertCreated();
+    $message = SupportMessage::query()->sole();
+
+    actingAsAdmin(adminWithRole(AdminRole::Support));
+
+    Livewire::test(SupportChatPage::class)
+        ->assertSee(__('admin/support_chat.photo'))
+        ->call('select', $message->conversation_id)
+        ->assertSee('verification:driving_licence')
+        ->assertSeeHtml(route('admin.files.support-image', $message->id))
+        ->set('reply', 'We can see it.')
+        ->call('send')
+        ->assertHasNoErrors();
+
+    $this->get(route('admin.files.support-image', $message->id))->assertOk();
+
+    $reply = SupportMessage::query()->where('sender', 'staff')->sole();
+
+    expect(AdminAction::query()->whereIn('action', ['support.reply', 'support.view_image'])->distinct()->count('action'))->toBe(2)
+        ->and(OutboxEvent::query()->where('dedupe_key', "support_reply:{$reply->id}")->exists())->toBeTrue();
+});

@@ -40,17 +40,17 @@ final class ReplyToSupportChatAction
                 'last_message_at' => $message->created_at,
             ])->save();
 
+            if ($conversation->user !== null) {
+                Notifier::send($conversation->user, NotificationType::SupportReply, params: [
+                    'name' => strtok((string) $admin->name, ' ') ?: 'YuGo',
+                ], data: ['conversationId' => $conversation->id], dedupeKey: "support_reply:{$message->id}");
+            }
+
             return $message;
         });
 
         $message->setRelation('admin', $admin);
         SupportMessageSent::dispatch($conversation->user_id, $message);
-
-        if ($conversation->user !== null) {
-            Notifier::send($conversation->user, NotificationType::SupportReply, params: [
-                'name' => strtok((string) $admin->name, ' ') ?: 'YuGo',
-            ], data: ['conversationId' => $conversation->id]);
-        }
 
         return $message;
     }

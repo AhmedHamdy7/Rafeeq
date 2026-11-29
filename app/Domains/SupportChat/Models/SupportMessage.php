@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['conversation_id', 'sender', 'admin_id', 'body'])]
+#[Fillable(['conversation_id', 'sender', 'admin_id', 'body', 'image_path', 'context'])]
 class SupportMessage extends Model
 {
     /** @use HasFactory<SupportMessageFactory> */

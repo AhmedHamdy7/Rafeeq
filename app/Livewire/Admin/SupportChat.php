@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Domains\Admin\Enums\AdminPermission;
 use App\Domains\Admin\Models\AdminUser;
+use App\Domains\Admin\Support\AdminActionLog;
 use App\Domains\SupportChat\Actions\ReplyToSupportChatAction;
 use App\Domains\SupportChat\Enums\SupportConversationStatus;
 use App\Domains\SupportChat\Models\SupportCannedReply;
@@ -86,7 +87,9 @@ class SupportChat extends Component
 
         $this->validate(['reply' => ['required', 'string', 'max:2000']], attributes: ['reply' => __('admin/support_chat.reply')]);
 
-        $chat->reply($this->current(), $this->admin(), trim($this->reply));
+        $conversation = $this->current();
+        $chat->reply($conversation, $this->admin(), trim($this->reply));
+        AdminActionLog::record($this->admin(), 'support.reply', $conversation);
 
         $this->reply = '';
     }

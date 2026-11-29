@@ -26,6 +26,8 @@ final class SupportMessageResource extends JsonResource
                 ? (strtok((string) $this->admin?->name, ' ') ?: null)
                 : null,
             'body' => $this->body,
+            'hasImage' => $this->image_path !== null,
+            'context' => $this->context,
             // Her messages: when staff read them. Staff messages: when she read them.
             'readAt' => $this->read_at?->toIso8601String(),
             'sentAt' => $this->created_at->toIso8601String(),

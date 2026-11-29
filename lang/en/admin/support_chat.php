@@ -30,6 +30,8 @@ return [
     'closed_done' => 'Conversation closed.',
     'auto_reply' => 'Auto-reply',
     'seen' => 'Seen',
+    'photo' => 'Open the photo',
+    'about' => 'About: :context',
     'reply' => 'reply',
     'reply_placeholder' => 'Write a reply… (Enter sends, Shift+Enter for a new line)',
     'send' => 'Send',

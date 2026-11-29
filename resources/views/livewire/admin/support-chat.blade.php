@@ -42,7 +42,7 @@
                                 </span>
                                 <span class="ad-sc__preview" dir="auto">
                                     @if ($last?->sender?->value === 'staff')<span class="ad-muted">{{ __('admin/support_chat.you') }}:</span>@endif
-                                    {{ \Illuminate\Support\Str::limit((string) $last?->body, 70) }}
+                                    {{ $last?->body === null && $last?->image_path !== null ? __('admin/support_chat.photo') : \Illuminate\Support\Str::limit((string) $last?->body, 70) }}
                                 </span>
                                 <span class="ad-sc__item-meta">
                                     @if ($conversation->unread_count > 0)
@@ -98,11 +98,17 @@
                      x-data x-init="$el.scrollTop = $el.scrollHeight" x-effect="$el.scrollTop = $el.scrollHeight">
                     @foreach ($messages as $message)
                         <div wire:key="m-{{ $message->id }}" @class(['ad-sc__msg', 'is-member' => $message->sender->value === 'member', 'is-staff' => $message->sender->value === 'staff', 'is-system' => $message->sender->value === 'system'])>
-                            <div class="ad-sc__bubble" dir="auto">{{ $message->body }}</div>
+                            <div class="ad-sc__bubble" dir="auto">
+                                {{ $message->body }}
+                                @if ($message->image_path)
+                                    <a class="ad-link" style="display:block" href="{{ route('admin.files.support-image', $message->id) }}" target="_blank" rel="noopener">{{ __('admin/support_chat.photo') }}</a>
+                                @endif
+                            </div>
                             <div class="ad-sc__msg-meta">
                                 @if ($message->sender->value === 'staff') {{ $message->admin?->name }} · @endif
                                 @if ($message->sender->value === 'system') {{ __('admin/support_chat.auto_reply') }} · @endif
                                 <span class="ad-num">{{ $message->created_at->timezone('Africa/Cairo')->format('j M, H:i') }}</span>
+                                @if ($message->context) · {{ __('admin/support_chat.about', ['context' => $message->context]) }} @endif
                                 @if ($message->sender->value !== 'member' && $message->read_at) · {{ __('admin/support_chat.seen') }} @endif
                             </div>
                         </div>

@@ -9,6 +9,8 @@ use App\Domains\SupportChat\Events\SupportMessageSent;
 use App\Domains\SupportChat\Models\SupportConversation;
 use App\Domains\SupportChat\Models\SupportMessage;
 use App\Domains\SupportChat\Support\SupportHours;
+use App\Domains\SupportChat\Support\SupportImage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,9 +25,13 @@ final class SendSupportMessageAction
     /** A second auto-reply only after this long without one, so a burst of messages gets one. */
     private const int AWAY_REPLY_EVERY_HOURS = 8;
 
-    public function execute(User $user, string $body): SupportMessage
+    public function __construct(private readonly SupportImage $images) {}
+
+    public function execute(User $user, ?string $body, ?UploadedFile $image = null, ?string $context = null): SupportMessage
     {
-        return DB::transaction(function () use ($user, $body): SupportMessage {
+        $path = $image === null ? null : $this->images->store($user, $image);
+
+        return DB::transaction(function () use ($user, $body, $path, $context): SupportMessage {
             $conversation = SupportConversation::query()
                 ->where('user_id', $user->id)
                 ->where('status', SupportConversationStatus::Open->value)
@@ -39,6 +45,8 @@ final class SendSupportMessageAction
             $message = $conversation->messages()->create([
                 'sender' => SupportSender::Member,
                 'body' => $body,
+                'image_path' => $path,
+                'context' => $context,
             ]);
 
             $conversation->forceFill([

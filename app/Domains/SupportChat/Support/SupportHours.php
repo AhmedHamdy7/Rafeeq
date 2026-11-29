@@ -14,6 +14,11 @@ final class SupportHours
 {
     private const string TIMEZONE = 'Africa/Cairo';
 
+    public static function expectedReplyMinutes(): int
+    {
+        return max(1, (int) PlatformSetting::value('support.expected_reply_minutes', config('rafeeq.support.expected_reply_minutes')));
+    }
+
     public static function opensHour(): int
     {
         return max(0, min(23, (int) PlatformSetting::value('support.chat_opens_hour', config('rafeeq.support.chat_opens_hour', 9))));

@@ -43,4 +43,6 @@ return [
     'canned_delete' => 'مسح',
     'canned_delete_confirm' => 'تمسح الرد الجاهز ده؟',
     'canned_none' => 'لسه مفيش ردود جاهزة. ضيف الردود اللي بتكتبها كتير.',
+    'photo' => 'افتح الصورة',
+    'about' => 'بخصوص: :context',
 ];

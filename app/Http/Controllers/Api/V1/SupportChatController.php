@@ -71,20 +71,25 @@ final class SupportChatController extends Controller
             'messages' => SupportMessageResource::collection($messages),
             'hasMore' => $hasMore,
             'availability' => SupportHours::availability(),
+            'expectedReplyMinutes' => SupportHours::expectedReplyMinutes(),
         ]);
     }
 
     /**
-     * POST /v1/support/chat/messages {body} — 201 with the message as stored. Outside support
+     * POST /v1/support/chat/messages {body?, image?, context?} — 201 with the message as stored. Outside support
      * hours a `system` auto-reply follows, once per quiet spell, on the socket and in GET.
      */
     #[ApiErrors(ErrorCode::ValidationFailed, ErrorCode::TooManyRequests)]
     public function send(Request $request, SendSupportMessageAction $action): JsonResponse
     {
         // Input is trimmed and blank becomes null before this runs, so `required` refuses spaces.
-        $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
+        $data = $request->validate([
+            'body' => ['required_without:image', 'nullable', 'string', 'max:2000'],
+            'image' => ['sometimes', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192'],
+            'context' => ['sometimes', 'nullable', 'string', 'max:120'],
+        ]);
 
-        $message = $action->execute($request->user(), $data['body']);
+        $message = $action->execute($request->user(), $data['body'] ?? null, $request->file('image'), $data['context'] ?? null);
 
         return ApiResponse::success(new SupportMessageResource($message), status: 201);
     }
