@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use App\Domains\Group\Actions\LeaveGroupAction;
 use App\Domains\Group\Enums\GroupMemberRole;
-use App\Domains\Group\Enums\GroupMemberStatus;
 use App\Domains\Group\Models\GroupMember;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -38,14 +37,7 @@ final class GroupMemberResource extends JsonResource
             'joinedAt' => $this->joined_at?->toIso8601String(),
             'leftAt' => $this->left_at?->toIso8601String(),
 
-            /*
-             * Set only while a notice period is running, and computed from the
-             * group's own period rather than a fixed number. Everybody in the group
-             * can see it: a seat that is about to free up is the group's business.
-             */
-            'leavesOn' => $this->status === GroupMemberStatus::NoticeGiven
-                ? LeaveGroupAction::leavesOn($this->resource)->toDateString()
-                : null,
+            'leavesOn' => LeaveGroupAction::leavesOn($this->resource),
 
             // 🔒 A public first name, what has been verified, and what the numbers say.
             // Nothing else — see PersonSummary for where that line sits and why.

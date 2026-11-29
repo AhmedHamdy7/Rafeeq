@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Group;
 
 use App\Domains\Group\Actions\LeaveGroupAction;
+use App\Domains\Group\Enums\GroupLeaveReason;
 use App\Domains\Group\Enums\GroupMemberStatus;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
@@ -10,6 +11,8 @@ use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
+use App\Http\Requests\Group\LeaveGroupPreviewRequest;
+use App\Http\Requests\Group\LeaveGroupRequest;
 use App\Http\Resources\CommuteGroupResource;
 use App\Http\Resources\GroupMemberResource;
 use App\Http\Responses\ApiResponse;
@@ -68,10 +71,6 @@ final class GroupController extends Controller
                 ->where('departure_at', '>', now())
                 ->orderBy('trip_date')
                 ->limit(1),
-            // `members.commuteGroup` because the member resource reads the group's
-            // notice period to say when a leaving member's last day is; the user's
-            // stats and verifications feed PersonSummary.
-            'members.commuteGroup',
             'members.user.stats',
             'members.user.verifications',
         ]);
@@ -95,12 +94,7 @@ final class GroupController extends Controller
                 GroupMemberStatus::Active->value,
                 GroupMemberStatus::NoticeGiven->value,
             ])
-            /*
-             * `commuteGroup` as well as `user`: the resource reads the group's own
-             * `notice_period_days` to say when a leaving member's last day is, and
-             * without this that is one query per member.
-             */
-            ->with('user.stats', 'user.verifications', 'commuteGroup')
+            ->with('user.stats', 'user.verifications')
             // The driver first, then by how long they have been part of it.
             ->orderByRaw("CASE WHEN role = 'driver' THEN 0 ELSE 1 END")
             ->orderBy('joined_at')
@@ -110,31 +104,44 @@ final class GroupController extends Controller
         return ApiResponse::success(GroupMemberResource::collection($members));
     }
 
-    /**
-     * POST /v1/groups/{group}/leave — giving notice.
-     *
-     * The seats beyond the notice period are released immediately, so they can be
-     * filled while there is still time; the days inside it are kept, because the
-     * member is still travelling them.
-     */
     #[ApiErrors(
         ErrorCode::GroupDriverCannotLeave,
         ErrorCode::GroupNoticeAlreadyGiven,
         ErrorCode::GroupNotActive,
+        ErrorCode::LastRideDateInvalid,
         ErrorCode::NotFound,
     )]
-    public function leave(Request $request, string $group, LeaveGroupAction $action): JsonResponse
+    public function leavePreview(LeaveGroupPreviewRequest $request, string $group, LeaveGroupAction $action): JsonResponse
     {
-        $membership = GroupMember::query()
-            ->where('commute_group_id', $group)
+        return ApiResponse::success($action->preview($this->membership($request, $group), $request->validated('lastRideDate')));
+    }
+
+    #[ApiErrors(
+        ErrorCode::GroupDriverCannotLeave,
+        ErrorCode::GroupNoticeAlreadyGiven,
+        ErrorCode::GroupNotActive,
+        ErrorCode::LastRideDateInvalid,
+        ErrorCode::NotFound,
+    )]
+    public function leave(LeaveGroupRequest $request, string $group, LeaveGroupAction $action): JsonResponse
+    {
+        $left = $action->leave(
+            $this->membership($request, $group),
+            $request->validated('lastRideDate'),
+            GroupLeaveReason::from((string) $request->validated('reasonCode')),
+        );
+
+        return ApiResponse::success(new GroupMemberResource($left));
+    }
+
+    private function membership(Request $request, string $groupId): GroupMember
+    {
+        return GroupMember::query()
+            ->where('commute_group_id', $groupId)
             ->where('user_id', $request->user()->id)
             ->with('commuteGroup')
             ->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
-
-        $left = $action->giveNotice($membership, $request->input('reason'));
-
-        return ApiResponse::success(new GroupMemberResource($left));
     }
 
     /**

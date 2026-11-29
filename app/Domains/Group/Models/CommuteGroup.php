@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['commute_offer_id', 'name', 'min_commitment_days_per_week', 'notice_period_days'])]
+#[Fillable(['commute_offer_id', 'name', 'min_commitment_days_per_week'])]
 class CommuteGroup extends Model
 {
     /** @use HasFactory<CommuteGroupFactory> */
@@ -27,7 +27,6 @@ class CommuteGroup extends Model
             'on_time_pct' => 'decimal:2',
             'rides_together_count' => 'integer',
             'seats_open' => 'integer',
-            'notice_period_days' => 'integer',
         ];
     }
 

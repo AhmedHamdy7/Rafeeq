@@ -3,48 +3,108 @@
 namespace App\Domains\Group\Actions;
 
 use App\Domains\Booking\Actions\CancelBookingAction;
+use App\Domains\Booking\Actions\OfferSeatToWaitlistAction;
+use App\Domains\Booking\Enums\BookingActorType;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\CancelCode;
+use App\Domains\Booking\Enums\SeatOfferScope;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Group\Enums\GroupLeaveReason;
 use App\Domains\Group\Enums\GroupMemberRole;
 use App\Domains\Group\Enums\GroupMemberStatus;
 use App\Domains\Group\Models\GroupMember;
+use App\Domains\Group\Support\StopRiding;
+use App\Domains\Payment\Support\FeeSettings;
+use App\Domains\Payment\Support\PassengerFees;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
-use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Leaving the group, with the notice the group is owed.
- *
- * `commute_groups.notice_period_days` exists because a commute is a standing
- * arrangement, not a booking. A driver who planned their month around four
- * passengers should not find out on Sunday night that one of them is gone — so
- * leaving is a notice, not a switch.
- *
- * What happens immediately:
- *
- *   - the membership becomes `notice_given`, and the date it ends is fixed
- *   - bookings AFTER that date are cancelled now, so the seats go back on offer
- *     while there is still time for somebody to take them
- *   - bookings INSIDE the notice period are kept: the member is still travelling,
- *     and cancelling them would be the group leaving them rather than the reverse
- *
- * What happens on the date itself is {@see FinaliseLeavesAction}, run by a daily
- * command — a notice with nothing to complete it would leave members in
- * `notice_given` forever.
- *
- * A driver cannot leave their own group. It is not a permission problem: the group
- * exists because their commute does, and "everyone travels except the person
- * driving" is not a state to represent. Pausing or archiving the commute is the
- * operation they actually want.
- */
 final readonly class LeaveGroupAction
 {
-    public function __construct(private CancelBookingAction $cancel) {}
+    public function __construct(
+        private CancelBookingAction $cancel,
+        private OfferSeatToWaitlistAction $offerSeat,
+    ) {}
 
-    public function giveNotice(GroupMember $member, ?string $reason = null): GroupMember
+    /**
+     * @return array{ridesLeft: list<string>, lastRideDate: string|null, feePiastres: int}
+     */
+    public function preview(GroupMember $member, ?string $lastRideDate): array
+    {
+        $this->assertCanLeave($member);
+
+        $commuteIds = $this->commuteIds($member);
+        $rides = $this->rideDates((string) $member->user_id, $commuteIds);
+
+        $this->assertRide($rides, $lastRideDate);
+
+        $first = StopRiding::bookingsAfter((string) $member->user_id, $commuteIds, $lastRideDate)->first();
+
+        return [
+            'ridesLeft' => $rides,
+            'lastRideDate' => $lastRideDate === null ? null : (string) $lastRideDate,
+            'feePiastres' => $first === null ? 0 : PassengerFees::cancelPreview($first)['feePiastres'],
+        ];
+    }
+
+    public function leave(GroupMember $member, ?string $lastRideDate, GroupLeaveReason $reason): GroupMember
+    {
+        $this->assertCanLeave($member);
+
+        return DB::transaction(function () use ($member, $lastRideDate, $reason): GroupMember {
+            $commuteIds = $this->commuteIds($member);
+            $userId = (string) $member->user_id;
+
+            $this->assertRide($this->rideDates($userId, $commuteIds), $lastRideDate);
+
+            $changes = new CardChanges;
+            $freed = [];
+
+            foreach (StopRiding::bookingsAfter($userId, $commuteIds, $lastRideDate) as $index => $booking) {
+                $trip = $booking->scheduledTrip;
+                $late = $index === 0 && now()->diffInHours($trip->departure_at, absolute: false) < FeeSettings::lateCancelHours();
+
+                if ($late) {
+                    $this->cancel->byPassenger($booking, CancelCode::LeftGroup->value, notify: false, code: CancelCode::LeftGroup);
+                } else {
+                    $this->cancel->freely($booking, BookingStatus::CancelledByPassenger, BookingActorType::Passenger, $userId, CancelCode::LeftGroup->value, CancelCode::LeftGroup);
+                }
+
+                $changes->add($userId, CardKind::Booking, (string) $booking->getKey());
+                $freed[(string) $trip->commute_offer_id][Weekday::of($trip->trip_date)->value][(string) $trip->getKey()] = (int) $booking->seats_reserved;
+            }
+
+            StopRiding::endMemberships($userId, $commuteIds, $lastRideDate, $reason, $changes);
+
+            foreach ($freed as $days) {
+                foreach ($days as $trips) {
+                    $this->offerSeat->forWeekday(
+                        ScheduledTrip::query()->whereIn('id', array_keys($trips))->orderBy('trip_date')->get(),
+                        SeatOfferScope::EveryWeekday,
+                        max($trips),
+                    );
+                }
+            }
+
+            $changes->flush();
+
+            return $member->refresh();
+        });
+    }
+
+    public static function leavesOn(GroupMember $member): ?string
+    {
+        return $member->status === GroupMemberStatus::NoticeGiven ? $member->last_ride_date?->toDateString() : null;
+    }
+
+    private function assertCanLeave(GroupMember $member): void
     {
         if ($member->role === GroupMemberRole::Driver) {
             throw DomainException::of(ErrorCode::GroupDriverCannotLeave);
@@ -52,59 +112,66 @@ final readonly class LeaveGroupAction
 
         if ($member->status === GroupMemberStatus::NoticeGiven) {
             throw DomainException::of(ErrorCode::GroupNoticeAlreadyGiven, fields: [
-                'leavesOn' => [self::leavesOn($member)->toDateString()],
+                'leavesOn' => [(string) self::leavesOn($member)],
             ]);
         }
 
         if (! $member->isActive()) {
             throw DomainException::of(ErrorCode::GroupNotActive);
         }
-
-        return DB::transaction(function () use ($member, $reason): GroupMember {
-            $member->forceFill([
-                'status' => GroupMemberStatus::NoticeGiven->value,
-                'notice_given_at' => now(),
-                'removal_reason' => $reason,
-            ])->save();
-
-            $this->cancelBookingsAfter($member, self::leavesOn($member), $reason);
-
-            return $member;
-        });
     }
 
     /**
-     * The day the membership ends: the notice period counted from the moment notice
-     * was given, using the group's own figure rather than a fixed one — a school run
-     * and a work commute do not owe the same warning.
+     * @param  list<string>  $rides
      */
-    public static function leavesOn(GroupMember $member): CarbonInterface
+    private function assertRide(array $rides, ?string $lastRideDate): void
     {
-        $given = $member->notice_given_at ?? now();
-
-        return $given->copy()
-            ->addDays($member->commuteGroup->notice_period_days)
-            ->endOfDay();
-    }
-
-    /**
-     * Releases the seats the member will no longer be using, through the ordinary
-     * cancellation path so the lock, the audit event and the waiting list are all
-     * handled the one way they are handled everywhere else.
-     */
-    private function cancelBookingsAfter(GroupMember $member, CarbonInterface $leavesOn, ?string $reason): void
-    {
-        $bookings = Booking::query()
-            ->where('passenger_user_id', $member->user_id)
-            ->where('status', BookingStatus::Confirmed->value)
-            ->whereIn('scheduled_trip_id', ScheduledTrip::query()
-                ->where('commute_offer_id', $member->commuteGroup->commute_offer_id)
-                ->where('departure_at', '>', $leavesOn)
-                ->select('id'))
-            ->get();
-
-        foreach ($bookings as $booking) {
-            $this->cancel->byPassenger($booking, $reason ?? __('commute.group.left'), notify: false, code: CancelCode::LeftGroup);
+        if ($lastRideDate !== null && ! in_array($lastRideDate, $rides, true)) {
+            throw DomainException::of(ErrorCode::LastRideDateInvalid, fields: [
+                'lastRideDate' => [$lastRideDate],
+                'ridesLeft' => $rides,
+            ]);
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function commuteIds(GroupMember $member): array
+    {
+        $member->loadMissing('commuteGroup.commuteOffer');
+        $offer = $member->commuteGroup->commuteOffer;
+        $ids = [(string) $member->commuteGroup->commute_offer_id];
+
+        if ($offer === null) {
+            return $ids;
+        }
+
+        $linked = $offer->isReturn()
+            ? $offer->return_of_commute_id
+            : CommuteOffer::query()->where('return_of_commute_id', $offer->getKey())->value('id');
+
+        if ($linked !== null) {
+            $ids[] = (string) $linked;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param  list<string>  $commuteIds
+     * @return list<string>
+     */
+    private function rideDates(string $userId, array $commuteIds): array
+    {
+        /** @var Collection<int, Booking> $bookings */
+        $bookings = StopRiding::bookingsAfter($userId, $commuteIds, null);
+
+        return $bookings
+            ->map(fn (Booking $booking): string => $booking->scheduledTrip->trip_date->toDateString())
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 }

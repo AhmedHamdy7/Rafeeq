@@ -27,7 +27,6 @@ class CommuteGroupFactory extends Factory
             'on_time_pct' => 98.0,
             'rides_together_count' => 0,
             'seats_open' => 3,
-            'notice_period_days' => 7,
         ];
     }
 }

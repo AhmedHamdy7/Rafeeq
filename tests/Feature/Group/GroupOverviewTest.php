@@ -59,7 +59,7 @@ it('describes the arrangement, not a single trip', function () {
         ->assertOk()->json('data');
 
     expect($group['status'])->toBe('ACTIVE')
-        ->and($group['noticePeriodDays'])->toBe(7)
+        ->and($group)->not->toHaveKey('noticePeriodDays')
         ->and($group['minCommitmentDaysPerWeek'])->toBe(3)
         ->and($group['memberCount'])->toBe(2)
         // The rules somebody agreed to when they joined, looked up months later.
