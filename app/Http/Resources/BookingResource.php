@@ -6,9 +6,11 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Support\ChangedRide;
 use App\Domains\Booking\Support\KeepRiding;
 use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\ReturnOptions;
+use App\Domains\Card\Support\BookingCardState;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Group\Enums\GroupMemberRole;
@@ -366,6 +368,10 @@ final class BookingResource extends JsonResource
                 fn (): ?array => $this->myRating($request),
             ),
 
+            $this->mergeWhen($this->withReturnOptions && $this->relationLoaded('scheduledTrip'), fn (): array => [
+                ...ChangedRide::for($this->resource),
+                'card' => $this->card($request),
+            ]),
             'trip' => new ScheduledTripResource($this->whenLoaded('scheduledTrip')),
         ];
     }
@@ -374,6 +380,23 @@ final class BookingResource extends JsonResource
      * Worked out once per row, from what the caller loaded: the day's stops when they came with
      * the trip (a list loads them for the page), the route fallback only when the commute did.
      */
+    private function card(Request $request): array
+    {
+        $trip = $this->scheduledTrip;
+
+        if ((string) $request->user()?->id === (string) $this->driver_profile_id) {
+            return BookingCardState::forDriver($this->status, updatedAt: $this->updated_at)->toArray();
+        }
+
+        return BookingCardState::forPassenger(
+            $this->status,
+            isToday: $trip?->trip_date?->toDateString() === now('Africa/Cairo')->toDateString(),
+            displacement: ChangedRide::displacement($this->resource),
+            updatedAt: $this->updated_at,
+            pausing: ChangedRide::pausedFrom($this->resource, $trip?->commuteOffer) !== null,
+        )->toArray();
+    }
+
     private function arrivedAt(): ?CarbonImmutable
     {
         if (! in_array($this->status, [BookingStatus::Completed, BookingStatus::EndedEarly], true)) {

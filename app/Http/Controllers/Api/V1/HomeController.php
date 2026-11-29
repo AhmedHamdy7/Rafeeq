@@ -17,12 +17,14 @@ use App\Domains\Card\Support\HomePriority;
 use App\Domains\Card\Support\NextBoundary;
 use App\Domains\Card\Support\PassengerHomeCards;
 use App\Domains\Card\ValueObjects\HomeCandidate;
+use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\ComputedDeparture;
+use App\Domains\Commute\Support\DriverPause;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Support\DriverChecklist;
 use App\Domains\Geo\Models\Area;
@@ -226,6 +228,7 @@ final class HomeController extends Controller
                 'pendingRequests' => ['count' => 0, 'items' => []],
                 'waitlist' => ['count' => 0],
                 'pausedCommutes' => 0,
+                'pause' => null,
                 'pausedCommuteReasons' => [],
                 'upNext' => null,
                 'needsYouCount' => 0,
@@ -239,6 +242,14 @@ final class HomeController extends Controller
         $nextRun = $this->nextRun($request, $profile, $departures, $start, $waiting);
         $pending = $this->pendingRequests($request, $profile->user_id);
         $candidates = DriverHomeCards::candidates((string) $profile->user_id, $nextRun, $pending, $verification, $boundary);
+        $held = CommuteOffer::query()
+            ->where('driver_profile_id', $profile->user_id)
+            ->where('status', CommuteOfferStatus::Active)
+            ->where(fn ($query) => $query
+                ->where('operation', '!=', CommuteOperation::Running->value)
+                ->orWhere('intake', CommuteIntake::PausedForPause->value))
+            ->orderBy('id')
+            ->get(['id', 'direction', 'return_of_commute_id', 'intake', 'operation', 'operation_reason', 'paused_from']);
 
         return ApiResponse::success([
             'greetingName' => $request->user()->public_first_name,
@@ -252,11 +263,8 @@ final class HomeController extends Controller
             'notices' => $this->driverNotices($request, $profile),
             'pendingRequests' => $pending,
             'waitlist' => ['count' => $waiting->unique('passenger_user_id')->count()],
-            'pausedCommutes' => CommuteOffer::query()
-                ->where('driver_profile_id', $profile->user_id)
-                ->where('status', CommuteOfferStatus::Active)
-                ->where('operation', '!=', CommuteOperation::Running->value)
-                ->count(),
+            'pausedCommutes' => $held->where('operation', '!=', CommuteOperation::Running)->count(),
+            'pause' => DriverPause::summary($held),
             'pausedCommuteReasons' => $this->pausedCommuteReasons($profile),
             'unreadNotifications' => $this->unreadNotifications($request->user()->id),
 

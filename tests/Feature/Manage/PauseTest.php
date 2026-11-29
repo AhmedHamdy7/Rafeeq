@@ -189,3 +189,26 @@ it('offers the paused riders their days back first on resume and opens requests 
     requestSeat(verifiedPassenger('01100000002', device: 'pax-2'), $this->pair['going'], ['scheduledTripId' => (string) $next->id])
         ->assertStatus(201);
 });
+
+it('shows the pending pause on the driver home with the riders told, ahead of the next drive', function () {
+    $this->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->pair['going']}/pause", ['from' => $this->from])->assertOk();
+
+    $home = $this->withToken($this->driverToken)->getJson('/api/v1/driver/home')->assertOk()->json('data');
+
+    expect($home['pause']['state'])->toBe('pausing')
+        ->and($home['pause']['from'])->toBe($this->from)
+        ->and($home['pause']['toldRiders'])->toHaveCount(1)
+        ->and($home['upNext']['homeCard']['card']['reason'])->toBe('trip_pausing');
+});
+
+it('shows the passenger her pause notice on the booking', function () {
+    $this->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->pair['going']}/pause", ['from' => $this->from])->assertOk();
+
+    $booking = $this->withToken($this->paxToken)->getJson('/api/v1/bookings/'.pausePax()->id)->assertOk()->json('data');
+
+    expect($booking['pausedFrom'])->toBe($this->from)
+        ->and($booking['lastRideBeforePause']['date'])->toBe($this->before->trip_date->toDateString())
+        ->and($booking['lastRideBeforePause']['pickupLocal'])->toMatch('/^\d{2}:\d{2}$/')
+        ->and($booking['alternatives'])->toHaveKeys(['count', 'fromDate'])
+        ->and($booking['card']['reason'])->toBe('trip_pausing');
+});
