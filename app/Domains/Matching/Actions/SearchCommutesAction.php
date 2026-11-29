@@ -23,12 +23,14 @@ use App\Domains\Matching\Support\ScoreBreakdown;
 use App\Domains\Matching\Support\ScoringModel;
 use App\Domains\Matching\Support\SearchArea;
 use App\Domains\Matching\Support\SearchCriteria;
+use App\Domains\Matching\Support\SearchOfferGraph;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\Distance;
 use App\Domains\Shared\ValueObjects\WalkTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * The search engine (Chapter 5, Bible §7.2). The heart of the product.
@@ -207,30 +209,10 @@ final readonly class SearchCommutesAction
      */
     private function stageOneHardFilters(User $passenger, SearchCriteria $criteria, bool $includeFull = false, ?callable $near = null)
     {
-        return HardFilters::apply(ScheduledTrip::query(), $passenger, $criteria, $includeFull, $near)
-            // Eager-loaded because the next stages read all of it, and
-            // `preventLazyLoading` would otherwise turn this into an exception —
-            // which is exactly the N+1 it exists to catch.
-            ->with([
-                'commuteOffer.locations.place',
-                'commuteOffer.rules',
-                'commuteOffer.vehicle',
-                // The driver's USER too: the result card shows their public first
-                // name and trust level. Without it, rendering a page of results
-                // would be one query per driver — which is what
-                // `preventLazyLoading` exists to turn into a failure rather than
-                // a slow page nobody notices.
-                // `.stats` and `.verifications` feed PersonSummary: the rating, the
-                // trip count and the named verification badges the match card shows.
-                'commuteOffer.driverProfile.user.stats',
-                'commuteOffer.driverProfile.user.verifications',
-                'commuteOffer.returnCommute.weekdaySchedules',
-                'commuteOffer.returnCommute.schedule',
-                'commuteSchedule',
-            ])
+        return SearchOfferGraph::attach(HardFilters::apply(ScheduledTrip::query(), $passenger, $criteria, $includeFull, $near)
             ->orderBy('departure_at')
             ->limit(self::SCORING_LIMIT * 4)
-            ->get();
+            ->get());
     }
 
     /**
@@ -554,18 +536,27 @@ final readonly class SearchCommutesAction
      */
     private function cache(array $results, string $signature): void
     {
-        foreach ($results as $result) {
-            MatchScore::query()->updateOrCreate(
-                [
-                    'demand_signature' => $signature,
-                    'scheduled_trip_id' => $result->trip->id,
-                ],
-                [
-                    ...$result->score->toColumns(),
-                    'expires_at' => now()->addHour(),
-                ],
-            );
+        if ($results === []) {
+            return;
         }
+
+        $rows = [];
+
+        foreach ($results as $result) {
+            $rows[] = [
+                ...$result->score->toColumns(),
+                'id' => strtolower((string) Str::ulid()),
+                'demand_signature' => $signature,
+                'scheduled_trip_id' => $result->trip->id,
+                'expires_at' => now()->addHour(),
+            ];
+        }
+
+        MatchScore::query()->upsert(
+            $rows,
+            ['demand_signature', 'scheduled_trip_id'],
+            array_values(array_diff(array_keys($rows[0]), ['id', 'demand_signature', 'scheduled_trip_id'])),
+        );
     }
 
     /**

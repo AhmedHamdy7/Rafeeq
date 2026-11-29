@@ -7,6 +7,7 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteRule;
 use App\Domains\Commute\Models\CommuteSchedule;
 use App\Domains\Commute\Models\CommuteVehicleSchedule;
+use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
@@ -28,6 +29,8 @@ final class CommuteSnapshot
         'vehicleSchedule.vehicle',
         'driverProfile.user.stats',
         'driverProfile.user.verifications',
+        'returnCommute.schedule',
+        'returnCommute.weekdaySchedules',
     ];
 
     public static function offer(string $id): ?CommuteOffer
@@ -82,9 +85,19 @@ final class CommuteSnapshot
         CommuteOffer::saved($byOffer);
         CommuteOffer::deleted($byOffer);
 
-        foreach ([CommuteLocation::class, CommuteSchedule::class, CommuteRule::class, CommuteVehicleSchedule::class] as $model) {
+        foreach ([CommuteLocation::class, CommuteRule::class, CommuteVehicleSchedule::class] as $model) {
             $model::saved(fn ($row) => self::forget([(string) $row->commute_offer_id]));
             $model::deleted(fn ($row) => self::forget([(string) $row->commute_offer_id]));
+        }
+
+        $byTimes = fn (CommuteSchedule|CommuteWeekdaySchedule $row) => self::forget(array_filter([
+            (string) $row->commute_offer_id,
+            CommuteOffer::query()->whereKey($row->commute_offer_id)->value('return_of_commute_id'),
+        ]));
+
+        foreach ([CommuteSchedule::class, CommuteWeekdaySchedule::class] as $model) {
+            $model::saved($byTimes);
+            $model::deleted($byTimes);
         }
 
         Vehicle::saved(fn (Vehicle $vehicle) => self::forget(CommuteOffer::query()->where('vehicle_id', $vehicle->id)->pluck('id')));

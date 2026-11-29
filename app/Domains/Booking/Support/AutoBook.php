@@ -22,15 +22,22 @@ final class AutoBook
 
     public static function riderOf(User $passenger): bool
     {
-        $verified = UserVerification::query()
-            ->where('user_id', $passenger->id)
-            ->where('type', VerificationType::GovernmentId->value)
-            ->where('status', VerificationStatus::Approved->value)
-            ->exists();
+        $rider = User::query()
+            ->leftJoin('user_stats', 'user_stats.user_id', '=', 'users.id')
+            ->where('users.id', $passenger->id)
+            ->select('user_stats.avg_rating_as_passenger as rating')
+            ->addSelect(['verified' => UserVerification::query()
+                ->selectRaw('count(*)')
+                ->whereColumn('user_verifications.user_id', 'users.id')
+                ->where('type', VerificationType::GovernmentId->value)
+                ->where('status', VerificationStatus::Approved->value)])
+            ->toBase()
+            ->first();
 
-        $passenger->loadMissing('stats');
-        $rating = $passenger->stats?->avg_rating_as_passenger;
-
-        return self::riderQualifies($verified, $rating === null ? null : (float) $rating, BookingRules::autoBookMinRatingTenths());
+        return $rider !== null && self::riderQualifies(
+            (int) $rider->verified > 0,
+            $rider->rating === null ? null : (float) $rider->rating,
+            BookingRules::autoBookMinRatingTenths(),
+        );
     }
 }

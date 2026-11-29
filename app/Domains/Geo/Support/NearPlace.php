@@ -24,9 +24,25 @@ final class NearPlace
             return $none;
         }
 
-        $point = new Coordinate((float) $lat, (float) $lng);
-        $limit = (int) config('rafeeq.geo.near_label_metres');
-        $latReach = $limit / 111_320;
+        $near = self::closest(new Coordinate((float) $lat, (float) $lng), (int) config('rafeeq.geo.near_label_metres'));
+
+        if ($near === null) {
+            return $none;
+        }
+
+        return [
+            'nearPlaceId' => $near['place']['id'],
+            'nearLabel' => app()->getLocale() === 'en' ? $near['place']['name'] : $near['place']['nameAr'],
+            'nearDistanceMetres' => $near['metres'],
+        ];
+    }
+
+    /**
+     * @return array{place: array{id: string, name: string, nameAr: string, lat: float, lng: float}, metres: int}|null
+     */
+    public static function closest(Coordinate $point, int $withinMetres): ?array
+    {
+        $latReach = $withinMetres / 111_320;
 
         $best = null;
         $bestMetres = null;
@@ -38,21 +54,13 @@ final class NearPlace
 
             $metres = Haversine::between($point, new Coordinate($place['lat'], $place['lng']))->metres;
 
-            if ($metres <= $limit && ($bestMetres === null || $metres < $bestMetres)) {
+            if ($metres <= $withinMetres && ($bestMetres === null || $metres < $bestMetres)) {
                 $best = $place;
                 $bestMetres = $metres;
             }
         }
 
-        if ($best === null) {
-            return $none;
-        }
-
-        return [
-            'nearPlaceId' => $best['id'],
-            'nearLabel' => app()->getLocale() === 'en' ? $best['name'] : $best['nameAr'],
-            'nearDistanceMetres' => (int) $bestMetres,
-        ];
+        return $best === null ? null : ['place' => $best, 'metres' => (int) $bestMetres];
     }
 
     /**

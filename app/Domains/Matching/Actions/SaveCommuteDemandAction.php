@@ -3,7 +3,6 @@
 namespace App\Domains\Matching\Actions;
 
 use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Geo\Actions\SearchPlacesAction;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Enums\CommuteDemandStatus;
 use App\Domains\Matching\Jobs\MatchNewDemand;
@@ -30,8 +29,6 @@ use Throwable;
  */
 final readonly class SaveCommuteDemandAction
 {
-    public function __construct(private SearchPlacesAction $places) {}
-
     public function execute(User $passenger, SearchCriteria $criteria, ?PlaceLabels $labels = null): CommuteDemand
     {
         $existing = $this->duplicateOf($passenger->id, $criteria);
@@ -186,7 +183,7 @@ final readonly class SaveCommuteDemandAction
      */
     private function fillCriteria(CommuteDemand $demand, SearchCriteria $criteria, ?PlaceLabels $labels): void
     {
-        $labels = ($labels ?? new PlaceLabels)->resolved($this->places, $criteria->origin, $criteria->destination);
+        $labels = ($labels ?? new PlaceLabels)->resolved($criteria->origin, $criteria->destination);
 
         $demand->fill([
             'origin_point' => $criteria->origin,

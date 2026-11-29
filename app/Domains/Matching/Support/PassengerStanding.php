@@ -5,9 +5,9 @@ namespace App\Domains\Matching\Support;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Enums\SeatRequestStatus;
-use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\SameTimeBookings;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Identity\Models\User;
 use App\Domains\Shared\ValueObjects\DaysMask;
@@ -45,11 +45,11 @@ final class PassengerStanding
 
     /**
      * @param  Collection<int, SeatRequest>  $requests  her open requests on these commutes
-     * @param  Collection<int, Booking>  $bookings  her upcoming bookings, with their trips
+     * @param  Collection<int, ScheduledTrip>  $held
      */
     private function __construct(
         private readonly Collection $requests,
-        private readonly Collection $bookings,
+        private readonly Collection $held,
     ) {}
 
     /**
@@ -84,17 +84,26 @@ final class PassengerStanding
          * set the overlap rule (BOOK-17) is checked against when she asks, narrowed by a day either
          * side for the same reason {@see SameTimeBookings::overlapping()} narrows it.
          */
-        $bookings = Booking::query()
-            ->where('passenger_user_id', $viewer->id)
-            ->whereIn('status', self::UPCOMING_BOOKINGS)
-            ->whereIn('scheduled_trip_id', ScheduledTrip::query()
-                ->whereBetween('departure_at', [$earliest->copy()->subDay(), $latest->copy()->addDay()])
-                ->select('id'))
-            ->with('scheduledTrip.commuteOffer.driverProfile.user')
-            ->orderBy('id')
-            ->get();
+        $held = ScheduledTrip::query()
+            ->join('bookings', 'bookings.scheduled_trip_id', '=', 'scheduled_trips.id')
+            ->join('commute_offers', 'commute_offers.id', '=', 'scheduled_trips.commute_offer_id')
+            ->join('users', 'users.id', '=', 'commute_offers.driver_profile_id')
+            ->where('bookings.passenger_user_id', $viewer->id)
+            ->whereIn('bookings.status', self::UPCOMING_BOOKINGS)
+            ->whereBetween('scheduled_trips.departure_at', [$earliest->copy()->subDay(), $latest->copy()->addDay()])
+            ->orderBy('bookings.id')
+            ->get([
+                'scheduled_trips.*',
+                'bookings.id as held_booking_id',
+                'bookings.seat_request_id as held_seat_request_id',
+                'users.public_first_name as held_driver_first_name',
+                'commute_offers.route_duration_seconds as held_route_duration_seconds',
+            ])
+            ->each(fn (ScheduledTrip $trip) => $trip->setRelation('commuteOffer', (new CommuteOffer)->forceFill([
+                'route_duration_seconds' => $trip->getAttribute('held_route_duration_seconds'),
+            ])));
 
-        return new self($requests, $bookings);
+        return new self($requests, $held);
     }
 
     /**
@@ -104,10 +113,10 @@ final class PassengerStanding
      */
     public function statusFor(ScheduledTrip $trip): array
     {
-        $booking = $this->bookings->first(fn (Booking $booking): bool => $booking->scheduled_trip_id === $trip->id);
+        $mine = $this->held->first(fn (ScheduledTrip $held): bool => $held->id === $trip->id);
 
-        if ($booking !== null) {
-            return ['kind' => 'booked', 'seatRequestId' => $booking->seat_request_id, 'bookingId' => $booking->id];
+        if ($mine !== null) {
+            return ['kind' => 'booked', 'seatRequestId' => $mine->getAttribute('held_seat_request_id'), 'bookingId' => $mine->getAttribute('held_booking_id')];
         }
 
         $request = $this->requests->first(fn (SeatRequest $request): bool => self::covers($request, $trip));
@@ -127,20 +136,17 @@ final class PassengerStanding
      */
     public function overlapFor(ScheduledTrip $trip): ?array
     {
-        $clash = $this->bookings->first(fn (Booking $booking): bool => $booking->scheduledTrip !== null
-            && $booking->scheduled_trip_id !== $trip->id
-            && $booking->scheduledTrip->commute_offer_id !== $trip->commute_offer_id
-            && SameTimeBookings::overlaps($trip, $booking->scheduledTrip));
+        $theirs = $this->held->first(fn (ScheduledTrip $held): bool => $held->id !== $trip->id
+            && $held->commute_offer_id !== $trip->commute_offer_id
+            && SameTimeBookings::overlaps($trip, $held));
 
-        if ($clash === null) {
+        if ($theirs === null) {
             return null;
         }
 
-        $theirs = $clash->scheduledTrip;
-
         return [
-            'bookingId' => $clash->id,
-            'driverFirstName' => $theirs->commuteOffer?->driverProfile?->user?->public_first_name,
+            'bookingId' => $theirs->getAttribute('held_booking_id'),
+            'driverFirstName' => $theirs->getAttribute('held_driver_first_name'),
             'departureLocal' => $theirs->departure_local?->format('Y-m-d H:i:s'),
             'arrivalLocal' => self::promisedArrivalLocal($theirs),
         ];

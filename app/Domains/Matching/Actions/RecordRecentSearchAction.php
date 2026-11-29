@@ -2,7 +2,6 @@
 
 namespace App\Domains\Matching\Actions;
 
-use App\Domains\Geo\Actions\SearchPlacesAction;
 use App\Domains\Geo\Models\Area;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Models\CommuteDemand;
@@ -32,8 +31,6 @@ use Throwable;
  */
 final readonly class RecordRecentSearchAction
 {
-    public function __construct(private SearchPlacesAction $places) {}
-
     /**
      * @param  PlaceLabels|null  $labels  what she called each end (DISCOVER-8); a missing one is
      *                                    named after the nearest catalogue place
@@ -49,7 +46,7 @@ final readonly class RecordRecentSearchAction
          * it is still findable if it ever happens.
          */
         try {
-            $this->record($user, $criteria, ($labels ?? new PlaceLabels)->resolved($this->places, $criteria->origin, $criteria->destination));
+            $this->record($user, $criteria, ($labels ?? new PlaceLabels)->resolved($criteria->origin, $criteria->destination));
         } catch (Throwable $e) {
             Log::warning('A recent search could not be recorded.', [
                 'user_id' => $user->id,

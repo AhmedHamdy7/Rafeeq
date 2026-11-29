@@ -56,30 +56,45 @@ final class MatchResultResource extends JsonResource
      */
     public static function page(array $results, ?User $viewer, ?SearchCriteria $criteria = null): AnonymousResourceCollection
     {
-        $fit = $criteria === null ? null : new SearchFit($results, $viewer, $criteria);
+        return self::pages([$results], $viewer, $criteria)[0];
+    }
 
+    /**
+     * @param  list<array<int, MatchResult>>  $lists
+     * @return list<AnonymousResourceCollection>
+     */
+    public static function pages(array $lists, ?User $viewer, ?SearchCriteria $criteria = null): array
+    {
         $days = [];
 
-        foreach ($results as $result) {
-            $days[] = $result->trip;
+        foreach ($lists as $results) {
+            foreach ($results as $result) {
+                $days[] = $result->trip;
 
-            foreach ($result->otherDays as $other) {
-                $days[] = $other;
+                foreach ($result->otherDays as $other) {
+                    $days[] = $other;
+                }
             }
         }
 
         $standing = PassengerStanding::for($viewer, $days);
+        $pages = [];
 
-        $rows = [];
+        foreach ($lists as $results) {
+            $fit = $criteria === null || $results === [] ? null : new SearchFit($results, $viewer, $criteria);
+            $rows = [];
 
-        foreach ($results as $result) {
-            $row = new self($result);
-            $row->standing = $standing;
-            $row->fit = $fit;
-            $rows[] = $row;
+            foreach ($results as $result) {
+                $row = new self($result);
+                $row->standing = $standing;
+                $row->fit = $fit;
+                $rows[] = $row;
+            }
+
+            $pages[] = new AnonymousResourceCollection($rows, self::class);
         }
 
-        return new AnonymousResourceCollection($rows, self::class);
+        return $pages;
     }
 
     public function toArray(Request $request): array

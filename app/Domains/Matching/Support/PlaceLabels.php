@@ -3,7 +3,7 @@
 namespace App\Domains\Matching\Support;
 
 use App\Domains\Geo\Actions\SearchPlacesAction;
-use App\Domains\Geo\Models\Place;
+use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Shared\ValueObjects\Coordinate;
 
 /**
@@ -60,28 +60,31 @@ final readonly class PlaceLabels
      * bare coordinates is named, and only after somewhere close enough to be honest about it; past
      * that it stays null rather than naming a place she is not at.
      */
-    public function resolved(SearchPlacesAction $places, Coordinate $origin, Coordinate $destination): self
+    public function resolved(Coordinate $origin, Coordinate $destination): self
     {
         if ($this->fromGoogle) {
             return $this;
         }
 
-        $originPlace = $this->originLabel === null && $this->originPlaceId === null ? $places->nearest($origin) : null;
-        $destinationPlace = $this->destinationLabel === null && $this->destinationPlaceId === null ? $places->nearest($destination) : null;
+        $originPlace = $this->originLabel === null ? self::nameable($origin) : null;
+        $destinationPlace = $this->destinationLabel === null ? self::nameable($destination) : null;
 
         return new self(
-            originLabel: $this->originLabel ?? self::nameOf($originPlace) ?? $places->nearest($origin)?->name,
-            originPlaceId: $this->originPlaceId ?? $originPlace?->id,
-            destinationLabel: $this->destinationLabel ?? self::nameOf($destinationPlace) ?? $places->nearest($destination)?->name,
-            destinationPlaceId: $this->destinationPlaceId ?? $destinationPlace?->id,
+            originLabel: $this->originLabel ?? $originPlace['name'] ?? null,
+            originPlaceId: $this->originPlaceId ?? ($this->originLabel === null ? $originPlace['id'] ?? null : null),
+            destinationLabel: $this->destinationLabel ?? $destinationPlace['name'] ?? null,
+            destinationPlaceId: $this->destinationPlaceId ?? ($this->destinationLabel === null ? $destinationPlace['id'] ?? null : null),
             originGooglePlaceId: $this->originGooglePlaceId,
             destinationGooglePlaceId: $this->destinationGooglePlaceId,
         );
     }
 
-    private static function nameOf(?Place $place): ?string
+    /**
+     * @return array{id: string, name: string}|null
+     */
+    private static function nameable(Coordinate $point): ?array
     {
-        return $place?->name;
+        return NearPlace::closest($point, SearchPlacesAction::NAMING_RADIUS_METRES)['place'] ?? null;
     }
 
     private static function text(mixed $value): ?string

@@ -42,8 +42,10 @@ final class SearchController extends Controller
             $remember->execute($request->user(), $criteria, $request->places());
         }
 
+        [$page, $areaPage] = MatchResultResource::pages([$results, $areaMatches], $request->user(), $criteria);
+
         $response = ApiResponse::success(
-            MatchResultResource::page($results, $request->user(), $criteria),
+            $page,
             meta: [
                 'matched' => count($results),
                 'areaMatched' => count($areaMatches),
@@ -53,7 +55,7 @@ final class SearchController extends Controller
         );
 
         $payload = $response->getData(true);
-        $payload['areaMatches'] = MatchResultResource::page($areaMatches, $request->user(), $criteria)->resolve($request);
+        $payload['areaMatches'] = $areaPage->resolve($request);
 
         return $response->setData($payload);
     }
