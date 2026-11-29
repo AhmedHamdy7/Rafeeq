@@ -34,7 +34,6 @@ class UserFactory extends Factory
             'public_first_name' => fake()->firstName($gender === Gender::Woman ? 'female' : 'male'),
             'gender' => $gender,
             'date_of_birth' => fake()->dateTimeBetween('-55 years', '-18 years'),
-            'email' => fake()->unique()->safeEmail(),
             'account_status' => AccountStatus::Active,
             'profile_status' => ProfileStatus::BasicComplete,
             'registered_role' => fake()->randomElement(RegisteredRole::cases()),

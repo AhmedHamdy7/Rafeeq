@@ -10,6 +10,7 @@ use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Enums\AccountStatus;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Enums\OrgType;
+use App\Domains\Identity\Enums\PhotoStatus;
 use App\Domains\Identity\Enums\ProfileStatus;
 use App\Domains\Identity\Enums\RegisteredRole;
 use App\Domains\Matching\Models\CommuteDemand;
@@ -48,7 +49,7 @@ use Laravel\Sanctum\HasApiTokens;
  */
 #[Fillable([
     'phone_e164', 'full_name', 'public_first_name', 'profile_photo_path',
-    'gender', 'date_of_birth', 'email', 'org_type', 'organization_id',
+    'gender', 'date_of_birth', 'org_type', 'organization_id',
     'registered_role', 'preferred_language',
 ])]
 // Hidden by DEFAULT so an accidental `return $user;` can never leak them
@@ -57,7 +58,7 @@ use Laravel\Sanctum\HasApiTokens;
 // profile opts back in explicitly with ->makeVisible(), which keeps the
 // exposure decision auditable in one place instead of hoping every future
 // Resource remembers to strip them.
-#[Hidden(['gender', 'phone_e164', 'full_name', 'email', 'date_of_birth'])]
+#[Hidden(['gender', 'phone_e164', 'full_name', 'date_of_birth', 'photo_path'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -72,7 +73,9 @@ class User extends Authenticatable
     {
         return [
             'phone_verified_at' => 'datetime',
-            'email_verified_at' => 'datetime',
+            'photo_status' => PhotoStatus::class,
+            'photo_submitted_at' => 'datetime',
+            'photo_checked_at' => 'datetime',
             'date_of_birth' => 'date',
             'gender' => Gender::class,
             'account_status' => AccountStatus::class,

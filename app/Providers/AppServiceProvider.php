@@ -8,6 +8,7 @@ use App\Domains\Admin\Support\MemberDirectory;
 use App\Domains\Admin\Support\SafetyCaseQueue;
 use App\Domains\Admin\Support\TeamAlerts;
 use App\Domains\Card\Support\NextBoundary;
+use App\Domains\Card\Support\ProfileStateBumps;
 use App\Domains\Commute\Listeners\PublishAwaitingCommutes;
 use App\Domains\Commute\Support\CommuteSnapshot;
 use App\Domains\Driver\Enums\DriverProfileStatus;
@@ -187,6 +188,7 @@ class AppServiceProvider extends ServiceProvider
         PersonSnapshot::register();
         DriverChecklist::register();
         TripPageSnapshot::register();
+        ProfileStateBumps::register();
 
         Gate::define('viewPulse', fn (?object $user = null): bool => HorizonServiceProvider::staffMaySee());
 

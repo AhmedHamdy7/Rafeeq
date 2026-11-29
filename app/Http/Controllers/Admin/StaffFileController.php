@@ -96,6 +96,15 @@ final class StaffFileController extends Controller
         return $this->serve($storage, $member->profile_photo_path, null, 'member.view_photo', $member);
     }
 
+    public function uploadedPhoto(string $user, DocumentStorage $storage): Response
+    {
+        $this->authorizeTo(AdminPermission::VerificationViewDocument);
+
+        $member = User::query()->whereKey($user)->whereNotNull('photo_path')->firstOrFail();
+
+        return $this->serve($storage, (string) $member->photo_path, null, 'member.view_uploaded_photo', $member);
+    }
+
     private function serve(DocumentStorage $storage, string $path, ?string $expectedHash, string $auditAction, $subject): Response
     {
         abort_unless($storage->disk()->exists($path), 404);

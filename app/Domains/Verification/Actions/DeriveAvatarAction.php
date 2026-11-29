@@ -6,6 +6,7 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
 use App\Domains\Verification\Support\DocumentStorage;
+use App\Domains\Verification\Support\SquareJpeg;
 use Illuminate\Support\Str;
 
 /**
@@ -37,11 +38,6 @@ use Illuminate\Support\Str;
  */
 final readonly class DeriveAvatarAction
 {
-    /** Square, and large enough for a retina profile header without storing a portrait. */
-    private const int SIZE = 256;
-
-    private const int JPEG_QUALITY = 85;
-
     public function __construct(private DocumentStorage $storage) {}
 
     /**
@@ -78,7 +74,7 @@ final readonly class DeriveAvatarAction
             return null;
         }
 
-        $square = $this->square((string) $disk->get($document->file_path));
+        $square = SquareJpeg::from((string) $disk->get($document->file_path));
 
         if ($square === null) {
             return null;
@@ -104,37 +100,4 @@ final readonly class DeriveAvatarAction
      * Centre crop rather than squash: a stretched face is worse than a cropped one, and the centre
      * is where a face is in a selfie taken for verification.
      */
-    private function square(string $contents): ?string
-    {
-        $source = @imagecreatefromstring($contents);
-
-        if ($source === false) {
-            return null;
-        }
-
-        $width = imagesx($source);
-        $height = imagesy($source);
-        $edge = min($width, $height);
-
-        $canvas = imagecreatetruecolor(self::SIZE, self::SIZE);
-
-        imagecopyresampled(
-            $canvas,
-            $source,
-            0, 0,
-            (int) (($width - $edge) / 2),
-            (int) (($height - $edge) / 2),
-            self::SIZE, self::SIZE,
-            $edge, $edge,
-        );
-
-        ob_start();
-        imagejpeg($canvas, null, self::JPEG_QUALITY);
-        $encoded = (string) ob_get_clean();
-
-        imagedestroy($canvas);
-        imagedestroy($source);
-
-        return $encoded === '' ? null : $encoded;
-    }
 }

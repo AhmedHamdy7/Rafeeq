@@ -3,6 +3,7 @@
 namespace App\Domains\Verification\Support;
 
 use App\Domains\Driver\Enums\DriverProfileStatus;
+use App\Domains\Identity\Enums\PhotoStatus;
 use App\Domains\Identity\Models\User;
 
 /**
@@ -31,6 +32,10 @@ final class Avatar
      */
     public static function pathFor(User $user): ?string
     {
+        if ($user->photo_path !== null && $user->photo_status === PhotoStatus::Approved) {
+            return $user->photo_path;
+        }
+
         if ($user->profile_photo_path === null) {
             return null;
         }
@@ -45,5 +50,10 @@ final class Avatar
     public static function existsFor(User $user): bool
     {
         return self::pathFor($user) !== null;
+    }
+
+    public static function urlFor(User $user): ?string
+    {
+        return self::pathFor($user) === null ? null : url("/api/v1/users/{$user->getKey()}/avatar");
     }
 }

@@ -36,7 +36,11 @@ final class UserResource extends JsonResource
             'publicFirstName' => $this->public_first_name,
             'profilePhotoPath' => $this->profile_photo_path,
             'dateOfBirth' => $this->date_of_birth?->toDateString(),
-            'email' => $this->email,
+            'photo' => $this->photo_status === null ? null : [
+                'state' => $this->photo_status->value,
+                'rejectionReason' => $this->photo_rejection_reason,
+                'url' => $this->photo_path === null ? null : url('/api/v1/account/photo'),
+            ],
             'accountStatus' => strtoupper($this->account_status->value),
             /*
              * Why the account is on hold, in the caller's language — a category the member can

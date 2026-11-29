@@ -78,6 +78,7 @@ final class Navigation
                 ['key' => 'driver_verification', 'route' => 'admin.drivers', 'icon' => 'id', 'can' => AdminPermission::DriverView, 'badge' => 'pendingDrivers', 'tone' => 'bad'],
                 ['key' => 'identity', 'route' => 'admin.verifications', 'icon' => 'shield', 'can' => AdminPermission::VerificationView, 'badge' => 'pendingVerifications', 'tone' => 'warn'],
                 ['key' => 'replacement_cars', 'route' => 'admin.replacement-cars', 'icon' => 'swap', 'can' => AdminPermission::DriverView, 'badge' => 'pendingReplacementCars', 'tone' => 'warn'],
+                ['key' => 'profile_photos', 'route' => 'admin.profile-photos', 'icon' => 'users', 'can' => AdminPermission::VerificationView],
                 ['key' => 'reports', 'route' => 'admin.reports', 'icon' => 'flag', 'can' => AdminPermission::SafetyView],
                 ['key' => 'appeals', 'route' => 'admin.appeals', 'icon' => 'inbox', 'can' => fn (?AdminUser $admin): bool => Appeals::isAvailableTo($admin)],
                 ['key' => 'payments', 'route' => 'admin.payments', 'icon' => 'receipt', 'can' => AdminPermission::PaymentView],

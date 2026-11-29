@@ -108,6 +108,8 @@ enum ErrorCode: string
     case KeepNotAllowed = 'KEEP_NOT_ALLOWED';
     case PlaceKindTaken = 'PLACE_KIND_TAKEN';
     case TooManyDates = 'TOO_MANY_DATES';
+    case PhoneTaken = 'PHONE_TAKEN';
+    case FieldLocked = 'FIELD_LOCKED';
     case WaitAlreadyExtended = 'WAIT_ALREADY_EXTENDED';
     case RunningLateCap = 'RUNNING_LATE_CAP';
     case RunningLateTooLate = 'RUNNING_LATE_TOO_LATE';
@@ -472,6 +474,7 @@ enum ErrorCode: string
             self::CommutePaused,
             self::KeepNotAllowed,
             self::PlaceKindTaken,
+            self::PhoneTaken,
             self::CommuteNotTakingRequests,
             self::CommuteNotPausable,
             self::CommuteLive,
@@ -490,6 +493,7 @@ enum ErrorCode: string
             self::PaymentTypeNotAvailable => 422,
 
             self::TooManyDates,
+            self::FieldLocked,
             self::CommuteIncomplete,
             self::CommuteNotGoing,
             self::CommuteRouteInvalid,

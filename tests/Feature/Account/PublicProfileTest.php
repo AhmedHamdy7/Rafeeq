@@ -38,7 +38,7 @@ it('shows a driver to a passenger who has never met her', function () {
 it('never leaks the things it is not allowed to say', function () {
     $driverToken = approvedDriver();
     $driver = User::sole();
-    $driver->forceFill(['date_of_birth' => '1990-04-12', 'email' => 'nour@example.com'])->save();
+    $driver->forceFill(['date_of_birth' => '1990-04-12'])->save();
 
     $paxToken = verifiedPassenger('01099887766');
 

@@ -108,8 +108,9 @@ final readonly class DeleteAccountAction
                 'full_name' => 'deleted',
                 'public_first_name' => null,
                 'profile_photo_path' => null,
-                'email' => null,
-                'email_verified_at' => null,
+                'photo_path' => null,
+                'photo_status' => null,
+                'photo_rejection_reason' => null,
                 'date_of_birth' => null,
                 'account_status' => AccountStatus::Deleted->value,
             ])->save();

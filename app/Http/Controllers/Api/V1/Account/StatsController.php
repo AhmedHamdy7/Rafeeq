@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Account;
 
 use App\Domains\Identity\Models\UserStat;
+use App\Domains\Identity\Support\PassengerProfile;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\PersonSummary;
-use App\Http\Resources\UserStatsResource;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,12 +29,13 @@ final class StatsController extends Controller
     {
         $stats = UserStat::query()->whereKey($request->user()->id)->first();
 
-        /*
-         * A missing row is the normal state for a new account, not an error: the stats
-         * are written by a job that runs after trips complete. `UserStatsResource` reads
-         * a null into "nothing yet" rather than into zeroes, because a new passenger has
-         * no on-time rate and showing 0% would be an accusation.
-         */
-        return ApiResponse::success(new UserStatsResource($stats));
+        return ApiResponse::success(PassengerProfile::summary($request->user(), $stats));
+    }
+
+    public function record(Request $request): JsonResponse
+    {
+        $stats = UserStat::query()->whereKey($request->user()->id)->first();
+
+        return ApiResponse::success(PassengerProfile::record($request->user(), $stats));
     }
 }

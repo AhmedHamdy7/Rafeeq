@@ -110,7 +110,6 @@ it('opens a profile photo for a reviewer', function () {
 it('shows a passenger’s full data on their member profile', function () {
     $passenger = User::factory()->create([
         'full_name' => 'Salma Adel',
-        'email' => 'salma@example.com',
         'registered_role' => 'passenger',
     ]);
     actingAsAdmin(adminWithRole(AdminRole::Verification));
@@ -118,7 +117,6 @@ it('shows a passenger’s full data on their member profile', function () {
     Livewire::test(Members::class)
         ->call('open', $passenger->id)
         ->assertSee(__('admin.details.show_all'))
-        ->assertSee('salma@example.com')
         ->assertSee($passenger->phone_e164)
         ->assertSee(__('admin.details.values.passenger'))
         ->assertSee(__('admin.details.trips_as_passenger'))

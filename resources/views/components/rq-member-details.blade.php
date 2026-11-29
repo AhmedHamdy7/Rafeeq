@@ -31,8 +31,6 @@
         <div><dt>{{ __('admin.details.public_name') }}</dt><dd><bdi>{{ $member->public_first_name ?? '—' }}</bdi></dd></div>
         <div><dt>{{ __('admin.details.phone') }}</dt><dd class="ad-mono" dir="ltr">{{ $phone ?? $member->phone_e164 }}</dd></div>
         <div><dt>{{ __('admin.details.phone_verified') }}</dt><dd>{{ $date($member->phone_verified_at, 'j M Y H:i') }}</dd></div>
-        <div><dt>{{ __('admin.details.email') }}</dt><dd dir="ltr">{{ $member->email ?? '—' }}</dd></div>
-        <div><dt>{{ __('admin.details.email_verified') }}</dt><dd>{{ $date($member->email_verified_at, 'j M Y H:i') }}</dd></div>
         <div><dt>{{ __('admin.details.gender') }}</dt><dd>{{ $label($member->gender) }}</dd></div>
         <div>
             <dt>{{ __('admin.details.date_of_birth') }}</dt>

@@ -5,6 +5,7 @@ return [
     'title' => 'YuGo Operations',
 
     'nav' => [
+        'profile_photos' => 'Profile photos',
         'payments' => 'Payments',
         'escort' => 'Night escort',
         'verifications' => 'Verification',
@@ -78,6 +79,20 @@ return [
         'approved' => 'Approved :name.',
         'info_requested' => 'Asked :name for more.',
         'view_only' => 'You can see this queue but not decide on it.',
+    ],
+
+    'profile_photos' => [
+        'title' => 'Profile photos',
+        'waiting' => '{0} No photos waiting.|{1} :count photo waiting.|[2,*] :count photos waiting.',
+        'empty' => 'No photos waiting.',
+        'driver_hint' => 'Driver: approve only when the face matches the verification selfie.',
+        'passenger_hint' => 'Passenger: approve when it is a clear photo of one person.',
+        'new_photo' => 'New photo',
+        'selfie' => 'Verification selfie',
+        'approve' => 'Approve photo',
+        'reject' => 'Reject',
+        'approved' => 'Approved the photo of :name.',
+        'rejected' => 'Rejected the photo of :name.',
     ],
 
     'replacement_cars' => [

@@ -43,7 +43,7 @@ final readonly class VerifyOrganizationByEmailAction
             throw DomainException::of(ErrorCode::OrganizationEmailMismatch);
         }
 
-        return DB::transaction(function () use ($user, $organization, $email): UserVerification {
+        return DB::transaction(function () use ($user, $organization): UserVerification {
             $verification = $user->verifications()->firstOrCreate(
                 ['type' => VerificationType::Organization->value],
                 ['method' => VerificationMethod::EmailDomain->value],
@@ -61,11 +61,6 @@ final readonly class VerifyOrganizationByEmailAction
 
             $user->organization_id = $organization->id;
             $user->org_type = $organization->type->toOrgType()->value;
-            $user->email = $email;
-            // Proven by the same act that proved the organization, so recording
-            // it as unverified would leave the account unable to use an address
-            // we already trust.
-            $user->email_verified_at = now();
             $user->save();
 
             $this->recomputeTrustLevel->execute($user);

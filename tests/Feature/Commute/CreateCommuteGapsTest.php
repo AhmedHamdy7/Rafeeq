@@ -8,7 +8,6 @@ use App\Domains\Booking\Support\FreeCancel;
 use App\Domains\Commute\Actions\RenewOrEndCommuteAction;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
-use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteRule;
@@ -29,6 +28,7 @@ use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtLedger;
 use App\Domains\Payment\Support\PassengerFees;
 use App\Domains\Payment\Support\SettlementWeek;
+use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Shared\ValueObjects\Distance;
 use App\Domains\Verification\Models\UserVerification;
@@ -413,18 +413,17 @@ it('refuses Women-only from a driver who is not a woman', function () {
         ->assertJsonPath('error.code', 'WOMEN_ONLY_NOT_ALLOWED');
 });
 
-it('pauses a Women-only commute when the driver stops being a woman', function () {
+it('refuses a gender change from the app and leaves a Women-only commute running (P-43)', function () {
     $token = approvedDriver();
     $user = User::query()->whereHas('driverProfile')->sole();
     $user->forceFill(['gender' => Gender::Woman->value])->save();
     $id = publishedCommute($token);
     CommuteOffer::query()->whereKey($id)->update(['audience' => 'women_only']);
 
-    app(CompleteBasicProfileAction::class)->execute($user->fresh(), ['fullName' => 'Sam Driver', 'gender' => Gender::Man->value]);
+    expect(fn () => app(CompleteBasicProfileAction::class)->execute($user->fresh(), ['fullName' => 'Sam Driver', 'gender' => Gender::Man->value]))
+        ->toThrow(DomainException::class, 'FIELD_LOCKED');
 
-    expect(CommuteOffer::query()->whereKey($id)->sole())
-        ->operation->toBe(CommuteOperation::Stopped)
-        ->operation_reason->toBe(CommuteOperationReason::GenderReview);
+    expect(CommuteOffer::query()->whereKey($id)->sole()->operation)->toBe(CommuteOperation::Running);
 });
 
 it('renews a used commute near its end date and leaves an idle one to end', function () {

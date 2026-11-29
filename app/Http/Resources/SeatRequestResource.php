@@ -24,6 +24,7 @@ use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Shared\ValueObjects\Distance;
+use App\Domains\Verification\Support\Avatar;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -373,7 +374,7 @@ final class SeatRequestResource extends JsonResource
             'rating' => $person['rating'],
             'rides' => $person['completedTrips'],
             'onTimeRate' => $person['onTimeRate'],
-            'photoUrl' => null,
+            'photoUrl' => Avatar::urlFor($this->passenger),
         ];
     }
 

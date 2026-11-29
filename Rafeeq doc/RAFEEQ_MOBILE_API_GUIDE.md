@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **333 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **339 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**333 endpoints live** and tested, across the 47 designed screens:
+**339 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -765,6 +765,12 @@ fails if this list and the running routes ever disagree in either direction.
 | `PATCH /account/preferences` | 4.2 Account, devices, consents |
 | `PUT /account/profile/basic` | 4.2 Account, devices, consents |
 | `GET /account/stats` | 4.2 Account, devices, consents |
+| `GET /account/record` | 4.2 Account, devices, consents |
+| `GET /account/photo` | 4.2 Account, devices, consents |
+| `POST /account/photo` | 4.2 Account, devices, consents |
+| `DELETE /account/photo` | 4.2 Account, devices, consents |
+| `POST /account/phone/change` | 4.2 Account, devices, consents |
+| `POST /account/phone/verify` | 4.2 Account, devices, consents |
 | `GET /account/reliability` | 4.2 Account, devices, consents |
 | `POST /account/reliability/events/{event}/appeal` | 4.2 Account, devices, consents |
 | `POST /account/reliability/groups/{groupId}/appeal` | 4.2 Account, devices, consents |
@@ -1237,7 +1243,7 @@ server records the one in force.
 | `fullName` | **required unless you send `firstName`** | Arabic or Latin letters; spaces, `-`, `'`, `.` allowed; at least one letter. Length bounds are a platform setting. |
 | `firstName` | **required unless you send `fullName`** | ✅ **The design collects two fields, and this is the one.** Also what other members see — your screen says so: *"Only your first name and photo are shown to other members."* |
 | `lastName` | optional | Optional **even when sending `firstName`**, because a single name is a real name: somebody called only `Sara` must be able to finish signing up. |
-| `gender` | required | `woman` · `man` (AUTH-10). 🔒 Returned only to her own account (`user.gender`); never about anybody else. 🔴 **`prefer_not_to_say` is now a `422`** (F1-2). Accounts that already hold it keep working, but they are **not** women for the women-only rule: a seat request on a women-only commute answers `403 SEAT_REQUEST_WOMEN_ONLY` with **`error.fields.reason: ["GENDER_NOT_SET"]`**. On that reason, show the Woman / Man picker and send this endpoint again with the same name and the new `gender` (omit `registeredRole`). Nothing maps the old value to either answer for her. |
+| `gender` | required | 🔒 **Locked after sign-up** (P-43): a different `gender` or `dateOfBirth` on an account that has them answers `422 FIELD_LOCKED`; only the name changes here, the rest through Help. `woman` · `man` (AUTH-10). 🔒 Returned only to her own account (`user.gender`); never about anybody else. 🔴 **`prefer_not_to_say` is now a `422`** (F1-2). Accounts that already hold it keep working, but they are **not** women for the women-only rule: a seat request on a women-only commute answers `403 SEAT_REQUEST_WOMEN_ONLY` with **`error.fields.reason: ["GENDER_NOT_SET"]`**. On that reason, show the Woman / Man picker and send this endpoint again with the same name and the new `gender` (omit `registeredRole`). Nothing maps the old value to either answer for her. |
 | `registeredRole` | **optional** | `driver` · `passenger` · `both`. 🔴 Was required. Send it to finish in one step and go straight to `HOME`; omit it and the response answers `nextStep: ROLE_SELECTION`, which you satisfy with `POST /account/initial-role`. Both paths are supported — nothing breaks if you keep sending it. |
 | `dateOfBirth` | optional | **`YYYY-MM-DD`** only. Must make the person at least the minimum age (18 today — a platform setting, do not hard-code it) and no more than 120. |
 | `publicFirstName` | optional | Up to 50 characters. Defaults to the first word of `fullName`. |
@@ -1434,7 +1440,35 @@ is the normal answer, not an error worth showing.
 
 #### `GET /account/stats` — signed-in
 
-The caller's **own** numbers only. See 4.2.
+The caller's **own** numbers only. See 4.2. **The profile screen in one payload (P-36)**, ETag/`304`
+(1.14): besides `completedTripsAsPassenger`, `completedTripsAsDriver`, `ratingAsPassenger`,
+`ratingAsDriver`, `onTimeRate`, `noShowCount`, `computedAt`, it carries `ridesCount`, `rating`,
+`ridingSince` (`YYYY-MM` of her first finished ride, or `null`), `areaLabel` (her saved Home's area,
+"New Cairo"), `warningsCount`, `ratingsCount`, `owedPiastres` ("Cash · nothing owed"), `watchingCount`
+and `photo` (`{state: pending|approved|rejected, rejectionReason, url}` or `null`).
+
+#### `GET /account/record` — signed-in
+
+Her record (P-38), ETag/`304`: `{onTimeRate, window: 90, counts {rides, lateCancels, missedPickups,
+lateAtPickup}, recent[] {id, date, kind, detail, status: counted|waived|removed|disputable, disputeBy},
+ladder {priceExamplePiastres, steps[] {ordinal, kind: warning|fee, feePiastres}}}`. `ladder` prices the
+missed-pickup steps on her last ride ("on an EGP 85 ride"); `priceExamplePiastres` is `null` before her
+first ride. Dispute an item with `POST /account/warnings/{warning}/dispute` before `disputeBy`.
+
+#### `GET` · `POST` · `DELETE /account/photo` — signed-in
+
+Her profile photo (P-37, D-34). `POST` (multipart `photo`, an image up to 8 MB) answers `201`
+`{state: pending, rejectionReason: null, url}`; YuGo checks it, usually within minutes, and a driver's
+photo is checked against his verification selfie. Until it is `approved` others see initials; once
+approved, a driver sees it on her request card (`rider.photoUrl`) and it is the person object's avatar
+(`GET /users/{user}/avatar`). `GET` streams her own photo whatever its state. `DELETE` removes it.
+
+#### `POST /account/phone/change` · `POST /account/phone/verify` — active account
+
+Change the phone number (P-43). `change {phone}` sends a code to the **new** number and answers `201`
+`{challengeId, expiresInSeconds, resendAvailableInSeconds, maskedPhone}`; `409 PHONE_TAKEN` when another
+account has it. `verify {code}` answers the account (`user`) with the new `phone`. Wrong or expired codes
+answer the sign-in OTP errors.
 
 #### `GET /account/reliability` — signed-in
 
@@ -1645,7 +1679,8 @@ second attempt answers `422` with `error.fields.dispute: ["ALREADY_DISPUTED"]`; 
 | `phone` / `phoneVerified` | 🔒 **Your own only.** Never present for anybody else. |
 | `fullName` / `publicFirstName` | Same rule. |
 | `profilePhotoPath` | Storage path, and **your own only**. ✅ The display flow is settled: fetch `GET /users/{user}/avatar`, which streams the image inline. Note this field is set as soon as your selfie is approved, while the **avatar endpoint publishes a photo only for an approved driver** — so a verified passenger has a path here and still shows initials to everybody, including herself. |
-| `dateOfBirth`, `email` | Own only. |
+| `dateOfBirth` | Own only. There is no email on the account (Q-9). |
+| `photo` | Her uploaded photo: `{state, rejectionReason, url}` or `null` (P-37). |
 | `accountStatus` | `ACTIVE` · `SUSPENDED` · `PENDING_DELETION` · `DELETED`. `PENDING_DELETION` is reserved for the 30-day grace after a deletion request (not built yet); treat any value you do not know as "not active". |
 | `suspensionReason` | Present only while suspended: **one sentence, already in the request's language**, saying why in general terms (e.g. "A safety report is under review, so new bookings are paused."). Show it as written. It is a category, never the note staff wrote, and never names anybody. |
 | `suspension` | Present only while suspended: `caseNumber` (the reference the member quotes, e.g. `RF-482913`), `reasonCode` (`safety_report` · `identity_check` · `payment_issue` · `policy_breach` — for an icon or analytics, not for wording), `suspendedAt`, `reviewDueAt` (the promised "expected update" time — show it as a time, and keep showing it if it has passed rather than hiding it). `caseNumber` can be `null` only for an account suspended before holds were recorded. 🔴 **New (F1-3):** `permanent` — `false` for a suspension (stay in the app, show the banner with Appeal), `true` for a ban (`RESTRICTED_ACCOUNT`) — and `appeal`: `{canAppeal, appealBy, needsNewEvidence, appeals: [{id, attempt, status, createdAt, resolvedAt}]}`, see `POST /account/suspension/appeal`. |
@@ -6925,6 +6960,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 👤 **Backend brief, step 5: profile (P-36 → P-38, P-43, Q-9). Breaking.** `GET /account/stats` is the profile screen in one payload (ETag). **6 new endpoints:** `GET /account/record`, `GET|POST|DELETE /account/photo`, `POST /account/phone/change` and `/verify` (`409 PHONE_TAKEN`). 🔴 `email` is gone from the account (Q-9); gender and date of birth are locked after sign-up (`422 FIELD_LOCKED`). A driver sees an approved passenger photo as `rider.photoUrl`. |
 | 2026-12-02 | 🔔 **Backend brief, step 5: Activity and notification groups (A-07, A-08, P-35, P-42, D-41, BC-13). Breaking.** Inbox rows add `target {kind, id, card}` and `group`. 🔴 **Preferences are groups now**: `GET /notifications/preferences` → `sections[]` of groups; `PATCH` takes `groups[] {key, enabled}`; `422 NOTIFICATION_GROUP_LOCKED` replaces `NOTIFICATION_CATEGORY_LOCKED`; a switch governs the push, the inbox row is always written. Every request she sends writes an inbox-only `seat_request_sent`. New types `seat_moved`, `trip_live_for_you`, `way_back_live_for_you`, `trip_riders_need_near_you` (inbox only), `support_reply`, `paper_renewed`. |
 | 2026-12-02 | 🧭 **Backend brief, step 5: Rides tab (P-33, P-34).** **New `GET /rides/overview`** (`next`, `requests`, `waitingLists`, `watching`, `bookedThisWeek`, `needsYouCount`; ETag/304). Bookings add `outcome`; the history list adds `rateBy` and `warning`. |
 | 2026-12-02 | 📅 **Some dates on a seat request (Q-2).** `POST /commutes/{commute}/seat-requests` takes `dates[]` with `commitment: one_ride` (`422 TOO_MANY_DATES` over 5); one request, booked date by date on approval, full dates waitlisted. Seat requests carry `dates`. |

@@ -2,12 +2,13 @@
 
 namespace App\Domains\Identity\Actions;
 
-use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Enums\OrgType;
 use App\Domains\Identity\Enums\ProfileStatus;
 use App\Domains\Identity\Enums\RegisteredRole;
 use App\Domains\Identity\Models\User;
+use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Str;
 
 /**
@@ -49,7 +50,7 @@ final readonly class CompleteBasicProfileAction
             ? trim($firstName.' '.trim((string) ($attributes['lastName'] ?? '')))
             : trim((string) $attributes['fullName']);
 
-        $wasWoman = $user->gender === Gender::Woman;
+        $this->assertLockedFieldsUnchanged($user, $attributes);
 
         $user->fill([
             'full_name' => $fullName,
@@ -82,10 +83,6 @@ final readonly class CompleteBasicProfileAction
 
         $user->save();
 
-        if ($wasWoman && $user->gender !== Gender::Woman) {
-            app(ChangeCommuteStatusAction::class)->pauseWomenOnlyForReview((string) $user->id);
-        }
-
         /*
          * 🔴 The role is now OPTIONAL here (Feature 01 v3 makes it its own step), and this branch
          * is what keeps the change additive at the API edge.
@@ -115,6 +112,27 @@ final readonly class CompleteBasicProfileAction
      * and Latin names alike. `Str::of()` is multibyte-safe — `substr`/
      * `explode` on raw bytes would cut an Arabic name mid-character.
      */
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function assertLockedFieldsUnchanged(User $user, array $attributes): void
+    {
+        $locked = [];
+
+        if ($user->gender !== null && $user->gender !== Gender::PreferNotToSay && isset($attributes['gender']) && Gender::from((string) $attributes['gender']) !== $user->gender) {
+            $locked['gender'] = [__('errors.FIELD_LOCKED')];
+        }
+
+        if ($user->date_of_birth !== null && ($attributes['dateOfBirth'] ?? null) !== null
+            && substr((string) $attributes['dateOfBirth'], 0, 10) !== $user->date_of_birth->toDateString()) {
+            $locked['dateOfBirth'] = [__('errors.FIELD_LOCKED')];
+        }
+
+        if ($locked !== []) {
+            throw DomainException::of(ErrorCode::FieldLocked, fields: $locked);
+        }
+    }
+
     public static function firstNameOf(string $fullName): string
     {
         $first = Str::of($fullName)->trim()->explode(' ')->first();

@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Account\AccountDeletionController;
+use App\Http\Controllers\Api\V1\Account\AccountPhotoController;
 use App\Http\Controllers\Api\V1\Account\AvatarController;
 use App\Http\Controllers\Api\V1\Account\ComfortPreferenceController;
 use App\Http\Controllers\Api\V1\Account\ConsentController;
 use App\Http\Controllers\Api\V1\Account\DeviceController;
 use App\Http\Controllers\Api\V1\Account\OnboardingController;
+use App\Http\Controllers\Api\V1\Account\PhoneChangeController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
 use App\Http\Controllers\Api\V1\Account\PublicProfileController;
 use App\Http\Controllers\Api\V1\Account\ReliabilityController;
@@ -239,7 +241,13 @@ Route::prefix('v1')->group(function (): void {
          * block: what one member may know about another is the narrower summary embedded
          * in a match card or a member list, where there is a reason to see it.
          */
-        Route::get('stats', [StatsController::class, 'show']);
+        Route::get('stats', [StatsController::class, 'show'])->middleware('etag.aggregate:account_stats');
+        Route::get('record', [StatsController::class, 'record'])->middleware('etag.aggregate:account_record');
+        Route::get('photo', [AccountPhotoController::class, 'show']);
+        Route::post('photo', [AccountPhotoController::class, 'store'])->middleware('account.active');
+        Route::delete('photo', [AccountPhotoController::class, 'destroy']);
+        Route::post('phone/change', [PhoneChangeController::class, 'start'])->middleware('account.active');
+        Route::post('phone/verify', [PhoneChangeController::class, 'verify'])->middleware('account.active');
 
         /*
          * Her reliability standing, and every event behind it (Feature 03 v5).

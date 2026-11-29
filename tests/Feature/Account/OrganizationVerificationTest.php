@@ -45,18 +45,14 @@ it('grants the level immediately when the email domain matches', function () {
         ->and(User::sole()->trust_level)->toBe(2);
 });
 
-it('attaches the organization to the account and trusts the address it proved', function () {
+it('attaches the organization to the account and keeps no email (Q-9)', function () {
     verifyOrganization($this->token, $this->org->id, 'nour@smartvillage.eg')->assertOk();
 
     $user = User::sole();
 
     expect($user->organization_id)->toBe($this->org->id)
         ->and($user->org_type)->toBe(OrgType::Work)
-        ->and($user->email)->toBe('nour@smartvillage.eg')
-        // Proven by the same act that proved the organization — recording it as
-        // unverified would leave the account unable to use an address we
-        // already trust.
-        ->and($user->email_verified_at)->not->toBeNull();
+        ->and($user->getAttributes())->not->toHaveKey('email');
 });
 
 it('records the method as email_domain, not as a badge review', function () {

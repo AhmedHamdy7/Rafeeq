@@ -38,6 +38,7 @@ use App\Livewire\Admin\MemberProfile;
 use App\Livewire\Admin\Members;
 use App\Livewire\Admin\PaymentMethods;
 use App\Livewire\Admin\Payments;
+use App\Livewire\Admin\ProfilePhotos;
 use App\Livewire\Admin\ReplacementCars;
 use App\Livewire\Admin\ReportDetail;
 use App\Livewire\Admin\Reports;
@@ -149,6 +150,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('verifications', VerificationQueue::class)->name('verifications');
         Route::get('drivers', DriverApplications::class)->name('drivers');
         Route::get('replacement-cars', ReplacementCars::class)->name('replacement-cars');
+        Route::get('profile-photos', ProfilePhotos::class)->name('profile-photos');
         Route::get('members', Members::class)->name('members');
         Route::get('members/{user}', MemberProfile::class)->name('members.show');
         Route::get('vehicles', Vehicles::class)->name('vehicles');
@@ -190,6 +192,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('files/appeal-evidence/{evidence}', [StaffFileController::class, 'appealEvidence'])->name('files.appeal-evidence');
         Route::get('files/vehicle-documents/{vehicleDocument}', [StaffFileController::class, 'vehicleDocument'])->name('files.vehicle-document');
         Route::get('files/photos/{user}', [StaffFileController::class, 'photo'])->name('files.photo');
+        Route::get('files/uploaded-photos/{user}', [StaffFileController::class, 'uploadedPhoto'])->name('files.uploaded-photo');
 
         /*
          * POST, and therefore CSRF-protected. A GET sign-out can be triggered by any
