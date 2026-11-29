@@ -15,6 +15,7 @@ use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\UserVerification;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -65,18 +66,19 @@ it('reminds both sides an hour before and again ten minutes before, once each', 
     $her = bookedRider($this->driverToken, $this->commuteId, $this->tripId, '01112223344', 'pax-1');
 
     runLeavingIn($this->tripId, 55);
-    expect(app(SendTripRemindersAction::class)->sweep())->toBe(['early' => 1, 'final' => 0]);
+    expect(Arr::only(app(SendTripRemindersAction::class)->sweep(), ['early', 'final']))->toBe(['early' => 1, 'final' => 0]);
     app(SendTripRemindersAction::class)->sweep();
 
     expect(typed($her['user'], 'trip_starts_in_hour'))->toBe(1)
         ->and(typed($this->driver, 'trip_starts_in_hour'))->toBe(1);
 
     runLeavingIn($this->tripId, 8);
-    expect(app(SendTripRemindersAction::class)->sweep())->toBe(['early' => 0, 'final' => 1]);
+    expect(Arr::only(app(SendTripRemindersAction::class)->sweep(), ['early', 'final']))->toBe(['early' => 0, 'final' => 1]);
     app(SendTripRemindersAction::class)->sweep();
 
     expect(typed($her['user'], 'trip_starts_soon'))->toBe(1)
-        ->and(typed($this->driver, 'trip_starts_soon'))->toBe(1);
+        ->and(typed($this->driver, 'trip_starts_soon'))->toBe(0)
+        ->and(typed($this->driver, 'leave_now_driver'))->toBe(1);
 
     $push = Notification::query()->where('user_id', $her['user']->id)->where('type', 'trip_starts_soon')
         ->where('channel', 'in_app')->sole();

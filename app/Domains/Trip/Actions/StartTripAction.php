@@ -16,6 +16,7 @@ use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\LiveActivities;
 use App\Domains\Trip\Support\TripSettings;
 use Illuminate\Support\Facades\DB;
 
@@ -102,6 +103,8 @@ final readonly class StartTripAction
     private function tellThePassengers(ScheduledTrip $trip): void
     {
         $driverName = $trip->commuteOffer->driverProfile->user->public_first_name;
+
+        LiveActivities::queue((string) $trip->getKey());
 
         Booking::query()
             ->where('scheduled_trip_id', $trip->id)

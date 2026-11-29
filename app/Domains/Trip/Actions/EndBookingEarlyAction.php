@@ -20,6 +20,8 @@ use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\NextSafeStop;
 use App\Http\Controllers\Api\V1\Trip\TripLocationController;
 use Illuminate\Support\Facades\DB;
 
@@ -49,7 +51,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class EndBookingEarlyAction
 {
-    public function __construct(private SettleBookingAction $settle) {}
+    public function __construct(private SettleBookingAction $settle, private NextSafeStop $safeStops) {}
 
     /**
      * @param  string|null  $reason  optional, and offered rather than demanded — see the class note
@@ -79,7 +81,9 @@ final readonly class EndBookingEarlyAction
             ]);
         }
 
-        return DB::transaction(function () use ($session, $booking, $attendance, $reason): Booking {
+        $safeStop = $this->safeStops->for($booking, $session->scheduledTrip);
+
+        return DB::transaction(function () use ($session, $booking, $attendance, $reason, $safeStop): Booking {
             $attendance->forceFill(['checked_out_at' => now()])->save();
 
             ChatThreadEvents::announce($booking, ChatThreadEvents::RideCompleted, $attendance->checked_out_at);
@@ -134,7 +138,9 @@ final readonly class EndBookingEarlyAction
                 ->whereNull('reached_at')
                 ->update(['reached_at' => now()]);
 
-            $this->tellTheDriver($session, $booking);
+            $this->tellTheDriver($session, $booking, $safeStop);
+
+            LiveActivities::endBookingLater((string) $booking->getKey());
 
             return $booking->refresh();
         });
@@ -147,7 +153,7 @@ final readonly class EndBookingEarlyAction
      * to get out — handing it to the person she left would make the exit something she had to
      * justify to them. Support reads it on the booking.
      */
-    private function tellTheDriver(TripSession $session, Booking $booking): void
+    private function tellTheDriver(TripSession $session, Booking $booking, ?array $safeStop): void
     {
         $session->loadMissing('scheduledTrip.commuteOffer.driverProfile.user');
 
@@ -159,9 +165,15 @@ final readonly class EndBookingEarlyAction
 
         Notifier::send($driver, NotificationType::PassengerEndedEarly, params: [
             'name' => $booking->passenger?->public_first_name ?? '',
-        ], data: [
-            'bookingId' => $booking->getKey(),
+        ], data: array_filter([
+            'bookingId' => (string) $booking->getKey(),
             'tripId' => (string) $session->scheduled_trip_id,
-        ]);
+            'pricePiastres' => (string) $booking->price_snapshot_piastres,
+            'nextSafeStopLabel' => $safeStop['label'] ?? null,
+            'nextSafeStopEtaMinutes' => $safeStop === null ? null : (string) $safeStop['etaMinutes'],
+            'nextSafeStopLat' => $safeStop === null ? null : (string) $safeStop['lat'],
+            'nextSafeStopLng' => $safeStop === null ? null : (string) $safeStop['lng'],
+            'navigateUrl' => NextSafeStop::navigateUrl($safeStop),
+        ], fn (?string $value): bool => $value !== null), dedupeKey: "passenger_ended_early:{$booking->getKey()}");
     }
 }

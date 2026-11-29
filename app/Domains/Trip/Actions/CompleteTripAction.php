@@ -14,7 +14,6 @@ use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Identity\Models\UserStat;
 use App\Domains\Notification\Enums\NotificationType;
-use App\Domains\Notification\Support\ChatThreadEvents;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Payment\Actions\SettleBookingAction;
 use App\Domains\Safety\Support\LiveShares;
@@ -24,6 +23,7 @@ use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\LiveActivities;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -107,6 +107,7 @@ final readonly class CompleteTripAction
             $this->locations->clearCurrent($session);
 
             LiveShares::endForRun((string) $session->getKey());
+            LiveActivities::endTripLater((string) $trip->getKey());
 
             return $session;
         });
@@ -166,22 +167,14 @@ final readonly class CompleteTripAction
             ->with('passenger')
             ->get();
 
-        $checkedOut = Attendance::query()
+        $stillAboard = Attendance::query()
             ->whereIn('booking_id', $bookings->pluck('id'))
             ->whereIn('status', [AttendanceStatus::Present, AttendanceStatus::Late])
             ->whereNull('checked_out_at')
-            ->get();
+            ->pluck('booking_id')
+            ->all();
 
-        foreach ($checkedOut as $attendance) {
-            // The journey ended for everybody who was on it at the same moment.
-            $attendance->forceFill(['checked_out_at' => now()])->save();
-
-            $booking = $bookings->firstWhere('id', $attendance->booking_id);
-
-            if ($booking !== null) {
-                ChatThreadEvents::announce($booking, ChatThreadEvents::RideCompleted, $attendance->checked_out_at);
-            }
-        }
+        $bookings = $bookings->reject(fn (Booking $booking): bool => in_array($booking->id, $stillAboard, true))->values();
 
         /*
          * 🔴 And every lateness warning held back for a journey to end is delivered here, for the

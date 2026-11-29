@@ -21,7 +21,13 @@ final class SendTripReminders extends Command
     {
         $counts = $action->sweep();
 
-        $this->info(sprintf('Sent %d hour reminder(s) and %d final reminder(s).', $counts['early'], $counts['final']));
+        $this->info(sprintf(
+            'Sent %d hour reminder(s), %d final reminder(s), %d leave-now reminder(s) and %d driver leave reminder(s).',
+            $counts['early'],
+            $counts['final'],
+            $counts['leaveNow'],
+            $counts['leaveNowDriver'],
+        ));
 
         return self::SUCCESS;
     }

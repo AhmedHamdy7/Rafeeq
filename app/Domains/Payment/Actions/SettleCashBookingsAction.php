@@ -2,6 +2,7 @@
 
 namespace App\Domains\Payment\Actions;
 
+use App\Domains\Booking\Enums\CashStatus;
 use App\Domains\Booking\Enums\PaymentStatus;
 use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Trip\Enums\AttendanceStatus;
@@ -45,7 +46,8 @@ final readonly class SettleCashBookingsAction
             ->whereNull('disputed_at')
             ->whereHas('booking', fn ($booking) => $booking
                 ->where('payment_type', PaymentType::Cash->value)
-                ->where('payment_status', PaymentStatus::NotDue->value))
+                ->where('payment_status', PaymentStatus::NotDue->value)
+                ->where('cash_status', '!=', CashStatus::Unpaid->value))
             ->with('booking')
             ->chunkById(200, function ($rows) use (&$settled): void {
                 foreach ($rows as $attendance) {

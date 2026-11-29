@@ -40,6 +40,8 @@ final class DriverFees
 
     public const string DROPPED_EARLY = 'driver_dropped_early';
 
+    public const string PAYMENT_LIE = 'payment_lie';
+
     /**
      * Fees written in this transaction, waiting to be told: one message per driver per kind, not
      * one per seat — a cancelled day with four riders is one decision.

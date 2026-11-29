@@ -294,7 +294,7 @@ final readonly class SweepDelayedTripsAction
 
         $driverId = $trip->commuteOffer?->driver_profile_id;
 
-        if ($driverId !== null) {
+        if ($driverId !== null && (int) $trip->running_late_minutes === 0) {
             ReliabilityLedger::record(
                 (string) $driverId,
                 ReliabilityEventKind::DriverLate,

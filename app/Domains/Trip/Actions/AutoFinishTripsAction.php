@@ -34,7 +34,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class AutoFinishTripsAction
 {
-    public function __construct(private CompleteTripAction $complete) {}
+    public function __construct(private CompleteTripAction $complete, private CloseOpenDropOffsAction $openDropOffs) {}
 
     /**
      * How long after the promised arrival the driver is first asked.
@@ -132,6 +132,8 @@ final readonly class AutoFinishTripsAction
             $this->complete->execute($session);
             $finished++;
         }
+
+        $this->openDropOffs->sweep();
 
         return $finished;
     }

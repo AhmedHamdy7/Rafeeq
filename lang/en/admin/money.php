@@ -21,6 +21,7 @@ return [
         'payment' => 'Payment',
         'coupon' => 'Coupon',
         'fee_line' => 'Fee line',
+        'unpaid_ride' => 'Unpaid ride',
         'adjustment' => 'Adjustment',
         'write_off' => 'Write-off',
     ],

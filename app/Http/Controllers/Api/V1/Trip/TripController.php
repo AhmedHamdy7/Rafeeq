@@ -55,10 +55,10 @@ final class TripController extends Controller
     {
         $scheduled = $this->visible($request, $trip);
 
-        return ApiResponse::success(new TripSessionResource(
+        return ApiResponse::success((new TripSessionResource(
             CompleteTripAction::assertStarted($scheduled->tripSession)
                 ->load('scheduledTrip')
-        ));
+        ))->withDrive());
     }
 
     /**

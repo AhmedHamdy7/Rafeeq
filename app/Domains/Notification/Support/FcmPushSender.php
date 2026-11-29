@@ -91,22 +91,27 @@ final class FcmPushSender implements PushSender
 
     public function send(string $pushToken, string $title, string $body, array $data): void
     {
+        $this->sendMessage([
+            'token' => $pushToken,
+            'notification' => ['title' => $title, 'body' => $body],
+            'data' => (object) $data,
+            'android' => ['priority' => 'high'],
+            'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     */
+    public function sendMessage(array $message): void
+    {
         $account = $this->account();
         $project = $this->projectId ?? $account['project_id'];
 
         $response = Http::withToken($this->accessToken($account))
             ->acceptJson()
             ->timeout(10)
-            ->post("https://fcm.googleapis.com/v1/projects/{$project}/messages:send", [
-                'message' => [
-                    'token' => $pushToken,
-                    'notification' => ['title' => $title, 'body' => $body],
-                    // FCM rejects an empty array where it wants a map.
-                    'data' => (object) $data,
-                    'android' => ['priority' => 'high'],
-                    'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
-                ],
-            ]);
+            ->post("https://fcm.googleapis.com/v1/projects/{$project}/messages:send", ['message' => $message]);
 
         if ($response->successful()) {
             return;

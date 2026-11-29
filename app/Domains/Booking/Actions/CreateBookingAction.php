@@ -14,6 +14,7 @@ use App\Domains\Booking\Support\FreeCancel;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Payment\Support\FeeLines;
+use App\Domains\Payment\Support\OwedRides;
 
 /**
  * Turns an approved seat request into a booking for one day.
@@ -120,6 +121,8 @@ final readonly class CreateBookingAction
         FreeCancel::rememberAgreedPickup($booking);
 
         FeeLines::refresh($booking->passenger_user_id);
+
+        OwedRides::refreshIfOwing((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);
 
         BookingEventLog::record(
             $booking,

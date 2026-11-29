@@ -2,7 +2,9 @@
 
 namespace App\Domains\Booking\Models;
 
+use App\Domains\Booking\Enums\AttendanceAnswer;
 use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Booking\Enums\CashStatus;
 use App\Domains\Booking\Enums\PaymentStatus;
 use App\Domains\Booking\Enums\PaymentType;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -39,6 +41,11 @@ class Booking extends Model
     /** @use HasFactory<BookingFactory> */
     use HasFactory, HasUlids;
 
+    protected $attributes = [
+        'cash_status' => 'unknown',
+        'owed_rides_piastres' => 0,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -72,6 +79,12 @@ class Booking extends Model
             // The passenger's debt riding on this ride, beside the fare (PAY-16). Not fillable:
             // the ledger keeps it — see FeeLines.
             'fee_line_piastres' => 'integer',
+            'attendance_answer' => AttendanceAnswer::class,
+            'attendance_answered_at' => 'datetime',
+            'evening_check_sent_at' => 'datetime',
+            'leave_now_sent_at' => 'datetime',
+            'cash_status' => CashStatus::class,
+            'owed_rides_piastres' => 'integer',
         ];
     }
 

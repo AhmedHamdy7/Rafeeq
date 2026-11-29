@@ -6,6 +6,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Support\FreeCancel;
 use App\Domains\Trip\Enums\WarningKind;
 use App\Domains\Trip\Models\MemberWarning;
+use App\Domains\Trip\Support\RunningLate;
 use Carbon\CarbonImmutable;
 
 /**
@@ -63,6 +64,10 @@ final class PassengerFees
      */
     public static function cancelPreview(Booking $booking): array
     {
+        if (RunningLate::freesTheRider($booking)) {
+            return ['feePiastres' => 0, 'reason' => RunningLate::REASON, 'warning' => false, 'rung' => null, 'waivedIfRefilled' => false];
+        }
+
         $departure = $booking->scheduledTrip?->departure_at;
         $hoursAhead = $departure === null ? null : now()->diffInHours($departure, absolute: false);
 
@@ -85,6 +90,36 @@ final class PassengerFees
             'warning' => true,
             'rung' => $rung,
             'waivedIfRefilled' => $fee > 0,
+        ];
+    }
+
+    /**
+     * @param  array{feePiastres: int, reason: string, warning: bool, rung: int|null, waivedIfRefilled: bool}  $preview
+     * @return array{freeUntil: string|null, freeUntilLocal: string|null, percent: float, next: array{feePiastres: int, percent: float}}
+     */
+    public static function cancelTerms(Booking $booking, array $preview): array
+    {
+        $trip = $booking->scheduledTrip;
+        $freeUntil = $trip?->departure_at === null
+            ? null
+            : CarbonImmutable::instance($trip->departure_at)->subHours(FeeSettings::lateCancelHours());
+
+        $rung = $preview['rung'];
+        $nextRung = $rung === null
+            ? self::nextRung((string) $booking->passenger_user_id, WarningKind::LateCancel, CarbonImmutable::parse($trip?->trip_date ?? now()))
+            : $rung + 1;
+
+        $thisPoints = $rung === null ? 0 : self::basisPoints(WarningKind::LateCancel, $rung);
+        $nextPoints = self::basisPoints(WarningKind::LateCancel, $nextRung);
+
+        return [
+            'freeUntil' => $freeUntil?->toIso8601String(),
+            'freeUntilLocal' => $freeUntil?->setTimezone($trip?->commuteSchedule?->timezone ?? 'Africa/Cairo')->format('Y-m-d H:i:s'),
+            'percent' => $preview['feePiastres'] === 0 && $rung === null ? 0.0 : $thisPoints / 100,
+            'next' => [
+                'feePiastres' => self::amountPiastres($booking, $nextPoints),
+                'percent' => $nextPoints / 100,
+            ],
         ];
     }
 

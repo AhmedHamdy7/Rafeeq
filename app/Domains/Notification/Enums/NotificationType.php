@@ -490,6 +490,22 @@ enum NotificationType: string
 
     case LiveTripAutoShareFailed = 'live_trip_auto_share_failed';
 
+    case EveningCheck = 'evening_check';
+
+    case LeaveNow = 'leave_now';
+
+    case LeaveNowDriver = 'leave_now_driver';
+
+    case DriveTomorrow = 'drive_tomorrow';
+
+    case DriverRunningLate = 'driver_running_late';
+
+    case RiderCantComeToday = 'rider_cant_come_today';
+
+    case UnpaidReported = 'unpaid_reported';
+
+    case UnpaidDisputeDecided = 'unpaid_dispute_decided';
+
     public function category(): NotificationCategory
     {
         return match ($this) {
@@ -518,7 +534,9 @@ enum NotificationType: string
             self::DebtSuspensionWarning,
             self::DebtPaymentConfirmed,
             self::DebtPaymentRejected,
-            self::CouponIssued => NotificationCategory::Payment,
+            self::CouponIssued,
+            self::UnpaidReported,
+            self::UnpaidDisputeDecided => NotificationCategory::Payment,
 
             self::SeatRequested,
             self::WaitlistApplicationReceived,
@@ -596,6 +614,12 @@ enum NotificationType: string
             self::RatingReminder,
             self::TripStartsInHour,
             self::TripStartsSoon,
+            self::EveningCheck,
+            self::LeaveNow,
+            self::LeaveNowDriver,
+            self::DriveTomorrow,
+            self::DriverRunningLate,
+            self::RiderCantComeToday,
             self::DriverHeadingToYou,
             self::DriverArrived,
             self::CommuteStillNotStarted,

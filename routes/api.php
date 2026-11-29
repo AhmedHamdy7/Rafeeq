@@ -30,7 +30,6 @@ use App\Http\Controllers\Api\V1\Driver\CommuteController;
 use App\Http\Controllers\Api\V1\Driver\DriverApplicationController;
 use App\Http\Controllers\Api\V1\Driver\VehicleController;
 use App\Http\Controllers\Api\V1\Group\GroupAbsenceController;
-use App\Http\Controllers\Api\V1\Group\GroupAttendanceController;
 use App\Http\Controllers\Api\V1\Group\GroupController;
 use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\Notification\ChatController;
@@ -55,6 +54,7 @@ use App\Http\Controllers\Api\V1\Testing\TestingPaymentsController;
 use App\Http\Controllers\Api\V1\Testing\TestingPromptsController;
 use App\Http\Controllers\Api\V1\Testing\TestingRecordsController;
 use App\Http\Controllers\Api\V1\Testing\TestingReturnTripsController;
+use App\Http\Controllers\Api\V1\Testing\TestingRideDayController;
 use App\Http\Controllers\Api\V1\Testing\TestingSafetyController;
 use App\Http\Controllers\Api\V1\Testing\TestingScenarioController;
 use App\Http\Controllers\Api\V1\Testing\TestingStatesController;
@@ -63,7 +63,9 @@ use App\Http\Controllers\Api\V1\Testing\TestingToolsController;
 use App\Http\Controllers\Api\V1\Testing\TestingTripsController;
 use App\Http\Controllers\Api\V1\Testing\TestingUndoController;
 use App\Http\Controllers\Api\V1\Trip\AttendanceController;
+use App\Http\Controllers\Api\V1\Trip\DriveDayController;
 use App\Http\Controllers\Api\V1\Trip\DriverTripController;
+use App\Http\Controllers\Api\V1\Trip\LiveActivityController;
 use App\Http\Controllers\Api\V1\Trip\NavigationRouteController;
 use App\Http\Controllers\Api\V1\Trip\TripController;
 use App\Http\Controllers\Api\V1\Trip\TripLocationController;
@@ -177,6 +179,10 @@ Route::prefix('v1')->group(function (): void {
         Route::post('pickup-requests/{pickupRequest}/expire', [TestingStatesController::class, 'expirePickupRequest']);
         Route::post('seat-requests/{seatRequest}/close', [TestingStatesController::class, 'closeSeatRequest']);
         Route::post('seat-requests/{seatRequest}/expire-now', [TestingStatesController::class, 'expireSeatRequestNow']);
+        Route::post('attendance/evening-check/run', [TestingRideDayController::class, 'eveningCheck']);
+        Route::post('trips/{trip}/leave-reminders/run', [TestingRideDayController::class, 'leaveReminders']);
+        Route::post('clock/plate-day', [TestingRideDayController::class, 'plateDay']);
+        Route::post('debt/entries/{entry}/appeal/decide', [TestingRideDayController::class, 'decideUnpaid']);
         Route::patch('account/fields', [TestingStatesController::class, 'accountFields']);
         Route::post('commutes/{commute}/pause', [TestingStatesController::class, 'pauseCommute']);
         Route::delete('commutes/{commute}/pause', [TestingStatesController::class, 'resumeCommute']);
@@ -736,6 +742,8 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('bookings/{booking}/cancel', [BookingController::class, 'cancel']);
         // TRIPS-18: what cancelling her seat now would cost her, before she confirms.
         Route::get('bookings/{booking}/cancel-preview', [BookingController::class, 'cancelPreview']);
+        Route::post('bookings/{booking}/attendance', [BookingController::class, 'attendance'])->middleware('idempotent');
+        Route::post('bookings/{booking}/skip', [BookingController::class, 'skip'])->middleware('idempotent');
         // TRIPS-17: her note to her driver about where she waits.
         Route::patch('bookings/{booking}/pickup-note', [BookingController::class, 'updatePickupNote']);
 
@@ -747,6 +755,7 @@ Route::prefix('v1')->group(function (): void {
          * flow that needed the driver's agreement would need it from the person she may be getting
          * away from. Her access to the car's live position ends with the booking.
          */
+        Route::get('bookings/{booking}/end-early-preview', [BookingController::class, 'endEarlyPreview']);
         Route::post('bookings/{booking}/end-early', [BookingController::class, 'endEarly']);
 
         /*
@@ -920,9 +929,6 @@ Route::prefix('v1')->group(function (): void {
         Route::get('groups/{group}/members', [GroupController::class, 'members']);
         Route::post('groups/{group}/leave', [GroupController::class, 'leave']);
 
-        Route::get('groups/{group}/attendance', [GroupAttendanceController::class, 'index']);
-        Route::post('groups/{group}/attendance', [GroupAttendanceController::class, 'store']);
-
         Route::get('groups/{group}/absences', [GroupAbsenceController::class, 'index']);
         Route::post('groups/{group}/absences', [GroupAbsenceController::class, 'store']);
         Route::delete('groups/{group}/absences/{absence}', [GroupAbsenceController::class, 'destroy']);
@@ -941,6 +947,15 @@ Route::prefix('v1')->group(function (): void {
         Route::post('trips/{trip}/start', [TripController::class, 'start'])->middleware('idempotent');
         Route::post('trips/{trip}/status', [TripController::class, 'advance']);
         Route::post('trips/{trip}/complete', [TripController::class, 'complete']);
+        Route::get('driver/trips/{trip}/plan', [DriveDayController::class, 'plan']);
+        Route::post('bookings/{booking}/live-activity', [LiveActivityController::class, 'storeForBooking']);
+        Route::delete('bookings/{booking}/live-activity', [LiveActivityController::class, 'destroyForBooking']);
+        Route::post('trips/{trip}/live-activity', [LiveActivityController::class, 'storeForTrip']);
+        Route::delete('trips/{trip}/live-activity', [LiveActivityController::class, 'destroyForTrip']);
+        Route::get('trips/{trip}/running-late-preview', [DriveDayController::class, 'runningLatePreview']);
+        Route::post('trips/{trip}/running-late', [DriveDayController::class, 'runningLate'])->middleware('idempotent');
+        Route::post('trips/{trip}/cash', [DriveDayController::class, 'cash']);
+        Route::post('bookings/{booking}/unpaid-report', [DriveDayController::class, 'unpaidReport']);
 
         /*
          * "Still driving" (Feature 03 v5): pushes back the moment a run she has not closed would
@@ -1022,6 +1037,7 @@ Route::prefix('v1')->group(function (): void {
          */
         Route::get('trips/{trip}/wait-timers', [WaitTimerController::class, 'index']);
         Route::post('trips/{trip}/wait-timers', [WaitTimerController::class, 'store']);
+        Route::post('trips/{trip}/wait-timers/{booking}/extend', [WaitTimerController::class, 'extend']);
 
         /*
          * Where the car is (Chapter 8, Live Location).
@@ -1039,6 +1055,7 @@ Route::prefix('v1')->group(function (): void {
          * Trip chat (Phase 12, Chapter 11). In the active + verified tier with the bookings
          * themselves: a member on hold keeps their inbox but not new messages.
          */
+        Route::get('chat/quick-replies', [ChatController::class, 'quickReplies']);
         Route::get('bookings/{booking}/messages', [ChatController::class, 'index']);
         Route::post('bookings/{booking}/messages', [ChatController::class, 'store'])
             ->middleware('throttle:chat-messages');

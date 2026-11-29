@@ -6,6 +6,7 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\CancelCode;
 use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Support\KeepRiding;
 use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\ReturnOptions;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
@@ -19,6 +20,9 @@ use App\Domains\Safety\Support\OtherParty;
 use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Support\AttendanceDisputes;
 use App\Domains\Trip\Support\DriverDelay;
+use App\Domains\Trip\Support\RideDayTimes;
+use App\Domains\Trip\Support\RunningLate;
+use App\Domains\Trip\Support\TripPlan;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -148,7 +152,7 @@ final class BookingResource extends JsonResource
                     && $this->scheduledTrip?->relationLoaded('commuteOffer')
                     && $this->scheduledTrip->commuteOffer?->relationLoaded('vehicle'),
                 fn (): ?array => $this->status->grantsExactDetails()
-                    ? JourneyCard::vehicle($this->scheduledTrip->commuteOffer, $this->status)
+                    ? JourneyCard::vehicle($this->scheduledTrip->commuteOffer, $this->status, $this->scheduledTrip, (string) $this->id)
                     : null,
             ),
 
@@ -249,6 +253,30 @@ final class BookingResource extends JsonResource
             'feeLinePiastres' => (int) $this->fee_line_piastres,
             // What it is for, as a stable code (`no_show`, `late_cancel`, `credit`, …), or null.
             'feeLineReason' => $this->fee_line_reason,
+            'owedRidesPiastres' => (int) $this->owed_rides_piastres,
+            'amountToPayPiastres' => TripPlan::amountToPay($this->resource),
+            'cashStatus' => $this->cash_status->value,
+            'attendanceAnswer' => $this->attendance_answer?->value,
+            'runningLate' => $this->when(
+                $this->resource->relationLoaded('scheduledTrip') && $this->scheduledTrip !== null,
+                fn (): ?array => RunningLate::forBooking($this->resource, $this->scheduledTrip),
+            ),
+            'arrivedAt' => $this->when(
+                $this->resource->relationLoaded('attendance'),
+                fn (): ?string => $this->arrivedAt()?->toIso8601String(),
+            ),
+            'arrivedAtLocal' => $this->when(
+                $this->resource->relationLoaded('attendance') && $this->resource->relationLoaded('scheduledTrip'),
+                fn (): ?string => $this->scheduledTrip === null ? null : RideDayTimes::local($this->scheduledTrip, $this->arrivedAt()),
+            ),
+            'arrivalDeltaMinutes' => $this->when(
+                $this->resource->relationLoaded('attendance') && $this->resource->relationLoaded('scheduledTrip'),
+                fn (): ?int => $this->arrivalDeltaMinutes(),
+            ),
+            'keepRiding' => $this->when(
+                $this->withReturnOptions && $this->resource->relationLoaded('scheduledTrip') && $request->user()?->id === $this->passenger_user_id,
+                fn (): ?array => KeepRiding::for($this->resource),
+            ),
 
             'noShow' => $this->when(
                 $this->resource->relationLoaded('attendance')
@@ -346,6 +374,29 @@ final class BookingResource extends JsonResource
      * Worked out once per row, from what the caller loaded: the day's stops when they came with
      * the trip (a list loads them for the page), the route fallback only when the commute did.
      */
+    private function arrivedAt(): ?CarbonImmutable
+    {
+        if (! in_array($this->status, [BookingStatus::Completed, BookingStatus::EndedEarly], true)) {
+            return null;
+        }
+
+        $out = $this->attendance?->checked_out_at;
+
+        return $out === null ? null : CarbonImmutable::instance($out);
+    }
+
+    private function arrivalDeltaMinutes(): ?int
+    {
+        $arrived = $this->arrivedAt();
+        $promised = $this->scheduledTrip?->promised_arrival_at ?? $this->scheduledTrip?->estimated_arrival_at;
+
+        if ($arrived === null || $promised === null) {
+            return null;
+        }
+
+        return (int) round(CarbonImmutable::instance($promised)->diffInSeconds($arrived, absolute: false) / 60);
+    }
+
     private function cancelCode(): ?CancelCode
     {
         return CancelCode::of($this->resource);

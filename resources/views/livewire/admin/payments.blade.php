@@ -215,7 +215,7 @@
                         · <span class="ad-num">{{ $dispute->booking?->scheduledTrip?->trip_date?->toDateString() }}</span>
                     </div>
                     <div class="ad-muted" style="font-size:12.5px">{{ __('admin.payments.dispute_marked', ['at' => $dispute->confirmed_at?->toDayDateTimeString() ?? '—', 'gps' => $dispute->gps_confidence === null ? '—' : $dispute->gps_confidence]) }}</div>
-                    <p style="margin:8px 0 0;white-space:pre-line" dir="auto">{{ $dispute->dispute_reason }}</p>
+                    <p style="margin:8px 0 0;white-space:pre-line" dir="auto">{{ trans()->has('admin.payments.dispute_reasons.'.$dispute->dispute_reason) ? __('admin.payments.dispute_reasons.'.$dispute->dispute_reason) : $dispute->dispute_reason }}@if ($dispute->dispute_passenger_note) — {{ $dispute->dispute_passenger_note }}@endif</p>
                     @if ($mayAct)
                         @if ($deciding === $dispute->booking_id)
                             <div class="ad-confirm">
@@ -242,6 +242,34 @@
                                 <button type="button" class="ad-btn ad-btn--sm" wire:click="openAppeal('{{ $dispute->booking_id }}')">{{ __('admin.payments.decide') }}</button>
                             </div>
                         @endif
+                    @endif
+                </div>
+            </x-admin.card>
+        @endforeach
+    </div>
+
+    <div class="ad-section-label">{{ __('admin.payments.unpaid_title') }}</div>
+    <div class="ad-stack">
+        @if ($unpaid->isEmpty())
+            <x-admin.card flush><x-admin.state kind="empty" :title="__('admin.payments.no_unpaid')" /></x-admin.card>
+        @endif
+
+        @foreach ($unpaid as $ride)
+            <x-admin.card flush wire:key="unpaid-{{ $ride->id }}">
+                <div class="ad-card__body">
+                    <div style="font-weight:700">
+                        <bdi>{{ $ride->passenger?->public_first_name ?? '—' }}</bdi>
+                        · <bdi>{{ $ride->driver?->public_first_name ?? '—' }}</bdi>
+                        · <span class="ad-num">{{ $ride->booking?->scheduledTrip?->trip_date?->toDateString() }}</span>
+                        · <span class="ad-num">EGP {{ number_format($ride->amount_piastres / 100, 2) }}</span>
+                    </div>
+                    <div class="ad-muted" style="font-size:12.5px">{{ __('admin.payments.unpaid_answer_by', ['at' => $ride->answer_by?->toDayDateTimeString() ?? '—']) }}</div>
+                    <p style="margin:8px 0 0;white-space:pre-line" dir="auto">{{ $ride->dispute_note }}</p>
+                    @if ($mayAct)
+                        <div class="ad-row" style="margin-block-start:12px">
+                            <button type="button" class="ad-btn ad-btn--primary ad-btn--sm" wire:click="decideUnpaid('{{ $ride->id }}', true)">{{ __('admin.payments.unpaid_overturn') }}</button>
+                            <button type="button" class="ad-btn ad-btn--sm" wire:click="decideUnpaid('{{ $ride->id }}', false)">{{ __('admin.payments.unpaid_uphold') }}</button>
+                        </div>
                     @endif
                 </div>
             </x-admin.card>

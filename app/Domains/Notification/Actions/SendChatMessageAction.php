@@ -13,6 +13,7 @@ use App\Domains\Notification\Models\Message;
 use App\Domains\Notification\Support\ChatWindow;
 use App\Domains\Notification\Support\ContactInfoDetector;
 use App\Domains\Notification\Support\Notifier;
+use App\Domains\Notification\Support\QuickReplies;
 use App\Domains\Safety\Models\BlockedUser;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
@@ -57,12 +58,23 @@ final readonly class SendChatMessageAction
     /**
      * A message on a confirmed booking.
      */
-    public function onBooking(User $sender, Booking $booking, string $body): Message
+    public function onBooking(User $sender, Booking $booking, string $body, ?string $quickReplyKey = null): Message
     {
         $recipientId = self::otherParty($booking, $sender);
 
         if (! ChatWindow::isOpen($booking)) {
             throw self::notOpen($booking);
+        }
+
+        if ($quickReplyKey !== null) {
+            $context = QuickReplies::contextFor($quickReplyKey);
+
+            if ($context === null || ! QuickReplies::mayUse($context, $booking, (string) $sender->id)) {
+                throw DomainException::of(ErrorCode::ValidationFailed, fields: ['quickReplyKey' => ['UNKNOWN_QUICK_REPLY']]);
+            }
+
+            $recipient = User::query()->findOrFail($recipientId);
+            $body = QuickReplies::render($quickReplyKey, $booking, $recipient->preferred_language ?: (string) config('app.locale'));
         }
 
         return $this->deliver(
@@ -74,6 +86,7 @@ final readonly class SendChatMessageAction
             ['bookingId' => $booking->id],
             $booking,
             fn (): DomainException => self::notOpen($booking),
+            $quickReplyKey,
         );
     }
 
@@ -124,6 +137,7 @@ final readonly class SendChatMessageAction
         array $data,
         Model $lock,
         Closure $refusal,
+        ?string $quickReplyKey = null,
     ): Message {
         /*
          * 🔒 Blocked in either direction, answered with the caller's OWN `CHAT_NOT_OPEN` — byte for
@@ -138,14 +152,14 @@ final readonly class SendChatMessageAction
 
         // After the window and block checks: telling somebody their number is not allowed in a
         // conversation that is closed would answer a question they could not have asked.
-        if (ContactInfoDetector::contains($body)) {
+        if ($quickReplyKey === null && ContactInfoDetector::contains($body)) {
             throw DomainException::of(ErrorCode::ChatContactInfoNotAllowed, fields: [
                 'body' => [__('errors.'.ErrorCode::ChatContactInfoNotAllowed->value)],
             ]);
         }
 
         return DB::transaction(function () use (
-            $sender, $recipientId, $body, $context, $extra, $data, $lock
+            $sender, $recipientId, $body, $context, $extra, $data, $lock, $quickReplyKey
         ): Message {
             // Locked so two first messages at once do not create two conversations.
             $lock->newQuery()->whereKey($lock->getKey())->lockForUpdate()->first();
@@ -163,6 +177,7 @@ final readonly class SendChatMessageAction
             ]);
             // Always false from here on — a message that contains it is refused above.
             $message->contains_contact_info = false;
+            $message->quick_reply_key = $quickReplyKey;
             $message->save();
 
             /*

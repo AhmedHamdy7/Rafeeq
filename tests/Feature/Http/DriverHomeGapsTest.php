@@ -105,7 +105,8 @@ it('publishes the phase for each moment of the run', function (int $minutes, str
     expect(driverHome()['nextRun']['phase'])->toBe($phase);
 })->with([
     [130, 'scheduled'],
-    [25, 'starting_soon'],
+    [25, 'scheduled'],
+    [12, 'starting_soon'],
     [-1, 'not_started'],
     [-10, 'late'],
 ]);

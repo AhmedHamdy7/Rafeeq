@@ -89,6 +89,19 @@ final class SettingsCatalogue
         'trip.start_window_minutes' => ['group' => 'trip', 'min' => 15, 'max' => 240, 'unit' => 'minutes'],
         'trip.driver_starting_soon_minutes' => ['group' => 'trip', 'min' => 5, 'max' => 120, 'unit' => 'minutes'],
         'trip.wait_grace_seconds' => ['group' => 'trip', 'min' => 60, 'max' => 900, 'unit' => 'seconds'],
+        'trip.leave_now_buffer_minutes' => ['group' => 'trip', 'min' => 0, 'max' => 30, 'unit' => 'minutes'],
+        'trip.wait_extend_seconds' => ['group' => 'trip', 'min' => 30, 'max' => 600, 'unit' => 'seconds'],
+        'trip.running_late_max_minutes' => ['group' => 'trip', 'min' => 5, 'max' => 120, 'unit' => 'minutes'],
+        'trip.dropoff_geofence_meters' => ['group' => 'trip', 'min' => 30, 'max' => 1_000, 'unit' => 'meters'],
+        'trip.dropoff_dwell_seconds' => ['group' => 'trip', 'min' => 5, 'max' => 600, 'unit' => 'seconds'],
+        'trip.safe_stop_max_meters' => ['group' => 'trip', 'min' => 200, 'max' => 10_000, 'unit' => 'meters'],
+        'trip.live_activity_min_interval_seconds' => ['group' => 'trip', 'min' => 5, 'max' => 300, 'unit' => 'seconds'],
+        'trip.live_activity_min_eta_change_minutes' => ['group' => 'trip', 'min' => 1, 'max' => 30, 'unit' => 'minutes'],
+        'trip.open_dropoff_close_hours' => ['group' => 'trip', 'min' => 1, 'max' => 24, 'unit' => 'hours'],
+        'attendance.evening_check_hour' => ['group' => 'attendance', 'min' => 12, 'max' => 23, 'unit' => 'hour_of_day'],
+        'attendance.driver_summary_hour' => ['group' => 'attendance', 'min' => 12, 'max' => 23, 'unit' => 'hour_of_day'],
+        'fees.unpaid_dispute_answer_days' => ['group' => 'fees', 'min' => 1, 'max' => 14, 'unit' => 'days'],
+        'debt.unpaid_ride_settle_days' => ['group' => 'debt', 'min' => 1, 'max' => 60, 'unit' => 'days'],
         // The "+2 min" extension is gone (TRIP-11): every passenger gets the same grace.
         'trip.arrival_radius_meters' => ['group' => 'trip', 'min' => 50, 'max' => 1_000, 'unit' => 'meters'],
         // How far along the route past her stop the car must be before "the driver drove past her".
@@ -131,6 +144,7 @@ final class SettingsCatalogue
         // Below the driver-cancel free window (16 h): the mid-notice row is "10–16 h".
         'reliability.late_cancellation_hours' => ['group' => 'reliability', 'min' => 1, 'max' => 15, 'unit' => 'hours'],
         'reliability.weights.driver_no_show' => ['group' => 'reliability', 'min' => 0, 'max' => 50, 'unit' => 'score_points'],
+        'reliability.weights.driver_false_unpaid_report' => ['group' => 'reliability', 'min' => 0, 'max' => 50, 'unit' => 'score_points'],
         'reliability.weights.passenger_no_show' => ['group' => 'reliability', 'min' => 0, 'max' => 50, 'unit' => 'score_points'],
         'reliability.weights.driver_cancel_short_notice' => ['group' => 'reliability', 'min' => 0, 'max' => 50, 'unit' => 'score_points'],
         'reliability.weights.driver_cancel_mid_notice' => ['group' => 'reliability', 'min' => 0, 'max' => 50, 'unit' => 'score_points'],

@@ -9,6 +9,9 @@ use App\Domains\Trip\Enums\WaitTimerOutcome;
 use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Models\TripWaitTimer;
 use App\Domains\Trip\Support\DriverArrivalNotice;
+use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\RideDaySettings;
+use App\Domains\Trip\Support\TripPlan;
 use App\Domains\Trip\Support\TripSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -89,12 +92,43 @@ final readonly class WaitTimerAction
          */
         DriverArrivalNotice::send($session, $booking);
 
+        LiveActivities::queue((string) $session->scheduled_trip_id);
+
         return $timer;
     }
 
     /**
      * She came. Closed by the check-in, not by its own endpoint.
      */
+    public function extend(TripSession $session, Booking $booking): TripWaitTimer
+    {
+        $this->assertUnderway($session);
+
+        return DB::transaction(function () use ($session, $booking): TripWaitTimer {
+            $timer = TripWaitTimer::query()
+                ->where('trip_session_id', $session->id)
+                ->where('booking_id', $booking->id)
+                ->whereNull('outcome')
+                ->latest('started_at')
+                ->lockForUpdate()
+                ->first() ?? throw DomainException::of(ErrorCode::NoArrivalMarked);
+
+            if ((int) $timer->extended_seconds > 0 || $timer->extended_at !== null) {
+                throw DomainException::of(ErrorCode::WaitAlreadyExtended, fields: [
+                    'expiresAt' => [$timer->expiresAt()->toIso8601String()],
+                ]);
+            }
+
+            $timer->extended_seconds = RideDaySettings::waitExtendSeconds();
+            $timer->extended_at = now();
+            $timer->save();
+
+            TripPlan::bump((string) $session->scheduled_trip_id);
+
+            return $timer;
+        });
+    }
+
     public function arrived(TripSession $session, Booking $booking): ?TripWaitTimer
     {
         return $this->close($session, $booking, WaitTimerOutcome::Arrived);

@@ -35,7 +35,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class DisputeAttendanceAction
 {
-    public function execute(Booking $booking, string $reason): Attendance
+    public function execute(Booking $booking, string $reason, ?string $note = null): Attendance
     {
         $attendance = Attendance::query()->whereKey($booking->id)->first()
             ?? throw DomainException::of(ErrorCode::AttendanceNotDisputable, fields: [
@@ -67,13 +67,14 @@ final readonly class DisputeAttendanceAction
             ]);
         }
 
-        return DB::transaction(function () use ($attendance, $booking, $reason): Attendance {
+        return DB::transaction(function () use ($attendance, $booking, $reason, $note): Attendance {
             $attendance->forceFill([
                 'disputed_at' => now(),
                 // In the passenger's own words. A code would make a reviewer guess what
                 // happened from a category, and "I couldn't get to the car" and "she
                 // never came" are the same category and opposite cases.
                 'dispute_reason' => $reason,
+                'dispute_passenger_note' => $note === null ? null : mb_substr($note, 0, 255),
             ])->save();
 
             /*

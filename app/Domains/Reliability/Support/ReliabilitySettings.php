@@ -64,6 +64,11 @@ final class ReliabilitySettings
         return self::weight(self::get('reliability.weights.driver_late'));
     }
 
+    public static function driverFalseUnpaidReport(): int
+    {
+        return self::weight(self::get('reliability.weights.driver_false_unpaid_report'));
+    }
+
     public static function passengerLate(): int
     {
         return self::weight(self::get('reliability.weights.passenger_late'));

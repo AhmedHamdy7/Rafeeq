@@ -92,7 +92,7 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
     private const array MINUTES = [
         'F3D-01' => 130,
         'F3D-01-CAN-START' => 60,
-        'F3D-02' => 25,
+        'F3D-02' => 12,
         'F3D-03-PREPARING' => -8,
         'F3D-03-EN-ROUTE' => -8,
         'F3D-03-IN-PROGRESS' => -8,

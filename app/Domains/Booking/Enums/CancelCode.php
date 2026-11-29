@@ -21,6 +21,7 @@ enum CancelCode: string
     case NotStarted = 'not_started';
     case PassedYourStop = 'passed_your_stop';
     case LateForPickup = 'late_for_pickup';
+    case DriverRunningLate = 'driver_running_late';
     case PassengerCancelled = 'passenger_cancelled';
     case LeftGroup = 'left_group';
     case AbsencePlanned = 'absence_planned';
@@ -58,6 +59,7 @@ enum CancelCode: string
             'not_started' => self::NotStarted,
             'passed_your_stop' => self::PassedYourStop,
             'late_for_pickup' => self::LateForPickup,
+            'driver_running_late' => self::DriverRunningLate,
             'declared_away' => self::DeclaredAway,
             'blocked' => self::Blocked,
             'account_suspended', 'debt_suspended' => self::AccountSuspended,
@@ -106,7 +108,7 @@ enum CancelCode: string
         return in_array($this, [
             self::RemovedByDriver, self::DayCancelled, self::CommutePaused, self::CommuteDeleted,
             self::CommuteEnded, self::CommuteStopped, self::CancelledByPlatform, self::VehicleReplaced, self::SwappedOut,
-            self::ActiveTripCancelled, self::TripExpired, self::NotStarted, self::PassedYourStop, self::LateForPickup,
+            self::ActiveTripCancelled, self::TripExpired, self::NotStarted, self::PassedYourStop, self::LateForPickup, self::DriverRunningLate,
         ], true);
     }
 

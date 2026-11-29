@@ -198,6 +198,7 @@ return [
     | starts it again at the first rung.
     */
     'fees' => [
+        'unpaid_dispute_answer_days' => 2,
         'counter_reset_days' => 90,
 
         // PAY-20, the no-show ladder: 1st a warning, then these.
@@ -261,7 +262,13 @@ return [
         'women_only_misuse_percent' => 100,
     ],
 
+    'attendance' => [
+        'evening_check_hour' => 21,
+        'driver_summary_hour' => 22,
+    ],
+
     'debt' => [
+        'unpaid_ride_settle_days' => 14,
         'instapay_link' => env('RAFEEQ_INSTAPAY_LINK'),
         'instapay_handle' => env('RAFEEQ_INSTAPAY_HANDLE'),
         'instapay_name' => env('RAFEEQ_INSTAPAY_NAME'),
@@ -435,13 +442,6 @@ return [
         'default_notice_period_days' => 7,
 
         /*
-         * How long before departure a member may still change "I'm coming" to
-         * "I'm away". After this the driver is already planning around the answer
-         * they were given, which is the whole reason the declaration exists.
-         */
-        'attendance_cutoff_hours' => 2,
-
-        /*
          * The longest planned absence. Beyond this it is not an absence, it is
          * leaving — and calling it an absence would keep a seat nominally held by
          * someone who is not coming back this term.
@@ -602,7 +602,16 @@ return [
          */
         'start_window_minutes' => 90,
 
-        'driver_starting_soon_minutes' => 30,
+        'driver_starting_soon_minutes' => 15,
+        'leave_now_buffer_minutes' => 2,
+        'wait_extend_seconds' => 120,
+        'running_late_max_minutes' => 30,
+        'dropoff_geofence_meters' => 150,
+        'dropoff_dwell_seconds' => 30,
+        'safe_stop_max_meters' => 1500,
+        'live_activity_min_interval_seconds' => 15,
+        'live_activity_min_eta_change_minutes' => 1,
+        'open_dropoff_close_hours' => 2,
 
         /*
          * How long past the promised arrival a driver is left alone before the run is offered up
@@ -1192,6 +1201,7 @@ return [
             'passenger_cancel_short_notice' => 2,
             // The driver still had not set off at the violation rung (+10 min), once per morning.
             'driver_late' => 2,
+            'driver_false_unpaid_report' => 5,
             // She kept the car waiting and boarded (attendance LATE).
             'passenger_late' => 1,
             /*

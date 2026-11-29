@@ -7,6 +7,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Trip\Actions\AutoFinishTripsAction;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\DriveView;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,9 +24,31 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class TripSessionResource extends JsonResource
 {
+    private bool $withDrive = false;
+
+    public function withDrive(): self
+    {
+        $this->withDrive = true;
+
+        return $this;
+    }
+
     public function toArray(Request $request): array
     {
+        $drive = $this->withDrive ? DriveView::for($this->resource) : null;
+
         return [
+            'stops' => $this->when($drive !== null, fn (): array => self::stops($drive['stops'] ?? [])),
+            'nextStop' => $this->when($drive !== null, fn (): ?array => $drive['nextStop'] === null ? null : [
+                'id' => (string) $drive['nextStop']['id'],
+                'label' => $drive['nextStop']['label'] === null ? null : (string) $drive['nextStop']['label'],
+                'kind' => (string) $drive['nextStop']['kind'],
+                'etaMinutes' => $drive['nextStop']['etaMinutes'] === null ? null : (int) $drive['nextStop']['etaMinutes'],
+                'etaLocal' => $drive['nextStop']['etaLocal'] === null ? null : (string) $drive['nextStop']['etaLocal'],
+            ]),
+            'graceEndsAt' => $this->when($drive !== null, fn (): ?string => $drive['graceEndsAt'] === null ? null : (string) $drive['graceEndsAt']),
+            'graceEndsAtLocal' => $this->when($drive !== null, fn (): ?string => $drive['graceEndsAtLocal'] === null ? null : (string) $drive['graceEndsAtLocal']),
+
             'id' => $this->id,
             'tripId' => $this->scheduled_trip_id,
             'status' => strtoupper($this->current_status->value),
@@ -116,5 +139,28 @@ final class TripSessionResource extends JsonResource
             'noShows' => (int) ($counts[BookingStatus::NoShow->value] ?? 0),
             'outcome' => $carried === 0 ? 'no_passengers' : 'completed',
         ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $stops
+     * @return list<array{id: string, kind: string, bookingId: string|null, label: string|null, plannedLocal: string|null, etaLocal: string|null, done: bool}>
+     */
+    private static function stops(array $stops): array
+    {
+        $list = [];
+
+        foreach ($stops as $stop) {
+            $list[] = [
+                'id' => (string) $stop['id'],
+                'kind' => (string) $stop['kind'],
+                'bookingId' => $stop['bookingId'] === null ? null : (string) $stop['bookingId'],
+                'label' => $stop['label'] === null ? null : (string) $stop['label'],
+                'plannedLocal' => $stop['plannedLocal'] === null ? null : (string) $stop['plannedLocal'],
+                'etaLocal' => $stop['etaLocal'] === null ? null : (string) $stop['etaLocal'],
+                'done' => (bool) $stop['done'],
+            ];
+        }
+
+        return $list;
     }
 }

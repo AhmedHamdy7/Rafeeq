@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Domains\Trip\Support;
+
+use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
+use App\Domains\Trip\Enums\NavigationStopKind;
+use App\Domains\Trip\Models\NavigationStop;
+use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Models\TripWaitTimer;
+use Carbon\CarbonImmutable;
+
+final class DriveView
+{
+    /**
+     * @return array{stops: list<array<string, mixed>>, nextStop: array<string, mixed>|null, graceEndsAt: string|null, graceEndsAtLocal: string|null}
+     */
+    public static function for(TripSession $session): array
+    {
+        $trip = $session->scheduledTrip;
+
+        if ($trip === null) {
+            return ['stops' => [], 'nextStop' => null, 'graceEndsAt' => null, 'graceEndsAtLocal' => null];
+        }
+
+        $trip->loadMissing(['tripSession', 'commuteSchedule']);
+
+        $stops = app(BuildNavigationItineraryAction::class)->forTrip($trip);
+        $live = LiveStopEtas::for($trip, $stops);
+        $late = (int) $trip->running_late_minutes;
+        $now = CarbonImmutable::now();
+
+        $rows = $stops->map(function (NavigationStop $stop) use ($live, $trip, $late): array {
+            $eta = $live->isLive ? $live->etaFor($stop) : ($stop->eta_at === null ? null : CarbonImmutable::instance($stop->eta_at)->addMinutes($late));
+
+            return [
+                'id' => (string) $stop->getKey(),
+                'kind' => $stop->kind->value,
+                'bookingId' => $stop->booking_id === null ? null : (string) $stop->booking_id,
+                'label' => $stop->label,
+                'plannedLocal' => RideDayTimes::local($trip, $stop->eta_at === null ? null : CarbonImmutable::instance($stop->eta_at)->addMinutes($late)),
+                'etaLocal' => RideDayTimes::local($trip, $eta),
+                'done' => $stop->reached_at !== null,
+            ];
+        })->values()->all();
+
+        $next = $stops->first(fn (NavigationStop $stop): bool => $stop->reached_at === null && $stop->kind !== NavigationStopKind::DriverStart);
+        $nextEta = $next === null ? null : ($live->isLive ? $live->etaFor($next) : ($next->eta_at === null ? null : CarbonImmutable::instance($next->eta_at)->addMinutes($late)));
+
+        $timer = TripWaitTimer::query()
+            ->where('trip_session_id', $session->getKey())
+            ->whereNull('outcome')
+            ->latest('started_at')
+            ->first();
+        $graceEnds = $timer === null ? null : CarbonImmutable::instance($timer->expiresAt());
+
+        return [
+            'stops' => $rows,
+            'nextStop' => $next === null ? null : [
+                'id' => (string) $next->getKey(),
+                'label' => $next->label,
+                'kind' => $next->kind->value,
+                'etaMinutes' => $nextEta === null ? null : (int) max(0, ceil($now->diffInSeconds($nextEta, absolute: false) / 60)),
+                'etaLocal' => RideDayTimes::local($trip, $nextEta),
+            ],
+            'graceEndsAt' => $graceEnds?->toIso8601String(),
+            'graceEndsAtLocal' => RideDayTimes::local($trip, $graceEnds),
+        ];
+    }
+}

@@ -2,12 +2,13 @@
 
 namespace App\Http\Resources;
 
+use App\Domains\Booking\Enums\AttendanceAnswer;
 use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
-use App\Domains\Group\Enums\GroupAttendanceStatus;
-use App\Domains\Group\Models\CommuteGroup;
+use App\Domains\Trip\Support\PlateDay;
 use Illuminate\Support\Carbon;
 
 /**
@@ -76,59 +77,37 @@ final class JourneyCard
     }
 
     /**
-     * "Attendance · 2 of 3 in".
-     *
-     * 🔴 Returned as four counts rather than the screen's one fraction, because the
-     * fraction hides the difference that matters: somebody who said they are away and
-     * somebody who has not answered yet are not the same person to a driver deciding
-     * whether to wait. Pre-baking "2 of 3" would have the server pick which of the two
-     * the missing seat is, and it does not know.
-     *
-     * `total` counts ACTIVE members including the driver, which is the reading that makes
-     * the prototype's own numbers add up: a three-seat group with two passengers shows
-     * "2 of 3" when the driver and one passenger have said yes.
-     *
-     * The declared intention, never the actual check-in — those are different tables on
-     * purpose, and only the check-in decides money (see GroupAttendance).
-     *
      * @return array{coming: int, away: int, awaiting: int, total: int}
      */
-    public static function attendance(?CommuteGroup $group, ScheduledTrip $trip): array
+    public static function attendance(ScheduledTrip $trip): array
     {
-        if ($group === null) {
-            return ['coming' => 0, 'away' => 0, 'awaiting' => 0, 'total' => 0];
-        }
+        $bookings = $trip->relationLoaded('bookings') ? $trip->bookings : $trip->bookings()->get(['id', 'scheduled_trip_id', 'status', 'attendance_answer']);
 
-        $total = $group->activeMembers->count();
-
-        $declared = $group->attendances->where('scheduled_trip_id', $trip->id);
-
-        $coming = $declared->where('status', GroupAttendanceStatus::Coming)->count();
-        $away = $declared->where('status', GroupAttendanceStatus::Away)->count();
+        $away = $bookings->filter(fn (Booking $booking): bool => $booking->attendance_answer === AttendanceAnswer::Away)->count();
+        $confirmed = $bookings->filter(fn (Booking $booking): bool => $booking->status === BookingStatus::Confirmed);
+        $coming = $confirmed->filter(fn (Booking $booking): bool => $booking->attendance_answer === AttendanceAnswer::Coming)->count();
+        $awaiting = $confirmed->count() - $coming;
 
         return [
             'coming' => $coming,
             'away' => $away,
-            // Everyone who has not answered, whether by holding a `no_response` row or
-            // by having no row at all — the client should not have to know which.
-            'awaiting' => max(0, $total - $coming - $away),
-            'total' => $total,
+            'awaiting' => $awaiting,
+            'total' => $coming + $away + $awaiting,
         ];
     }
 
     /**
-     * The car to look for: colour and model always, the plate only once the seat is confirmed (BOOK-12).
-     *
      * @return array<string, mixed>
      */
-    public static function vehicle(CommuteOffer $offer, BookingStatus $status): array
+    public static function vehicle(CommuteOffer $offer, BookingStatus $status, ?ScheduledTrip $trip = null, ?string $bookingId = null): array
     {
         return [
             'make' => $offer->vehicle?->make,
             'model' => $offer->vehicle?->model,
             'colour' => LocalisedLabel::of($offer->vehicle?->colour),
             'seats' => $offer->vehicle?->seats,
-            'plateNumber' => $status->grantsExactDetails() ? $offer->vehicle?->plate_number : null,
+            'plateNumber' => PlateDay::shows($status, $trip, $bookingId) ? $offer->vehicle?->plate_number : null,
+            'plateShownFrom' => $trip === null ? null : PlateDay::from($trip)->toIso8601String(),
         ];
     }
 }

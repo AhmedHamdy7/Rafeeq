@@ -4,7 +4,6 @@ namespace App\Domains\Trip\Models;
 
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Booking\Models\Booking;
-use App\Domains\Group\Models\GroupAttendance;
 use App\Domains\Identity\Models\User;
 use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Enums\DisputeResolution;
@@ -14,11 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/**
- * The ACTUAL check-in (decision D18: the driver confirms). See
- * {@see GroupAttendance} for planned/declared
- * attendance, a different table with a different meaning.
- */
 // Only `booking_id` is mass-assignable. Attendance is what triggers billing
 // (decision D18), so `status`, `confirmed_by*` and the GPS corroboration
 // fields must be set explicitly by the confirmation Action — never carried in

@@ -10,6 +10,7 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\NotificationSettings;
 use App\Domains\Notification\Support\Notifier;
+use App\Domains\Trip\Support\LeaveNowReminders;
 use Carbon\CarbonImmutable;
 
 /**
@@ -34,12 +35,14 @@ use Carbon\CarbonImmutable;
  */
 final readonly class SendTripRemindersAction
 {
+    public function __construct(private LeaveNowReminders $leaveNow) {}
+
     /**
-     * @return array{early: int, final: int}
+     * @return array{early: int, final: int, leaveNow: int, leaveNowDriver: int}
      */
     public function sweep(): array
     {
-        $counts = ['early' => 0, 'final' => 0];
+        $counts = ['early' => 0, 'final' => 0, 'leaveNow' => 0, 'leaveNowDriver' => 0];
 
         $now = CarbonImmutable::now();
         $early = NotificationSettings::tripReminderEarlyMinutes();
@@ -81,6 +84,9 @@ final readonly class SendTripRemindersAction
             }
         }
 
+        $counts['leaveNow'] = $this->leaveNow->riders($now);
+        $counts['leaveNowDriver'] = $this->leaveNow->drivers($now);
+
         return $counts;
     }
 
@@ -112,7 +118,7 @@ final readonly class SendTripRemindersAction
 
         $driver = $trip->commuteOffer?->driverProfile?->user;
 
-        if ($driver instanceof User) {
+        if ($driver instanceof User && $type !== NotificationType::TripStartsSoon) {
             Notifier::send($driver, $type, params: $params, data: [
                 'tripId' => (string) $trip->getKey(),
                 'commuteId' => (string) $trip->commute_offer_id,

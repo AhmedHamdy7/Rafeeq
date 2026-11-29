@@ -34,6 +34,9 @@ use App\Domains\Safety\Support\SafetySettings;
 use App\Domains\Safety\Support\SilentNumberMessenger;
 use App\Domains\Shared\Support\RateLimits;
 use App\Domains\Shared\Support\ReadConnection;
+use App\Domains\Trip\Contracts\LiveActivitySender;
+use App\Domains\Trip\Support\FcmLiveActivitySender;
+use App\Domains\Trip\Support\LogLiveActivitySender;
 use App\Domains\Verification\Contracts\VirusScanner;
 use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Models\UserVerification;
@@ -73,6 +76,11 @@ class AppServiceProvider extends ServiceProvider
         // Push (Chapter 11, D-0023). `fcm` is FCM HTTP v1 with the service-account JSON named by
         // FIREBASE_CREDENTIALS; anything else is the development transport — see LogPushSender
         // for why it does not refuse production.
+        $this->app->bind(LiveActivitySender::class, fn () => match (config('rafeeq.notifications.push_driver')) {
+            'fcm' => new FcmLiveActivitySender(FcmPushSender::fromConfig()),
+            default => new LogLiveActivitySender,
+        });
+
         $this->app->bind(PushSender::class, fn () => match (config('rafeeq.notifications.push_driver')) {
             'fcm' => FcmPushSender::fromConfig(),
             default => new LogPushSender,

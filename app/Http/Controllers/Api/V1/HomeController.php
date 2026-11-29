@@ -569,7 +569,7 @@ final class HomeController extends Controller
                 'scheduledTrip.commuteOffer.driverProfile.user.stats',
                 'scheduledTrip.commuteOffer.driverProfile.user.verifications',
                 'commuteGroup.activeMembers',
-                'commuteGroup.attendances',
+                'scheduledTrip.bookings',
                 'attendance',
                 'seatRequest',
                 'passenger',
@@ -625,7 +625,8 @@ final class HomeController extends Controller
             // B1, B2: Going / Return, and a Return's promised leave time and estimated arrival.
             ...TripTimes::fields($trip),
             ...JourneyCard::timing($trip),
-            'attendance' => JourneyCard::attendance($booking->commuteGroup, $trip),
+            'driverStartLocal' => $state->driverStartLocal(),
+            'attendance' => JourneyCard::attendance($trip),
 
             // "Every Sun, Tue, Thu" (HOME-3).
             'daysMask' => $state->daysMask(),
@@ -672,7 +673,7 @@ final class HomeController extends Controller
                 'completedTrips' => $driver->completed_trips_count,
             ],
 
-            'vehicle' => JourneyCard::vehicle($offer, $booking->status),
+            'vehicle' => JourneyCard::vehicle($offer, $booking->status, $trip, (string) $booking->getKey()),
         ];
     }
 
@@ -1003,7 +1004,6 @@ final class HomeController extends Controller
             'commuteOffer.locations.place',
             'commuteOffer.vehicle',
             'commuteOffer.group.activeMembers',
-            'commuteOffer.group.attendances',
             'bookings.passenger.stats',
             'bookings.passenger.verifications',
             'bookings.seatRequest',
@@ -1031,7 +1031,7 @@ final class HomeController extends Controller
             'startDeadlines' => DriverRun::startDeadlines($trip),
             'linkedCommute' => LinkedDay::for($trip),
             'leaveBy' => $this->leaveBy($trip, $departures),
-            'attendance' => JourneyCard::attendance($group, $trip),
+            'attendance' => JourneyCard::attendance($trip),
 
             'seatsTotal' => $trip->seats_total,
             'seatsTaken' => $trip->seats_taken,
@@ -1291,10 +1291,6 @@ final class HomeController extends Controller
         ?CommuteGroup $group,
         ScheduledTrip $trip,
     ): array {
-        $declared = $group === null
-            ? collect()
-            : $group->attendances->where('scheduled_trip_id', $trip->id)->keyBy('user_id');
-
         $rows = [];
 
         foreach ($bookings as $booking) {
@@ -1326,7 +1322,7 @@ final class HomeController extends Controller
                  * "Coming" / "Away today" on the card. Null when they have not answered,
                  * which is not the same as away — see JourneyCard::attendance().
                  */
-                'attendanceStatus' => $declared->get($booking->passenger_user_id)?->status->value,
+                'attendanceStatus' => $booking->attendance_answer?->value,
             ];
         }
 

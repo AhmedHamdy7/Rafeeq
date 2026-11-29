@@ -20,6 +20,7 @@ use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Support\EarlyDropCheck;
+use App\Domains\Trip\Support\LiveActivities;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,6 +62,16 @@ final readonly class DropOffPassengerAction
             ]);
         }
 
+        return $this->drop($session, $booking, $confirmedBy);
+    }
+
+    public function closeAfterDrive(TripSession $session, Booking $booking): Attendance
+    {
+        return $this->drop($session, $booking, (string) $booking->driver_profile_id);
+    }
+
+    private function drop(TripSession $session, Booking $booking, string $confirmedBy): Attendance
+    {
         $attendance = Attendance::query()->whereKey($booking->getKey())->first();
 
         if ($attendance === null) {
@@ -93,6 +104,8 @@ final readonly class DropOffPassengerAction
             ChatThreadEvents::announce($booking, ChatThreadEvents::RideCompleted, $attendance->checked_out_at);
 
             LiveShares::endForPassenger((string) $session->getKey(), (string) $booking->passenger_user_id);
+            LiveActivities::endBookingLater((string) $booking->getKey());
+            LiveActivities::queue((string) $session->scheduled_trip_id);
 
             /*
              * 🔴 Her booking completes NOW, which is what enables her rating: `SubmitRatingAction`

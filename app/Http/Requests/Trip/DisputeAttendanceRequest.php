@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Trip;
 
+use App\Domains\Trip\Enums\NoShowDisputeReason;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * "That's not right" — the passenger contesting a trip they were recorded on.
@@ -24,8 +26,8 @@ final class DisputeAttendanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // What was wrong, in your own words. Read by a person, not matched by code.
-            'reason' => ['required', 'string', 'min:10', 'max:255'],
+            'reason' => ['required', 'string', Rule::enum(NoShowDisputeReason::class)],
+            'note' => ['nullable', 'string', 'min:5', 'max:255', 'required_if:reason,'.NoShowDisputeReason::SomethingElse->value],
         ];
     }
 }

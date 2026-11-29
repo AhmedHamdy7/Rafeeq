@@ -6,7 +6,6 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
-use App\Domains\Group\Enums\GroupAttendanceStatus;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Actions\EnrollInitialRoleAction;
@@ -136,10 +135,21 @@ it('leads with the journey that leaves soonest', function () {
  * earned it; nothing else has.
  */
 it('gives the plate number on a confirmed seat, and no card for a pending one', function () {
+    config(['rafeeq.auth.session.access_ttl_minutes' => 60 * 24 * 30]);
     $paxToken = verifiedPassenger('01112223344');
     $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
         ->assertStatus(201)->json('data.id');
     approveSeat($this->driverToken, $requestId);
+
+    $dayBefore = test()->withToken($paxToken)->getJson('/api/v1/home')
+        ->assertOk()->json('data.nextJourney');
+
+    $trip = ScheduledTrip::query()->findOrFail($this->tripId);
+
+    expect($dayBefore['vehicle']['plateNumber'])->toBeNull()
+        ->and($dayBefore['vehicle']['plateShownFrom'])->toBe(Carbon::parse($trip->trip_date->toDateString(), 'Africa/Cairo')->utc()->toIso8601String());
+
+    test()->travelTo(Carbon::parse($trip->trip_date->toDateString().' 00:01', 'Africa/Cairo'));
 
     $confirmed = test()->withToken($paxToken)->getJson('/api/v1/home')
         ->assertOk()->json('data.nextJourney');
@@ -270,27 +280,19 @@ it('counts attendance as four states, not one fraction', function () {
     $paxToken = verifiedPassenger('01112223344');
     $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
         ->assertStatus(201)->json('data.id');
-    approveSeat($this->driverToken, $requestId);
-
-    $group = CommuteGroup::sole();
+    $bookingId = approveSeat($this->driverToken, $requestId);
 
     $before = test()->withToken($paxToken)->getJson('/api/v1/home')
         ->assertOk()->json('data.nextJourney.attendance');
 
-    // Driver plus one passenger, neither having answered yet.
-    expect($before)->toBe(['coming' => 0, 'away' => 0, 'awaiting' => 2, 'total' => 2]);
+    expect($before)->toBe(['coming' => 0, 'away' => 0, 'awaiting' => 1, 'total' => 1]);
 
-    test()->withToken($paxToken)->postJson("/api/v1/groups/{$group->id}/attendance", [
-        'tripId' => $this->tripId,
-        'status' => GroupAttendanceStatus::Coming->value,
-    ])->assertStatus(201);
+    test()->withToken($paxToken)->postJson("/api/v1/bookings/{$bookingId}/attendance", ['answer' => 'coming'])->assertOk();
 
     $after = test()->withToken($paxToken)->getJson('/api/v1/home')
         ->assertOk()->json('data.nextJourney.attendance');
 
-    // 🔴 Somebody who said they are away and somebody who has not answered are not the
-    // same person to a driver deciding whether to wait, so they are not the same number.
-    expect($after)->toBe(['coming' => 1, 'away' => 0, 'awaiting' => 1, 'total' => 2]);
+    expect($after)->toBe(['coming' => 1, 'away' => 0, 'awaiting' => 0, 'total' => 1]);
 });
 
 /**
@@ -718,55 +720,25 @@ it('never shows one driver another driver run', function () {
         ->assertOk()->json('data.nextRun'))->toBeNull();
 });
 
-/**
- * The group's declared attendance drives "2 of 3 confirmed" and the per-passenger
- * "Coming" / "Away today" labels. Both are read from the same rows, so they cannot
- * disagree about who said what.
- */
 it('labels each passenger with what they said, and counts the same answers', function () {
     $paxToken = verifiedPassenger('01112223344');
     $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
         ->assertStatus(201)->json('data.id');
-    approveSeat($this->driverToken, $requestId);
+    $bookingId = approveSeat($this->driverToken, $requestId);
 
-    $group = CommuteGroup::sole();
-
-    test()->withToken($paxToken)->postJson("/api/v1/groups/{$group->id}/attendance", [
-        'tripId' => $this->tripId,
-        'status' => GroupAttendanceStatus::Coming->value,
-    ])->assertStatus(201);
+    test()->withToken($paxToken)->postJson("/api/v1/bookings/{$bookingId}/attendance", ['answer' => 'coming'])->assertOk();
 
     $run = test()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
         ->assertOk()->json('data.nextRun');
 
     expect($run['passengers'][0]['attendanceStatus'])->toBe('coming')
-        ->and($run['attendance']['coming'])->toBe(1)
-        ->and($run['attendance']['away'])->toBe(0)
-        // The driver has still not answered.
-        ->and($run['attendance']['awaiting'])->toBe(1);
+        ->and($run['attendance'])->toBe(['coming' => 1, 'away' => 0, 'awaiting' => 0, 'total' => 1]);
 
-    // 🔴 "I can't make it" cancels her seat that day (TRIP-26), so she leaves the list.
-    test()->withToken($paxToken)->postJson("/api/v1/groups/{$group->id}/attendance", [
-        'tripId' => $this->tripId,
-        'status' => GroupAttendanceStatus::Away->value,
-    ])->assertStatus(201);
+    test()->withToken($paxToken)->postJson("/api/v1/bookings/{$bookingId}/skip")->assertOk();
 
-    expect(test()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
-        ->assertOk()->json('data.nextRun.passengers'))->toBe([]);
-});
+    $run = test()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
+        ->assertOk()->json('data.nextRun');
 
-it('counts the driver in the group total, which is what makes the fraction add up', function () {
-    $paxToken = verifiedPassenger('01112223344');
-    $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
-        ->assertStatus(201)->json('data.id');
-    approveSeat($this->driverToken, $requestId);
-
-    $attendance = test()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
-        ->assertOk()->json('data.nextRun.attendance');
-
-    expect($attendance['total'])->toBe(
-        GroupMember::query()->where('commute_group_id', CommuteGroup::sole()->id)
-            ->where('status', 'active')->count()
-    )
-        ->and($attendance['total'])->toBe(2);
+    expect($run['passengers'])->toBe([])
+        ->and($run['attendance'])->toBe(['coming' => 0, 'away' => 1, 'awaiting' => 0, 'total' => 1]);
 });

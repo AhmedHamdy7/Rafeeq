@@ -99,6 +99,11 @@ class ScheduledTrip extends Model
             'itinerary_built_at' => 'datetime',
             'itinerary_distance_meters' => 'integer',
             'itinerary_duration_seconds' => 'integer',
+            'running_late_minutes' => 'integer',
+            'running_late_at' => 'datetime',
+            'plan_version' => 'integer',
+            'leave_reminder_sent_at' => 'datetime',
+            'drive_tomorrow_sent_at' => 'datetime',
         ];
     }
 

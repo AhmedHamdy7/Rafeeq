@@ -49,13 +49,15 @@ enum DebtEntryType: string
     /** Staff forgiving a debt. */
     case WriteOff = 'write_off';
 
+    case UnpaidRide = 'unpaid_ride';
+
     /**
      * Whether a line of this type may add to what somebody owes.
      */
     public function mayIncrease(): bool
     {
         return match ($this) {
-            self::Commission, self::Fee, self::LateFee, self::FeeLine, self::Adjustment => true,
+            self::Commission, self::Fee, self::LateFee, self::FeeLine, self::Adjustment, self::UnpaidRide => true,
             default => false,
         };
     }
@@ -66,7 +68,7 @@ enum DebtEntryType: string
     public function mayDecrease(): bool
     {
         return match ($this) {
-            self::Commission, self::Fee, self::LateFee => false,
+            self::Commission, self::Fee, self::LateFee, self::UnpaidRide => false,
             default => true,
         };
     }

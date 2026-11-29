@@ -28,6 +28,7 @@ use App\Domains\Outbox\Support\Outbox;
 use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Payment\Support\FeeLines;
 use App\Domains\Payment\Support\FeeSettings;
+use App\Domains\Payment\Support\OwedRides;
 use App\Domains\Reliability\Enums\ReliabilityEventCause;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
 use App\Domains\Reliability\Support\ReliabilityLedger;
@@ -37,6 +38,8 @@ use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
 use App\Domains\Trip\Actions\RecordMemberWarningAction;
 use App\Domains\Trip\Enums\WarningKind;
+use App\Domains\Trip\Support\EveningCheck;
+use App\Domains\Trip\Support\LiveActivities;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -313,6 +316,17 @@ final readonly class CancelBookingAction
             return;
         }
 
+        if ($byPassenger && $trip->trip_date->toDateString() === now(EveningCheck::TIMEZONE)->toDateString()) {
+            Notifier::send($recipient, NotificationType::RiderCantComeToday, [
+                'name' => $actor?->public_first_name ?? '',
+            ], [
+                'bookingId' => (string) $booking->id,
+                'tripId' => (string) $trip->getKey(),
+            ], dedupeKey: "rider_cant_come_today:{$booking->id}");
+
+            return;
+        }
+
         Notifier::send($recipient, NotificationType::BookingCancelled, [
             'name' => $actor?->public_first_name ?? '',
             'date' => $trip->trip_date->format('j/n'),
@@ -515,8 +529,13 @@ final readonly class CancelBookingAction
             $this->recordAgainstReliability($booking, $trip, $to, $reason, $actorType);
 
             LiveShares::endForBooking($booking);
+            LiveActivities::endBookingLater((string) $booking->getKey());
 
             FeeLines::refresh($booking->passenger_user_id);
+
+            if ((int) $booking->owed_rides_piastres > 0) {
+                OwedRides::refresh((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);
+            }
 
             /*
              * 🔴 Announced on the day's channel, in this transaction.

@@ -76,6 +76,8 @@ it('takes the header on every push-callable POST that exists today', function ()
         ->sort()->values()->all();
 
     expect($routes)->toBe([
+        'POST api/v1/bookings/{booking}/attendance',
+        'POST api/v1/bookings/{booking}/skip',
         'POST api/v1/change-proposals/{proposal}/respond',
         'POST api/v1/driver/seat-request-groups/{group}/approve',
         'POST api/v1/driver/seat-requests/{seatRequest}/approve',
@@ -85,6 +87,7 @@ it('takes the header on every push-callable POST that exists today', function ()
         'POST api/v1/seat-offers/{offer}/decline',
         'POST api/v1/seat-requests/{seatRequest}/counteroffer/accept',
         'POST api/v1/seat-requests/{seatRequest}/counteroffer/keep',
+        'POST api/v1/trips/{trip}/running-late',
         'POST api/v1/trips/{trip}/start',
     ]);
 });

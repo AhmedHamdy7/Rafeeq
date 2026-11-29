@@ -134,7 +134,8 @@ it('never suspends while a dispute of hers is open', function () {
     underway($this->driverToken, $this->tripId);
     checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
     $this->withToken($this->paxToken)->postJson("/api/v1/bookings/{$this->bookingId}/dispute", [
-        'reason' => 'العربية مشيت قبل ما أوصل.',
+        'reason' => 'something_else',
+        'note' => 'العربية مشيت قبل ما أوصل.',
     ])->assertCreated();
 
     $this->artisan('payments:sweep-debts')->assertSuccessful();

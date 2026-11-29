@@ -71,6 +71,10 @@ return [
     'SEAT_REQUEST_GROUPED' => 'Both ways were asked together. Answer them together.',
     'REQUEST_TOO_LATE' => 'It is too close to the pickup to ask. Pick another ride.',
     'RETURN_NOT_LINKED' => 'This trip has no way back to book with it.',
+    'WAIT_ALREADY_EXTENDED' => 'You already waited 2 more minutes for this rider.',
+    'RUNNING_LATE_CAP' => 'You can run late by 30 minutes at most in total.',
+    'RUNNING_LATE_TOO_LATE' => 'Every rider has been picked up already.',
+    'UNPAID_REPORT_NOT_ALLOWED' => 'You can no longer report this ride as unpaid.',
     'KEEP_NOT_ALLOWED' => 'The driver asked you to use the new pickup.',
     'COMMUTE_NOT_TAKING_REQUESTS' => 'This trip is not taking new riders right now.',
     'SWAP_TOO_LATE' => "It's too close to the ride to swap. You can swap from the next date.",
@@ -127,7 +131,6 @@ return [
     'GROUP_NOT_ACTIVE' => 'This group is not active at the moment.',
     'GROUP_NOTICE_ALREADY_GIVEN' => 'You have already given notice to leave this group.',
     'GROUP_DRIVER_CANNOT_LEAVE' => 'A driver cannot leave their own group. Pause or archive the commute instead.',
-    'GROUP_ATTENDANCE_NOT_DECLARABLE' => 'It is too late to change your answer for that day.',
     'GROUP_ABSENCE_OVERLAPS' => 'You already have an absence recorded over those dates.',
     'GROUP_ABSENCE_TOO_LONG' => 'That absence is longer than a planned absence can be.',
 

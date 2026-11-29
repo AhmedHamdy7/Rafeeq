@@ -63,6 +63,7 @@ final class ChatMessageSent implements ShouldBroadcast, ShouldDispatchAfterCommi
                     'id' => $this->message->id,
                     'mine' => false,
                     'body' => $this->message->body,
+                    'quickReplyKey' => $this->message->quick_reply_key,
                     'containsContactInfo' => $this->message->contains_contact_info,
                     'readAt' => $this->message->read_at?->toIso8601String(),
                     'sentAt' => $this->message->created_at->toIso8601String(),

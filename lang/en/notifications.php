@@ -538,4 +538,44 @@ return [
         'title' => ':name answered your suggestion',
         'body' => 'Open the request to see the pickup :name chose.',
     ],
+    'evening_check' => [
+        'title' => 'Riding with :name tomorrow at :time?',
+        'body' => 'Riding with :name tomorrow at :time? Skipping now is free until :freeUntil.',
+    ],
+    'evening_check_late' => [
+        'title' => 'Riding with :name tomorrow at :time?',
+        'body' => 'Riding with :name tomorrow at :time? Skipping now counts as a late cancel.',
+    ],
+    'leave_now' => [
+        'title' => 'Leave now for :stop',
+        'body' => 'Leave now for :stop · :walk min walk · :name arrives at :time. :car.',
+    ],
+    'leave_now_driver' => [
+        'title' => 'Leave in :minutes min · start :time',
+        'body' => 'Leave in :minutes min, start :time. :riders',
+    ],
+    'drive_tomorrow' => [
+        'title' => 'Tomorrow · :coming of :total riders are coming',
+        'body' => ':coming of :total riders coming · :date · leave :time · collect EGP :collect in cash. :away away, :noAnswer not answered yet.',
+    ],
+    'driver_running_late' => [
+        'title' => ':name is running :minutes min late',
+        'body' => ':name is running :minutes min late. New pickup time :time. You can cancel today for free.',
+    ],
+    'rider_cant_come_today' => [
+        'title' => ':name can’t come today',
+        'body' => ':name can’t come today. Her stop is off today’s plan and her seat is off what you collect.',
+    ],
+    'unpaid_reported' => [
+        'title' => ':name says you didn’t pay',
+        'body' => 'EGP :amount for your :date ride is added to your next ride with :name. Tap “I paid” if you did.',
+    ],
+    'unpaid_dispute_decided' => [
+        'title' => 'We checked your unpaid ride',
+        'body' => 'The EGP :amount stays on your next ride with :name.',
+    ],
+    'unpaid_dispute_decided_overturned' => [
+        'title' => 'We checked your unpaid ride',
+        'body' => 'You paid. The EGP :amount is removed.',
+    ],
 ];

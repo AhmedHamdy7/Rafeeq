@@ -5,7 +5,6 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
-use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Identity\Models\User;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\TripSession;
@@ -72,27 +71,6 @@ it('B2: puts an open day on the card ahead of a full one', function () {
     expect($page->json('data.0.tripId'))->toBe($days->get(1)->id)
         ->and($page->json('data.0.isFull'))->toBeFalse()
         ->and(collect($page->json('data.0.otherDays'))->firstWhere('id', $days->first()->id)['isFull'])->toBeTrue();
-});
-
-it('B3: lists a NO_RESPONSE row for a member who has not answered yet', function () {
-    $paxToken = verifiedPassenger('01112223344', device: 'pax-1');
-    approveSeat($this->driverToken, requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201)->json('data.id'));
-    $groupId = CommuteGroup::sole()->id;
-
-    nov16As($paxToken)->getJson("/api/v1/groups/{$groupId}/attendance?tripId={$this->tripId}")
-        ->assertOk()
-        ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.status', 'NO_RESPONSE')
-        ->assertJsonPath('data.0.id', null)
-        ->assertJsonPath('data.0.isMe', true)
-        ->assertJsonPath('data.0.tripId', $this->tripId);
-
-    nov16As($paxToken)->postJson("/api/v1/groups/{$groupId}/attendance", ['tripId' => $this->tripId, 'status' => 'coming'])->assertStatus(201);
-
-    nov16As($paxToken)->getJson("/api/v1/groups/{$groupId}/attendance?tripId={$this->tripId}")
-        ->assertOk()
-        ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.status', 'COMING');
 });
 
 it('B4: refuses Home to a banned account with a permanent ACCOUNT_SUSPENDED', function () {

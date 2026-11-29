@@ -2,6 +2,7 @@
 
 namespace App\Domains\Trip\Actions;
 
+use App\Domains\Booking\Models\Booking;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\Polyline;
 use App\Domains\Geo\ValueObjects\Route;
@@ -14,6 +15,8 @@ use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Events\TripLocationUpdated;
 use App\Domains\Trip\Jobs\BroadcastPickupEtas;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\DropoffGeofence;
+use App\Domains\Trip\Support\LiveActivities;
 use App\Domains\Trip\Support\LiveLocationStore;
 use App\Domains\Trip\Support\TripSettings;
 use App\Domains\Trip\ValueObjects\TripPosition;
@@ -74,8 +77,12 @@ final readonly class RecordTripLocationAction
 
         $latest = end($accepted);
 
-        $moved = Cache::lock("trip:{$session->id}:location", 10)->block(5, function () use ($session, $accepted, $latest): bool {
+        $droppedOff = [];
+
+        $moved = Cache::lock("trip:{$session->id}:location", 10)->block(5, function () use ($session, $accepted, $latest, &$droppedOff): bool {
             $this->store->buffer($session->id, $accepted);
+
+            $droppedOff = DropoffGeofence::reached($session, $accepted);
 
             $last = TripSession::query()->whereKey($session->id)->value('last_location_at');
 
@@ -103,9 +110,18 @@ final readonly class RecordTripLocationAction
          * Broadcast after the cache is written, so a listener that immediately re-reads gets
          * the position it was just told about rather than the one before it.
          */
+        foreach ($droppedOff as $bookingId) {
+            $booking = Booking::query()->find($bookingId);
+
+            if ($booking !== null) {
+                app(DropOffPassengerAction::class)->execute($session, $booking, (string) $booking->driver_profile_id);
+            }
+        }
+
         if ($moved) {
             TripLocationUpdated::dispatch($session->id, $latest);
             BroadcastPickupEtas::dispatch((string) $session->id);
+            LiveActivities::queue((string) $session->scheduled_trip_id);
         }
 
         return $accepted;

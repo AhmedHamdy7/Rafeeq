@@ -54,6 +54,8 @@ final class WaitTimerResource extends JsonResource
              * no driver extension any more (TRIP-11, B7).
              */
             'graceSeconds' => $this->grace_seconds,
+            'extendedSeconds' => (int) $this->extended_seconds,
+            'canExtend' => $this->isRunning() && (int) $this->extended_seconds === 0,
 
             'hasExpired' => $this->hasExpired(),
             'isRunning' => $this->isRunning(),

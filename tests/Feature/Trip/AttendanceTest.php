@@ -5,6 +5,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Group\Models\GroupMember;
+use App\Domains\Trip\Actions\CloseOpenDropOffsAction;
 use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Models\Attendance;
 use Illuminate\Support\Facades\Storage;
@@ -225,7 +226,8 @@ it('lets a passenger say the record is wrong', function () {
 
     $booking = test()->withToken($this->paxToken)
         ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", [
-            'reason' => 'أنا ملحقتش أركب، العربية مشيت قبل ما أوصل.',
+            'reason' => 'something_else',
+            'note' => 'أنا ملحقتش أركب، العربية مشيت قبل ما أوصل.',
         ])->assertCreated()->json('data');
 
     $row = Attendance::sole();
@@ -234,7 +236,8 @@ it('lets a passenger say the record is wrong', function () {
         ->and($booking['paymentStatus'])->toBe('DISPUTED')
         ->and($booking['noShow'])->toBeNull()
         ->and($row->disputed_at)->not->toBeNull()
-        ->and($row->dispute_reason)->toContain('ملحقتش')
+        ->and($row->dispute_reason)->toBe('something_else')
+        ->and($row->dispute_passenger_note)->toContain('ملحقتش')
         ->and($row->status)->toBe(AttendanceStatus::Present)
         ->and($row->dispute_resolution)->toBeNull();
 });
@@ -248,12 +251,14 @@ it('lets a passenger contest a no-show recorded against them', function () {
 
     test()->withToken($this->paxToken)
         ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", [
-            'reason' => 'كنت واقفة عند البوابة وهي ما جاتش.',
+            'reason' => 'something_else',
+            'note' => 'كنت واقفة عند البوابة وهي ما جاتش.',
         ])->assertCreated()
         ->assertJsonPath('data.paymentStatus', 'DISPUTED')
         ->assertJsonPath('data.noShow.disputableUntil', null)
         ->assertJsonPath('data.noShow.dispute.status', 'OPEN')
-        ->assertJsonPath('data.noShow.dispute.reason', 'كنت واقفة عند البوابة وهي ما جاتش.')
+        ->assertJsonPath('data.noShow.dispute.reason', 'something_else')
+        ->assertJsonPath('data.noShow.dispute.passengerNote', 'كنت واقفة عند البوابة وهي ما جاتش.')
         ->assertJsonPath('data.noShow.dispute.resolution', null);
 
     expect(Attendance::sole()->status)->toBe(AttendanceStatus::PassengerNoShow);
@@ -278,7 +283,7 @@ it('still accepts a dispute ten minutes before the window closes', function () {
     ])->save();
 
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'ده مش صح خالص.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'ده مش صح خالص.'])
         ->assertCreated();
 });
 
@@ -292,7 +297,7 @@ it('refuses a dispute once the window has closed', function () {
     Attendance::sole()->forceFill(['confirmed_at' => now()->subHours(25)])->save();
 
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'ده مش صح خالص.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'ده مش صح خالص.'])
         ->assertStatus(422)
         ->assertJsonPath('error.code', 'ATTENDANCE_DISPUTE_WINDOW_CLOSED')
         // The refusal says when it closed, so the app can point at support instead.
@@ -314,7 +319,7 @@ it('follows the window length from settings rather than from code', function () 
     ]);
 
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'ده مش صح خالص.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'ده مش صح خالص.'])
         ->assertCreated();
 });
 
@@ -323,7 +328,7 @@ it('has nothing to dispute while the record says nobody decided', function () {
 
     // A pending row already means "not recorded", so there is no claim to contest.
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'ده مش صح خالص.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'ده مش صح خالص.'])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'ATTENDANCE_NOT_DISPUTABLE')
         ->assertJsonPath('error.fields.currentStatus.0', 'PENDING');
@@ -334,13 +339,13 @@ it('refuses a second dispute rather than quietly replacing the first', function 
     checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
 
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'السبب الأول بالتفصيل.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'السبب الأول بالتفصيل.'])
         ->assertCreated();
 
     // A second reason arriving after a reviewer has started reading the first would
     // replace the thing they are deciding about.
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'سبب تاني مختلف خالص.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'سبب تاني مختلف خالص.'])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'ATTENDANCE_ALREADY_DISPUTED')
         ->assertJsonPath('error.fields.dispute.0', 'ALREADY_RAISED');
@@ -352,7 +357,7 @@ it('wants a reason a reviewer can act on', function () {
 
     // "no" gives a reviewer nothing to decide on, and wastes the window it was raised in.
     test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'لا'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'لا'])
         ->assertStatus(422);
 });
 
@@ -379,7 +384,7 @@ it('never lets a driver dispute her own record', function () {
     // A dispute goes to somebody who is neither party. A driver dismissing or raising one
     // would be deciding her own case.
     test()->withToken($this->driverToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'أنا مش موافقة على ده.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'أنا مش موافقة على ده.'])
         ->assertStatus(404);
 });
 
@@ -456,6 +461,11 @@ it('closes the journey for everybody who was on it at the same moment', function
     test()->travelTo(now()->addMinutes(8));
 
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/complete")->assertOk();
+
+    expect(Attendance::sole()->checked_out_at)->toBeNull();
+
+    test()->travel(3)->hours();
+    app(CloseOpenDropOffsAction::class)->sweep();
 
     $attendance = Attendance::sole();
 

@@ -464,4 +464,44 @@ return [
         'title' => ':name ردّت على اقتراحك',
         'body' => 'افتح الطلب وشوف مكان الركوب اللي :name اختارته.',
     ],
+    'evening_check' => [
+        'title' => 'هتركبي مع :name بكرة الساعة :time؟',
+        'body' => 'هتركبي مع :name بكرة الساعة :time؟ الإلغاء مجاني لحد :freeUntil.',
+    ],
+    'evening_check_late' => [
+        'title' => 'هتركبي مع :name بكرة الساعة :time؟',
+        'body' => 'هتركبي مع :name بكرة الساعة :time؟ الإلغاء دلوقتي يتحسب إلغاء متأخر.',
+    ],
+    'leave_now' => [
+        'title' => 'اتحركي دلوقتي لـ :stop',
+        'body' => 'اتحركي دلوقتي لـ :stop · :walk دقيقة مشي · :name توصل الساعة :time. :car.',
+    ],
+    'leave_now_driver' => [
+        'title' => 'اتحرك كمان :minutes دقيقة · ابدأ :time',
+        'body' => 'اتحرك كمان :minutes دقيقة، ابدأ :time. :riders',
+    ],
+    'drive_tomorrow' => [
+        'title' => 'بكرة · :coming من :total ركاب جايين',
+        'body' => ':coming من :total ركاب جايين · :date · اتحرك :time · حصّل :collect جنيه كاش. :away مش جايين، :noAnswer لسه ماردّوش.',
+    ],
+    'driver_running_late' => [
+        'title' => ':name متأخرة :minutes دقيقة',
+        'body' => ':name متأخرة :minutes دقيقة. ميعاد الركوب الجديد :time. تقدري تلغي النهارده مجاناً.',
+    ],
+    'rider_cant_come_today' => [
+        'title' => ':name مش هتيجي النهارده',
+        'body' => ':name مش هتيجي النهارده. نقطتها اتشالت من خطة النهارده وكرسيها اتشال من الحساب.',
+    ],
+    'unpaid_reported' => [
+        'title' => ':name بيقول إنك مادفعتيش',
+        'body' => ':amount جنيه لرحلة :date اتضافوا على رحلتك الجاية مع :name. دوسي «دفعت» لو دفعتي.',
+    ],
+    'unpaid_dispute_decided' => [
+        'title' => 'راجعنا الرحلة اللي ما اتدفعتش',
+        'body' => 'الـ :amount جنيه هتفضل على رحلتك الجاية مع :name.',
+    ],
+    'unpaid_dispute_decided_overturned' => [
+        'title' => 'راجعنا الرحلة اللي ما اتدفعتش',
+        'body' => 'إنتي دفعتي. الـ :amount جنيه اتشالوا.',
+    ],
 ];

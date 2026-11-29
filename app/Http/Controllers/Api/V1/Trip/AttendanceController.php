@@ -172,7 +172,7 @@ final class AttendanceController extends Controller
             ->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
 
-        $action->execute($own, $request->string('reason')->value());
+        $action->execute($own, $request->string('reason')->value(), $request->validated('note'));
 
         return ApiResponse::success(
             new BookingResource($own->refresh()->load(['scheduledTrip', 'scheduledTrip.commuteOffer.vehicle', ...BookingResource::historyRelations($request->user()), ...BookingResource::pickupEtaRelations()])),

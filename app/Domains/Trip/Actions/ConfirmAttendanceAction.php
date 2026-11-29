@@ -17,6 +17,7 @@ use App\Domains\Trip\Enums\WarningKind;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\LiveActivities;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -169,7 +170,10 @@ final readonly class ConfirmAttendanceAction
 
             if ($status === AttendanceStatus::PassengerNoShow) {
                 LiveShares::endForPassenger((string) $session->getKey(), (string) $booking->passenger_user_id);
+                LiveActivities::endBookingLater((string) $booking->getKey());
             }
+
+            LiveActivities::queue((string) $session->scheduled_trip_id);
 
             /*
              * The same act closes any timer that was running for this passenger — one call

@@ -628,24 +628,25 @@ it('does not put a pending request on the card', function () {
     expect(homeCard($this->paxToken))->toBeNull();
 });
 
-it('carries her own check-in answer and the cutoff', function () {
-    runLeavingIn($this->tripId, 600);
+it('carries her own check-in answer and when skipping stops being free', function () {
+    runLeavingIn($this->tripId, 900);
 
     $checkIn = homeCard($this->paxToken)['checkIn'];
-    $cutoff = ScheduledTrip::query()->findOrFail($this->tripId)->departure_at->subHours(2);
+    $freeUntil = ScheduledTrip::query()->findOrFail($this->tripId)->departure_at->subHours(12);
 
-    expect($checkIn['groupId'])->not->toBeNull()
-        ->and($checkIn['answer'])->toBeNull()
-        ->and(strtotime($checkIn['cutoffAt']))->toBe($cutoff->getTimestamp())
+    expect($checkIn['answer'])->toBeNull()
+        ->and(strtotime($checkIn['freeUntil']))->toBe($freeUntil->getTimestamp())
         ->and($checkIn['canAnswer'])->toBeTrue();
 
+    $bookingId = homeCard($this->paxToken)['id'];
+
     test()->flushHeaders()->withToken($this->paxToken)
-        ->postJson("/api/v1/groups/{$checkIn['groupId']}/attendance", ['tripId' => $this->tripId, 'status' => 'coming'])
+        ->postJson("/api/v1/bookings/{$bookingId}/attendance", ['answer' => 'coming'])
         ->assertSuccessful();
 
     expect(homeCard($this->paxToken)['checkIn']['answer'])->toBe('coming');
 
-    runLeavingIn($this->tripId, 60);
+    runLeavingIn($this->tripId, -5);
 
     expect(homeCard($this->paxToken)['checkIn']['canAnswer'])->toBeFalse();
 });

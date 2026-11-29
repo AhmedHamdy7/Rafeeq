@@ -101,6 +101,10 @@ enum ErrorCode: string
     case RequestTooLate = 'REQUEST_TOO_LATE';
     case ReturnNotLinked = 'RETURN_NOT_LINKED';
     case KeepNotAllowed = 'KEEP_NOT_ALLOWED';
+    case WaitAlreadyExtended = 'WAIT_ALREADY_EXTENDED';
+    case RunningLateCap = 'RUNNING_LATE_CAP';
+    case RunningLateTooLate = 'RUNNING_LATE_TOO_LATE';
+    case UnpaidReportNotAllowed = 'UNPAID_REPORT_NOT_ALLOWED';
     case CommuteSeatsConflict = 'COMMUTE_SEATS_CONFLICT';
     case CommuteVehicleUnavailable = 'COMMUTE_VEHICLE_UNAVAILABLE';
 
@@ -266,7 +270,6 @@ enum ErrorCode: string
     case GroupNotActive = 'GROUP_NOT_ACTIVE';
     case GroupNoticeAlreadyGiven = 'GROUP_NOTICE_ALREADY_GIVEN';
     case GroupDriverCannotLeave = 'GROUP_DRIVER_CANNOT_LEAVE';
-    case AttendanceNotDeclarable = 'GROUP_ATTENDANCE_NOT_DECLARABLE';
     case AbsenceOverlaps = 'GROUP_ABSENCE_OVERLAPS';
     case AbsenceTooLong = 'GROUP_ABSENCE_TOO_LONG';
 
@@ -521,7 +524,9 @@ enum ErrorCode: string
             self::ChangeProposalNotLive,
             self::GroupNotActive,
             self::GroupNoticeAlreadyGiven,
-            self::AttendanceNotDeclarable,
+            self::WaitAlreadyExtended,
+            self::RunningLateTooLate,
+            self::UnpaidReportNotAllowed,
             self::AbsenceOverlaps => 409,
 
             /*
@@ -539,6 +544,7 @@ enum ErrorCode: string
             self::SeatRequestSuggestionUnknown,
             self::RecurringDaysNotOffered,
             self::RequestTooLate,
+            self::RunningLateCap,
             self::ReturnNotLinked,
             self::AbsenceTooLong => 422,
 

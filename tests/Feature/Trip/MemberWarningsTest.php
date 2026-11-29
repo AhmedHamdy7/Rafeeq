@@ -10,6 +10,7 @@ use App\Domains\Notification\Models\Notification;
 use App\Domains\Payment\Actions\ChargePendingFeesAction;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtLedger;
+use App\Domains\Trip\Actions\CloseOpenDropOffsAction;
 use App\Domains\Trip\Actions\RecordMemberWarningAction;
 use App\Domains\Trip\Enums\WarningFeeStatus;
 use App\Domains\Trip\Enums\WarningKind;
@@ -159,6 +160,8 @@ it('tells her when the driver closes the whole run instead', function () {
 
     test()->flushHeaders()->withToken($this->driverToken)
         ->postJson("/api/v1/trips/{$this->tripId}/complete")->assertOk();
+    test()->travel(3)->hours();
+    app(CloseOpenDropOffsAction::class)->sweep();
 
     expect(Notification::query()->where('user_id', $this->pax->id)
         ->where('type', 'late_boarding_warning')->count())->toBe(1);

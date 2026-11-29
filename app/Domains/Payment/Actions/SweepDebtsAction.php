@@ -35,6 +35,7 @@ final readonly class SweepDebtsAction
     public function __construct(
         private SuspendForDebtAction $suspend,
         private ChargePendingFeesAction $pendingFees,
+        private MoveDueUnpaidRidesAction $unpaidRides,
     ) {}
 
     /**
@@ -47,6 +48,7 @@ final readonly class SweepDebtsAction
         // First: the late-cancel fees whose day has departed (PAY-21, R-8), so what they add is
         // in the balances below.
         $this->pendingFees->execute();
+        $this->unpaidRides->execute();
 
         DebtAccount::query()
             ->where('balance_piastres', '>', 0)

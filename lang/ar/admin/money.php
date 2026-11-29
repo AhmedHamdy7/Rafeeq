@@ -21,6 +21,7 @@ return [
         'payment' => 'دفعة',
         'coupon' => 'قسيمة',
         'fee_line' => 'بند رسوم',
+        'unpaid_ride' => 'رحلة ما اتدفعتش',
         'adjustment' => 'تسوية',
         'write_off' => 'إعفاء',
     ],

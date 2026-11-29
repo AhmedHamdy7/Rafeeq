@@ -15,6 +15,7 @@ use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\ValueObjects\DaysMask;
+use App\Domains\Trip\Support\PlateDay;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Storage;
 
@@ -578,6 +579,12 @@ it('dates every booking and shows the car once the seat is confirmed', function 
     test()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$booking['id']}")->assertOk()
         ->assertJsonPath('data.vehicle.make', $vehicle->make)
         ->assertJsonPath('data.vehicle.model', $vehicle->model)
+        ->assertJsonPath('data.vehicle.plateNumber', null);
+
+    PlateDay::force($booking['id']);
+    config(['rafeeq.testing.api' => true]);
+
+    test()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$booking['id']}")->assertOk()
         ->assertJsonPath('data.vehicle.plateNumber', $vehicle->plate_number);
 
     Booking::query()->whereKey($booking['id'])->update(['status' => BookingStatus::CancelledByPassenger->value]);

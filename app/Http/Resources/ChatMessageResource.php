@@ -25,6 +25,7 @@ final class ChatMessageResource extends JsonResource
             'mine' => $this->sender_user_id === $request->user()->id,
 
             'body' => $this->body,
+            'quickReplyKey' => $this->quick_reply_key,
 
             /*
              * The message contains something that looks like a phone number or an email. Allowed,

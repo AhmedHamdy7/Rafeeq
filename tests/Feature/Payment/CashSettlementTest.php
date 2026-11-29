@@ -52,6 +52,7 @@ function rodeAndFinished(): void
 
     test()->withToken(test()->driverToken)
         ->postJson('/api/v1/trips/'.test()->tripId.'/status', ['status' => 'IN_PROGRESS'])->assertOk();
+    test()->withToken(test()->driverToken)->postJson('/api/v1/trips/'.test()->tripId.'/drop-off', ['bookingId' => test()->bookingId])->assertOk();
     test()->withToken(test()->driverToken)->postJson('/api/v1/trips/'.test()->tripId.'/complete')->assertOk();
 }
 

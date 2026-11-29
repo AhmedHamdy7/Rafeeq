@@ -10,6 +10,7 @@ use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\Payment\Models\PaymentWebhook;
 use App\Domains\Shared\Models\IdempotencyKey;
 use App\Domains\Shared\Support\SystemHealth;
+use App\Domains\Trip\Models\LiveActivity;
 use App\Domains\Undo\Models\UndoToken;
 use Illuminate\Support\Facades\Schedule;
 
@@ -172,6 +173,11 @@ Schedule::command('escort:arm-tonight')
  */
 Schedule::command('announcements:send-due')
     ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('attendance:evening-check')
+    ->everyFifteenMinutes()
     ->withoutOverlapping()
     ->onOneServer();
 
@@ -340,6 +346,7 @@ Schedule::command('files:purge-expired')
  * If it does not run: everybody's trip chat is kept for ever, past a period the platform declared.
  */
 Schedule::command('model:prune', ['--model' => [
+    LiveActivity::class,
     OtpChallenge::class,
     Notification::class,
     Message::class,

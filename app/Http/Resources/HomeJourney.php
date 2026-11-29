@@ -6,7 +6,6 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
-use App\Domains\Group\Enums\GroupAttendanceStatus;
 use App\Domains\Rating\Actions\SubmitRatingAction;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
 use App\Domains\Trip\Enums\NavigationStopKind;
@@ -14,8 +13,11 @@ use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripWaitTimer;
 use App\Domains\Trip\Support\DriverDelay;
+use App\Domains\Trip\Support\EveningCheck;
+use App\Domains\Trip\Support\LeaveNowReminders;
 use App\Domains\Trip\Support\LiveStopEtas;
 use App\Domains\Trip\Support\PickupTime;
+use App\Domains\Trip\Support\RideDayTimes;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -97,9 +99,9 @@ final class HomeJourney
                 ->where('scheduled_trip_id', $trip->getKey())
                 ->orderBy('sequence')
                 ->orderBy('id')
-                ->get(['id', 'scheduled_trip_id', 'booking_id', 'kind', 'sequence', 'leg_duration_seconds', 'reached_at', 'eta_at', 'lat', 'lng']);
+                ->get(['id', 'scheduled_trip_id', 'booking_id', 'kind', 'sequence', 'leg_duration_seconds', 'reached_at', 'eta_at', 'lat', 'lng', 'label']);
 
-        $this->attendance = Attendance::query()->whereKey($booking->getKey())->first();
+        $this->attendance = $booking->relationLoaded('attendance') ? $booking->attendance : Attendance::query()->whereKey($booking->getKey())->first();
 
         /*
          * The latest arrival for her on this run. Latest rather than any, because an arrival can be
@@ -166,7 +168,7 @@ final class HomeJourney
          * The same test the no-fee exit uses, so "driver delayed" appears on the card at exactly the
          * moment the Leave Without Fee button would be honoured — never a minute before.
          */
-        if (DriverDelay::neverSetOff($this->trip)) {
+        if ((int) $this->trip->running_late_minutes > 0 || DriverDelay::neverSetOff($this->trip)) {
             return self::DRIVER_DELAYED;
         }
 
@@ -201,6 +203,7 @@ final class HomeJourney
             'lat' => $meetingPoint === null ? null : (float) $meetingPoint['lat'],
             'lng' => $meetingPoint === null ? null : (float) $meetingPoint['lng'],
             'isExact' => $meetingPoint !== null && (bool) $meetingPoint['isExact'],
+            'walkMinutes' => LeaveNowReminders::walkMinutes($this->booking),
         ];
     }
 
@@ -284,7 +287,23 @@ final class HomeJourney
             'graceEndsAt' => $phase === self::DRIVER_ARRIVED ? $this->timer?->expiresAt()->toIso8601String() : null,
             'boardedAt' => $phase === self::ON_BOARD ? $boardedAt?->toIso8601String() : null,
             'stopsBeforeYou' => $stopsBefore,
+            'comingFromLabel' => $phase === self::ON_BOARD ? null : $this->comingFromLabel(),
         ];
+    }
+
+    public function driverStartLocal(): ?string
+    {
+        return RideDayTimes::local($this->trip, RideDayTimes::driverStart($this->trip));
+    }
+
+    private function comingFromLabel(): ?string
+    {
+        $reached = $this->stops
+            ->filter(fn (NavigationStop $stop): bool => $stop->reached_at !== null)
+            ->sortByDesc('sequence')
+            ->first();
+
+        return $reached !== null ? $reached->label : $this->stops->sortBy('sequence')->first()?->label;
     }
 
     private function stopsBeforePickup(): ?int
@@ -385,33 +404,18 @@ final class HomeJourney
             return null;
         }
 
-        $group = $this->booking->commuteGroup;
-        $declared = $group?->attendances
-            ->where('scheduled_trip_id', $this->trip->getKey())
-            ->firstWhere('user_id', $this->viewerId);
-        $answer = $declared?->status === GroupAttendanceStatus::NoResponse ? null : $declared?->status->value;
-
-        $cutoff = $this->trip->departure_at === null
-            ? null
-            : CarbonImmutable::instance($this->trip->departure_at)
-                ->subHours((int) config('rafeeq.group.attendance_cutoff_hours'));
+        $freeUntil = EveningCheck::freeUntil($this->trip);
 
         return [
-            'groupId' => $group === null ? null : (string) $group->getKey(),
-            'answer' => $answer,
-            'cutoffAt' => $cutoff?->toIso8601String(),
-            'canAnswer' => $group !== null
-                && $cutoff !== null
-                && $cutoff->isFuture()
-                && $this->trip->status === ScheduledTripStatus::Scheduled,
+            'answer' => $this->booking->attendance_answer?->value,
+            'canAnswer' => $this->trip->status === ScheduledTripStatus::Scheduled
+                && $this->trip->departure_at !== null
+                && $this->trip->departure_at->isFuture(),
+            'freeUntil' => $freeUntil?->toIso8601String(),
+            'freeUntilLocal' => $freeUntil === null ? null : $this->local($freeUntil),
         ];
     }
 
-    /**
-     * F3P-07's Leave Without Fee. The SAME finding `POST /bookings/{booking}/exit-without-fee`
-     * makes before it acts, so the button is never shown when the server would refuse it — and
-     * never hidden when she is entitled (a car that drove past her stop counts too, mid-run).
-     */
     public function canLeaveWithoutFee(): bool
     {
         return $this->booking->status === BookingStatus::Confirmed

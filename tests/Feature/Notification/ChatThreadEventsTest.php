@@ -7,6 +7,8 @@ use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Events\ChatThreadEventAdded;
+use App\Domains\Trip\Actions\DropOffPassengerAction;
+use App\Domains\Trip\Models\TripSession;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 
@@ -75,6 +77,7 @@ it('tells the story of the ride in the booking thread, in order', function () {
     $this->travel(5)->minutes();
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/status", ['status' => 'IN_PROGRESS'])->assertOk();
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/complete")->assertOk();
+    app(DropOffPassengerAction::class)->closeAfterDrive(TripSession::sole(), $booking->refresh());
 
     $events = test()->flushHeaders()->withToken($this->paxToken)->getJson($path)->json('meta.events');
 

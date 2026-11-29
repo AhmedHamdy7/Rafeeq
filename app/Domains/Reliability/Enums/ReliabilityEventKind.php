@@ -84,6 +84,8 @@ enum ReliabilityEventKind: string
      */
     case DriverLate = 'driver_late';
 
+    case DriverFalseUnpaidReport = 'driver_false_unpaid_report';
+
     /** She was recorded as not having travelled, by the driver who was there. */
     case PassengerNoShow = 'passenger_no_show';
 
@@ -114,6 +116,7 @@ enum ReliabilityEventKind: string
             self::DriverCancelledDay,
             self::DriverAbandonedActiveTrip,
             self::DriverLateCausedExit,
+            self::DriverFalseUnpaidReport,
             self::DriverLate => ReliabilityRole::Driver,
 
             self::PassengerNoShow,
@@ -160,6 +163,7 @@ enum ReliabilityEventKind: string
             self::DriverLateCausedExit => ReliabilitySettings::driverNoShow(),
             self::DriverAbandonedActiveTrip => ReliabilitySettings::driverEndedTrip(),
             self::DriverLate => ReliabilitySettings::driverLate(),
+            self::DriverFalseUnpaidReport => ReliabilitySettings::driverFalseUnpaidReport(),
             self::PassengerNoShow => ReliabilitySettings::passengerNoShow(),
             self::PassengerLate => ReliabilitySettings::passengerLate(),
             self::PassengerCancelledLate => ReliabilitySettings::passengerCancelShortNotice(),

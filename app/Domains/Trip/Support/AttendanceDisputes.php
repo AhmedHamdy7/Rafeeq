@@ -4,7 +4,11 @@ namespace App\Domains\Trip\Support;
 
 use App\Domains\Payment\Support\DisputedFees;
 use App\Domains\Trip\Enums\AttendanceStatus;
+use App\Domains\Trip\Enums\WarningKind;
 use App\Domains\Trip\Models\Attendance;
+use App\Domains\Trip\Models\MemberWarning;
+use App\Domains\Trip\Models\TripWaitTimer;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 final class AttendanceDisputes
@@ -40,7 +44,23 @@ final class AttendanceDisputes
         $fee = $attendance->booking === null ? 0 : DisputedFees::feeFor($attendance->booking_id, $attendance->booking->passenger_user_id);
         $open = $attendance->disputed_at !== null && $attendance->dispute_resolution === null;
 
+        $timer = TripWaitTimer::query()
+            ->where('booking_id', $attendance->booking_id)
+            ->whereNotNull('arrived_at')
+            ->latest('arrived_at')
+            ->first();
+        $graceFrom = $timer === null ? null : CarbonImmutable::instance($timer->grace_starts_at ?? $timer->started_at);
+        $decidedAt = $attendance->confirmed_at === null ? null : CarbonImmutable::instance($attendance->confirmed_at);
+        $ordinal = MemberWarning::query()
+            ->where('booking_id', $attendance->booking_id)
+            ->where('kind', WarningKind::NoShow->value)
+            ->value('ordinal');
+
         return [
+            'driverArrivedAt' => $timer?->arrived_at?->toIso8601String(),
+            'driverArrivedAtLocal' => $timer?->arrived_at === null ? null : CarbonImmutable::instance($timer->arrived_at)->setTimezone(EveningCheck::TIMEZONE)->format('Y-m-d H:i:s'),
+            'waitedMinutes' => $graceFrom === null || $decidedAt === null ? null : (int) max(0, round($graceFrom->diffInSeconds($decidedAt, absolute: false) / 60)),
+            'ordinal' => $ordinal === null ? null : (int) $ordinal,
             'feePiastres' => $fee,
             'confirmedAt' => $attendance->confirmed_at?->toIso8601String(),
             'disputableUntil' => self::disputableUntil($attendance)?->toIso8601String(),
@@ -48,6 +68,7 @@ final class AttendanceDisputes
                 'status' => $attendance->dispute_resolution === null ? 'OPEN' : 'DECIDED',
                 'feeOnHold' => $open && $fee > 0,
                 'reason' => $attendance->dispute_reason,
+                'passengerNote' => $attendance->dispute_passenger_note,
                 'disputedAt' => $attendance->disputed_at->toIso8601String(),
                 'resolution' => $attendance->dispute_resolution?->value,
                 'resolvedAt' => $attendance->dispute_resolved_at?->toIso8601String(),

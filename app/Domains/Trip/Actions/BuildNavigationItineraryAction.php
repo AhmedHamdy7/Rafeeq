@@ -57,7 +57,7 @@ final readonly class BuildNavigationItineraryAction
      */
     public function bump(string $scheduledTripId): void
     {
-        ScheduledTrip::query()->whereKey($scheduledTripId)->increment('itinerary_version');
+        ScheduledTrip::query()->whereKey($scheduledTripId)->incrementEach(['itinerary_version' => 1, 'plan_version' => 1]);
 
         /*
          * C-2: the riders on this day changed, so the departure an arrival-only day was timed for
@@ -79,7 +79,7 @@ final readonly class BuildNavigationItineraryAction
         ScheduledTrip::query()
             ->where('commute_offer_id', $commuteOfferId)
             ->where('departure_at', '>', now())
-            ->increment('itinerary_version');
+            ->incrementEach(['itinerary_version' => 1, 'plan_version' => 1]);
     }
 
     /**

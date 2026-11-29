@@ -60,7 +60,7 @@ function markNoShow(): void
 function disputeNoShow(): void
 {
     asCaseTester(test()->paxToken)
-        ->postJson('/api/v1/bookings/'.test()->bookingId.'/dispute', ['reason' => 'I was at Gate 2 from 7:00. The car never came.'])
+        ->postJson('/api/v1/bookings/'.test()->bookingId.'/dispute', ['reason' => 'i_was_at_pickup', 'note' => 'I was at Gate 2 from 7:00. The car never came.'])
         ->assertCreated();
 }
 
@@ -118,7 +118,7 @@ it('stops offering the dispute once the window has passed', function () {
         ->assertJsonPath('data.noShow.disputableUntil', null);
 
     asCaseTester($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'I was at Gate 2 from 7:00.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'I was at Gate 2 from 7:00.'])
         ->assertStatus(422)
         ->assertJsonPath('error.code', 'ATTENDANCE_DISPUTE_WINDOW_CLOSED');
 });
@@ -127,7 +127,7 @@ it('answers the dispute with the booking, then refuses a second one', function (
     markNoShow();
 
     asCaseTester($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'I was at Gate 2 from 7:00. The car never came.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'I was at Gate 2 from 7:00. The car never came.'])
         ->assertCreated()
         ->assertJsonPath('data.id', $this->bookingId)
         ->assertJsonPath('data.paymentStatus', 'DISPUTED')
@@ -136,7 +136,7 @@ it('answers the dispute with the booking, then refuses a second one', function (
         ->assertJsonPath('data.noShow.dispute.note', null);
 
     asCaseTester($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'Another reason entirely here.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'Another reason entirely here.'])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'ATTENDANCE_ALREADY_DISPUTED');
 
@@ -148,7 +148,7 @@ it('answers the dispute with the booking, then refuses a second one', function (
 
 it('refuses a dispute on a booking nobody marked', function () {
     asCaseTester($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'I was at Gate 2 from 7:00.'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/dispute", ['reason' => 'something_else', 'note' => 'I was at Gate 2 from 7:00.'])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'ATTENDANCE_NOT_DISPUTABLE');
 });

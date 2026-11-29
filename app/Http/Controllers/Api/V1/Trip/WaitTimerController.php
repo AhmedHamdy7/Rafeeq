@@ -9,6 +9,7 @@ use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Actions\AdvanceTripAction;
 use App\Domains\Trip\Actions\ArriveAtPickupAction;
+use App\Domains\Trip\Actions\WaitTimerAction;
 use App\Domains\Trip\Models\TripWaitTimer;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
@@ -91,6 +92,23 @@ final class WaitTimerController extends Controller
      * A seat on THIS run. 404 for a booking from another day, so an id cannot be probed by
      * pointing it at a run the caller does drive.
      */
+    #[ApiErrors(
+        ErrorCode::TripNotStarted,
+        ErrorCode::AttendanceNotConfirmable,
+        ErrorCode::NoArrivalMarked,
+        ErrorCode::WaitAlreadyExtended,
+        ErrorCode::NotFound,
+    )]
+    public function extend(Request $request, string $trip, string $booking, WaitTimerAction $action): JsonResponse
+    {
+        $scheduled = $this->driven($request, $trip);
+        $session = AdvanceTripAction::sessionFor($scheduled);
+
+        return ApiResponse::success(new WaitTimerResource(
+            $action->extend($session, $this->bookingOn($scheduled, $booking))->load('booking.passenger.stats', 'booking.passenger.verifications'),
+        ));
+    }
+
     private function bookingOn(ScheduledTrip $trip, string $bookingId): Booking
     {
         return Booking::query()

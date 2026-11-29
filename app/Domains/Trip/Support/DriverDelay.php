@@ -207,6 +207,7 @@ final class DriverDelay
         }
 
         return match (true) {
+            (int) $trip->running_late_minutes > 0 && RunningLate::freesTheRider($booking) => RunningLate::REASON,
             self::neverSetOff($trip) => 'not_started',
             self::drovePastHer($booking, $trip) => 'passed_your_stop',
             self::lateForPickup($booking, $trip) => 'late_for_pickup',

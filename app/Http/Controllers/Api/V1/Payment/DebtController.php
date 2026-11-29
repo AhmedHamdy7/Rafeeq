@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api\V1\Payment;
 use App\Domains\Admin\Support\SettingsCatalogue;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Payment\Actions\AppealFeeAction;
+use App\Domains\Payment\Actions\DisputeUnpaidRideAction;
 use App\Domains\Payment\Actions\SubmitDebtPaymentAction;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\Coupon;
 use App\Domains\Payment\Models\DebtAccount;
 use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Payment\Models\DebtPayment;
+use App\Domains\Payment\Models\UnpaidRide;
 use App\Domains\Payment\Support\DebtStanding;
 use App\Domains\Payment\Support\SettlementWeek;
 use App\Domains\Shared\Support\ErrorCode;
@@ -26,6 +28,7 @@ use App\Http\Resources\DebtEntryResource;
 use App\Http\Resources\DebtPaymentResource;
 use App\Http\Resources\DebtSideResource;
 use App\Http\Resources\FeeAppealResource;
+use App\Http\Resources\UnpaidRideResource;
 use App\Http\Responses\ApiResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -145,8 +148,20 @@ final class DebtController extends Controller
      * `APPEAL_WINDOW_CLOSED`. While it waits, no suspension for debt touches him.
      */
     #[ApiErrors(ErrorCode::ValidationFailed, ErrorCode::NotFound)]
-    public function appealFee(AppealFeeRequest $request, string $entry, AppealFeeAction $action): JsonResponse
+    public function appealFee(AppealFeeRequest $request, string $entry, AppealFeeAction $action, DisputeUnpaidRideAction $dispute): JsonResponse
     {
+        $unpaid = UnpaidRide::query()
+            ->whereKey($entry)
+            ->where('passenger_user_id', $request->user()->id)
+            ->first();
+
+        if ($unpaid !== null) {
+            return ApiResponse::success(
+                new UnpaidRideResource($dispute->execute($request->user(), $unpaid, (string) $request->validated('reason'))),
+                status: 201,
+            );
+        }
+
         $appeal = $action->execute($request->user(), $entry, (string) $request->validated('reason'));
 
         return ApiResponse::success(new FeeAppealResource($appeal), status: 201);

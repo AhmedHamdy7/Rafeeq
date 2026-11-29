@@ -76,7 +76,8 @@ it('starts a five-minute wait for one passenger', function () {
     expect($timer['graceSeconds'])->toBe(300)
         ->and($timer['arrivedAt'])->not->toBeNull()
         ->and($timer['arrivalDistanceMeters'])->toBe(0)
-        ->and($timer)->not->toHaveKey('extendedSeconds')
+        ->and($timer['extendedSeconds'])->toBe(0)
+        ->and($timer['canExtend'])->toBeTrue()
         ->and($timer['isRunning'])->toBeTrue()
         ->and($timer['hasExpired'])->toBeFalse()
         ->and($timer['outcome'])->toBeNull()
@@ -237,18 +238,45 @@ it('needs the passenger for AT_PICKUP, and both coordinates or neither', functio
         ->assertJsonPath('error.code', 'NO_RECENT_LOCATION');
 });
 
-/**
- * T-2 / TRIP-11: there is no "+2 min". Every passenger gets the same grace.
- */
-it('has no way to extend the wait any more', function () {
+it('waits 2 more minutes once per rider, and refuses a second extension', function () {
+    underway($this->driverToken, $this->tripId);
+    startTimer($this->driverToken, $this->tripId, $this->bookingId)->assertStatus(201);
+
+    $extended = test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->tripId}/wait-timers/{$this->bookingId}/extend")
+        ->assertOk()
+        ->json('data');
+
+    expect($extended['extendedSeconds'])->toBe(120)
+        ->and($extended['canExtend'])->toBeFalse()
+        ->and($extended['remainingSeconds'])->toBeGreaterThan(410);
+
+    test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->tripId}/wait-timers/{$this->bookingId}/extend")
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'WAIT_ALREADY_EXTENDED');
+});
+
+it('keeps the no-show refused until the extended wait ends', function () {
     underway($this->driverToken, $this->tripId);
     $timerId = startTimer($this->driverToken, $this->tripId, $this->bookingId)->assertStatus(201)->json('data.id');
 
     test()->withToken($this->driverToken)
-        ->postJson("/api/v1/trips/{$this->tripId}/wait-timers/{$timerId}/extend")
-        ->assertStatus(404);
+        ->postJson("/api/v1/trips/{$this->tripId}/wait-timers/{$this->bookingId}/extend")
+        ->assertOk();
 
-    expect(TripWaitTimer::sole()->extended_seconds)->toBe(0);
+    graceStartedAgo($timerId, 330);
+
+    test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->tripId}/no-show", ['bookingId' => $this->bookingId])
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'NO_SHOW_TOO_EARLY');
+
+    graceStartedAgo($timerId, 430);
+
+    test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->tripId}/no-show", ['bookingId' => $this->bookingId])
+        ->assertOk();
 });
 
 it('reports a timer past its grace as expired, with the overrun', function () {

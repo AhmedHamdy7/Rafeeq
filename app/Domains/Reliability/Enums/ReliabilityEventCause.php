@@ -11,4 +11,5 @@ enum ReliabilityEventCause: string
     case CommuteDeleted = 'commute_deleted';
     case VehicleReplaced = 'vehicle_replaced';
     case ActiveTripCancelled = 'active_trip_cancelled';
+    case LateDeclared = 'late_declared';
 }

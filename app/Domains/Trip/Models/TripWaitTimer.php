@@ -27,6 +27,7 @@ class TripWaitTimer extends Model
             'grace_starts_at' => 'datetime',
             'grace_seconds' => 'integer',
             'extended_seconds' => 'integer',
+            'extended_at' => 'datetime',
             'outcome' => WaitTimerOutcome::class,
         ];
     }

@@ -143,7 +143,7 @@ it('D4: holds a disputed no-show fee out of her next fee line, and brings it bac
 
     expect(Booking::query()->findOrFail($next)->fee_line_piastres)->toBe(3000);
 
-    od16As($paxToken)->postJson("/api/v1/bookings/{$missed}/dispute", ['reason' => 'The car left before I got there.'])->assertCreated();
+    od16As($paxToken)->postJson("/api/v1/bookings/{$missed}/dispute", ['reason' => 'something_else', 'note' => 'The car left before I got there.'])->assertCreated();
 
     expect(Booking::query()->findOrFail($next)->fee_line_piastres)->toBe(0);
 

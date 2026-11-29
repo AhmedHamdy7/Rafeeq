@@ -21,6 +21,8 @@ use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Support\DriverDelay;
+use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\RunningLate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -109,6 +111,7 @@ final readonly class ExitForDriverDelayAction
                 ->update(['status' => AttendanceStatus::Cancelled->value]);
 
             LiveShares::endForBooking($booking);
+            LiveActivities::endBookingLater((string) $booking->getKey());
 
             $this->itinerary->bump($trip->getKey());
 
@@ -126,7 +129,9 @@ final readonly class ExitForDriverDelayAction
              * exact thing the Reliability Score was built to measure, and this is the one kind of
              * event it records on somebody because a different person pressed a button.
              */
-            $this->recordAgainstTheDriver($trip, $booking, $entitlement);
+            if ($entitlement !== RunningLate::REASON) {
+                $this->recordAgainstTheDriver($trip, $booking, $entitlement);
+            }
 
             // PAY-29 (F-10): 25 % of her seat on the driver; voided if the run becomes a no-show.
             DriverFees::charge($booking, DriverFees::LATE, FeeSettings::driverLatePercent(), 'PAY-29');

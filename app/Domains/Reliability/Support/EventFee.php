@@ -25,6 +25,7 @@ final class EventFee
             ReliabilityEventKind::DriverAbandonedActiveTrip => [DriverFees::ACTIVE_CANCEL],
             ReliabilityEventKind::DriverLateCausedExit => [DriverFees::LATE],
             ReliabilityEventKind::DriverLate => [DriverFees::NO_SHOW, DriverFees::LATE],
+            ReliabilityEventKind::DriverFalseUnpaidReport => [DriverFees::PAYMENT_LIE],
             default => [],
         };
     }

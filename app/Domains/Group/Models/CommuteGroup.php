@@ -46,11 +46,6 @@ class CommuteGroup extends Model
         return $this->hasMany(Booking::class);
     }
 
-    public function attendances(): HasMany
-    {
-        return $this->hasMany(GroupAttendance::class);
-    }
-
     public function absences(): HasMany
     {
         return $this->hasMany(GroupAbsence::class);

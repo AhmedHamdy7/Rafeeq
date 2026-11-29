@@ -292,6 +292,7 @@ it('has nothing to say about a journey that already happened', function () {
 
     test()->withToken($this->driverToken)
         ->postJson("/api/v1/trips/{$this->trip->id}/status", ['status' => 'IN_PROGRESS'])->assertOk();
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->trip->id}/drop-off", ['bookingId' => $this->bookingId])->assertOk();
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->trip->id}/complete")->assertOk();
 
     alternatives($this->paxToken, $this->bookingId)->assertNotFound();

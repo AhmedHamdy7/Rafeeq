@@ -15,11 +15,13 @@ use App\Domains\Notification\Models\Conversation;
 use App\Domains\Notification\Models\Message;
 use App\Domains\Notification\Support\ChatThreadEvents;
 use App\Domains\Notification\Support\ChatWindow;
+use App\Domains\Notification\Support\QuickReplies;
 use App\Domains\Safety\Models\BlockedUser;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
+use App\Http\Requests\Notification\QuickRepliesRequest;
 use App\Http\Requests\Notification\ReportChatMessageRequest;
 use App\Http\Requests\Notification\SendChatMessageRequest;
 use App\Http\Resources\ChatMessageResource;
@@ -79,7 +81,12 @@ final class ChatController extends Controller
     #[ApiErrors(ErrorCode::ChatNotOpen, ErrorCode::ChatContactInfoNotAllowed, ErrorCode::NotFound)]
     public function store(SendChatMessageRequest $request, string $booking, SendChatMessageAction $action): JsonResponse
     {
-        $message = $action->onBooking($request->user(), $this->participatingIn($request, $booking), $request->validated('body'));
+        $message = $action->onBooking(
+            $request->user(),
+            $this->participatingIn($request, $booking),
+            (string) ($request->validated('body') ?? ''),
+            $request->validated('quickReplyKey'),
+        );
 
         return ApiResponse::success(new ChatMessageResource($message), status: 201);
     }
@@ -96,6 +103,15 @@ final class ChatController extends Controller
      * meeting point moves only through a counteroffer, which is structured and recorded — and a
      * dispute is settled against that, never against a message thread.
      */
+    #[ApiErrors(ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function quickReplies(QuickRepliesRequest $request): JsonResponse
+    {
+        $booking = $this->participatingIn($request, (string) $request->validated('bookingId'));
+        $locale = $request->user()->preferred_language ?: (string) config('app.locale');
+
+        return ApiResponse::success(QuickReplies::for((string) $request->validated('context'), $booking, $locale));
+    }
+
     #[ApiErrors(ErrorCode::NotFound)]
     public function requestIndex(Request $request, string $seatRequest): JsonResponse
     {

@@ -9,11 +9,14 @@ use App\Domains\Admin\Enums\AdminPermission;
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Identity\Models\User;
+use App\Domains\Payment\Actions\DecideUnpaidRideAction;
 use App\Domains\Payment\Enums\DebtPaymentStatus;
 use App\Domains\Payment\Enums\DebtSide;
+use App\Domains\Payment\Enums\UnpaidRideStatus;
 use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Payment\Models\DebtPayment;
 use App\Domains\Payment\Models\FeeAppeal;
+use App\Domains\Payment\Models\UnpaidRide;
 use App\Domains\Payment\Support\DebtStanding;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Trip\Enums\AttendanceStatus;
@@ -262,6 +265,23 @@ class Payments extends Component
         session()->flash('status', __($overturn ? 'admin.payments.appeal_overturned' : 'admin.payments.appeal_upheld'));
     }
 
+    public function decideUnpaid(string $rideId, bool $overturn, DecideUnpaidRideAction $action): void
+    {
+        $this->authorizeTo(AdminPermission::DebtManage);
+
+        $ride = UnpaidRide::query()->whereKey($rideId)->first() ?? abort(404);
+
+        try {
+            $action->execute($ride, $overturn ? DecideUnpaidRideAction::OVERTURNED : DecideUnpaidRideAction::UPHELD, (string) $this->admin()?->getKey());
+        } catch (DomainException $e) {
+            $this->addError('appealNote', __('errors.'.$e->errorCode->value));
+
+            return;
+        }
+
+        session()->flash('status', __($overturn ? 'admin.payments.unpaid_overturned' : 'admin.payments.unpaid_upheld'));
+    }
+
     private function payment(string $paymentId): DebtPayment
     {
         return DebtPayment::query()->whereKey($paymentId)->first() ?? abort(404);
@@ -318,6 +338,13 @@ class Payments extends Component
             ->limit(50)
             ->get();
 
+        $unpaid = UnpaidRide::query()
+            ->where('status', UnpaidRideStatus::OnHold->value)
+            ->with(['passenger', 'driver', 'booking.scheduledTrip'])
+            ->orderBy('answer_by')
+            ->limit(50)
+            ->get();
+
         $history = $this->view === 'history'
             ? DebtPayment::query()
                 ->whereIn('status', [DebtPaymentStatus::Confirmed->value, DebtPaymentStatus::Rejected->value])
@@ -333,6 +360,7 @@ class Payments extends Component
             'appeals' => $appeals,
             'driverAppeals' => $driverAppeals,
             'disputes' => $disputes,
+            'unpaid' => $unpaid,
             'owed' => $owed,
             'mayAct' => $this->admin()?->can(AdminPermission::DebtManage->value) === true,
         ])->title(__('admin.payments.title'));

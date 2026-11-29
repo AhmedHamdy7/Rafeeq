@@ -12,6 +12,7 @@ use App\Domains\Payment\Enums\DebtEntryType;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtAccount;
 use App\Domains\Shared\ValueObjects\DaysMask;
+use App\Domains\Trip\Actions\CloseOpenDropOffsAction;
 use App\Domains\Trip\Models\TripSession;
 use Illuminate\Support\Facades\Storage;
 
@@ -196,6 +197,8 @@ it('completes a run with two passengers aboard and a no-show (no lazy loading in
     checkIn($this->driverToken, $this->tripId, ['bookingId' => $otherBooking])->assertOk();
     patrolAs($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/status", ['status' => 'IN_PROGRESS'])->assertOk();
     patrolAs($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/complete")->assertOk();
+    test()->travel(3)->hours();
+    app(CloseOpenDropOffsAction::class)->sweep();
 
     expect(Booking::query()->findOrFail($this->bookingId)->status)->toBe(BookingStatus::NoShow)
         ->and(Booking::query()->findOrFail($otherBooking)->status)->toBe(BookingStatus::Completed);
@@ -222,7 +225,7 @@ function patrolDisputedNoShow(string $driverToken, string $paxToken, string $tri
     underway($driverToken, $tripId);
     arrivedAndWaited($driverToken, $tripId, $bookingId);
     patrolAs($driverToken)->postJson("/api/v1/trips/{$tripId}/no-show", ['bookingId' => $bookingId])->assertOk();
-    patrolAs($paxToken)->postJson("/api/v1/bookings/{$bookingId}/dispute", ['reason' => 'I was at the gate.'])->assertCreated();
+    patrolAs($paxToken)->postJson("/api/v1/bookings/{$bookingId}/dispute", ['reason' => 'something_else', 'note' => 'I was at the gate.'])->assertCreated();
 }
 
 it('B-13: a dispute on a run he drove does not hold his passenger debt suspension', function () {

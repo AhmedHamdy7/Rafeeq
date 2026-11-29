@@ -20,12 +20,17 @@ use App\Domains\Payment\Support\PassengerFees;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Actions\AdvanceTripAction;
+use App\Domains\Trip\Actions\AnswerAttendanceAction;
 use App\Domains\Trip\Actions\AnswerEarlyDropAction;
 use App\Domains\Trip\Actions\EndBookingEarlyAction;
 use App\Domains\Trip\Actions\ExitForDriverDelayAction;
 use App\Domains\Trip\Support\CallEntitlement;
+use App\Domains\Trip\Support\NextSafeStop;
+use App\Domains\Trip\Support\RunningLate;
+use App\Domains\Trip\Support\TripPlan;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
+use App\Http\Requests\Booking\AnswerAttendanceRequest;
 use App\Http\Requests\Booking\AnswerEarlyDropRequest;
 use App\Http\Requests\Booking\CancelBookingAsDriverRequest;
 use App\Http\Requests\Booking\ListDriverBookingsRequest;
@@ -161,10 +166,26 @@ final class BookingController extends Controller
         $hers = Booking::query()
             ->whereKey($booking)
             ->where('passenger_user_id', $request->user()->id)
-            ->with('scheduledTrip')
+            ->with('scheduledTrip.commuteSchedule')
             ->first() ?? throw DomainException::of(ErrorCode::NotFound);
 
-        return ApiResponse::success(PassengerFees::cancelPreview($hers));
+        $preview = PassengerFees::cancelPreview($hers);
+        $terms = PassengerFees::cancelTerms($hers, $preview);
+
+        return ApiResponse::success([
+            'feePiastres' => (int) $preview['feePiastres'],
+            'reason' => (string) $preview['reason'],
+            'warning' => (bool) $preview['warning'],
+            'rung' => $preview['rung'] === null ? null : (int) $preview['rung'],
+            'waivedIfRefilled' => (bool) $preview['waivedIfRefilled'],
+            'freeUntil' => $terms['freeUntil'] === null ? null : (string) $terms['freeUntil'],
+            'freeUntilLocal' => $terms['freeUntilLocal'] === null ? null : (string) $terms['freeUntilLocal'],
+            'percent' => (float) $terms['percent'],
+            'next' => [
+                'feePiastres' => (int) $terms['next']['feePiastres'],
+                'percent' => (float) $terms['next']['percent'],
+            ],
+        ]);
     }
 
     /**
@@ -210,7 +231,7 @@ final class BookingController extends Controller
      * pays the driver-cancel fee by notice (PAY-23).
      */
     #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
-    public function cancel(Request $request, string $booking, CancelBookingAction $action): JsonResponse
+    public function cancel(Request $request, string $booking, CancelBookingAction $action, ExitForDriverDelayAction $exit): JsonResponse
     {
         $target = $this->visible($request, $booking);
         $reason = $request->input('reason');
@@ -218,6 +239,10 @@ final class BookingController extends Controller
         // Which side is cancelling is read from who the caller IS, never from the
         // request: a passenger must not be able to record their own cancellation as
         // the driver's, which would move the blame for a missed ride.
+        if ($target->passenger_user_id === $request->user()->id && RunningLate::freesTheRider($target)) {
+            return ApiResponse::success(new BookingResource($exit->execute($target, $reason)));
+        }
+
         $cancelled = $target->passenger_user_id === $request->user()->id
             ? $action->byPassenger($target, $reason)
             : $action->byDriver($target, $request->user()->id, $reason);
@@ -232,6 +257,30 @@ final class BookingController extends Controller
      * alternatives, the seat goes to the waiting list, and he pays the driver-cancel fee by the
      * notice he gives (PAY-23). His `reason` stays on the booking for support; it is not sent to her.
      */
+    #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
+    public function attendance(AnswerAttendanceRequest $request, string $booking, AnswerAttendanceAction $action): JsonResponse
+    {
+        $hers = $this->hers($request, $booking);
+
+        return ApiResponse::success(new BookingResource($action->coming($hers)));
+    }
+
+    #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
+    public function skip(Request $request, string $booking, AnswerAttendanceAction $action): JsonResponse
+    {
+        $hers = $this->hers($request, $booking);
+
+        return ApiResponse::success(new BookingResource($action->skip($hers)));
+    }
+
+    private function hers(Request $request, string $bookingId): Booking
+    {
+        return Booking::query()
+            ->whereKey($bookingId)
+            ->where('passenger_user_id', $request->user()->id)
+            ->first() ?? throw DomainException::of(ErrorCode::NotFound);
+    }
+
     #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
     public function cancelAsDriver(CancelBookingAsDriverRequest $request, string $booking, CancelBookingAction $action): JsonResponse
     {
@@ -320,6 +369,26 @@ final class BookingController extends Controller
      * time. Asking too early answers `409` with `error.fields.driverDelay: ["NOT_DELAYED"]`;
      * `driverDelay` on the booking tells the client when to show the button at all.
      */
+    #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
+    public function endEarlyPreview(Request $request, string $booking, NextSafeStop $safeStops): JsonResponse
+    {
+        $hers = $this->hers($request, $booking);
+
+        if ($hers->status !== BookingStatus::Confirmed) {
+            throw DomainException::of(ErrorCode::BookingNotCancellable, fields: [
+                'status' => [strtoupper($hers->status->value)],
+            ]);
+        }
+
+        $trip = ScheduledTrip::query()->whereKey($hers->scheduled_trip_id)->with(['tripSession', 'commuteOffer'])->firstOrFail();
+
+        return ApiResponse::success([
+            'nextSafeStop' => $safeStops->for($hers, $trip),
+            'pricePiastres' => (int) $hers->price_snapshot_piastres,
+            'amountToPayPiastres' => TripPlan::amountToPay($hers),
+        ]);
+    }
+
     #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::NotFound)]
     public function exitWithoutFee(Request $request, string $booking, ExitForDriverDelayAction $action): JsonResponse
     {
