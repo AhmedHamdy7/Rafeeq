@@ -1481,6 +1481,10 @@ return [
         'working_hours_ar' => null,
         'response_time_en' => null,
         'response_time_ar' => null,
+        // Support chat hours, Cairo time, every day: open from `chat_opens_hour`:00 until
+        // `chat_closes_hour`:00. Outside them a member can still write, and gets one auto-reply.
+        'chat_opens_hour' => 9,
+        'chat_closes_hour' => 21,
     ],
 
     'testing' => [

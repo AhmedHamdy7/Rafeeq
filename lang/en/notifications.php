@@ -484,6 +484,18 @@ return [
         'title' => ':title',
         'body' => ':body',
     ],
+    'campaign_service' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
+    'campaign_marketing' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
+    'support_reply' => [
+        'title' => 'YuGo support replied',
+        'body' => ':name from YuGo support replied to your message.',
+    ],
     'app_update' => [
         'title' => 'YuGo :version is out',
         'body' => 'Update to version :version for the latest fixes and features.',
@@ -611,10 +623,6 @@ return [
     'trip_riders_need_near_you' => [
         'title' => 'Riders need a trip near you',
         'body' => ':count riders want a trip you could drive.',
-    ],
-    'support_reply' => [
-        'title' => 'YuGo replied',
-        'body' => 'Open the chat to read the answer.',
     ],
     'paper_renewed' => [
         'title' => 'Paper renewed',

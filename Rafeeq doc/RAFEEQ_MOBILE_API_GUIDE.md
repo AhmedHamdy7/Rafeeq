@@ -1073,10 +1073,10 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /sos/{sos}/cancel` | 4.12 Safety |
 | `GET /content/{key}` | 4.18 Content |
 | `GET /support/contact` | 4.18 Content |
-| `GET /support/conversation` | 4.18 Content |
-| `GET /support/conversation/messages` | 4.18 Content |
-| `POST /support/conversation/messages` | 4.18 Content |
 | `GET /app/version` | 4.19 App version |
+| `GET /support/chat` | 4.20 Support chat |
+| `POST /support/chat/messages` | 4.20 Support chat |
+| `POST /support/chat/read` | 4.20 Support chat |
 | `GET /notifications` | 4.14 Notifications |
 | `PATCH /notifications/read` | 4.14 Notifications |
 | `DELETE /notifications` | 4.14 Notifications |
@@ -1839,7 +1839,7 @@ when the car details are refused or he is suspended). `completed` of `of` counts
 **Why an item was refused (D-09).** `rejection` (on each group, and on each of `items[]`) is `null` unless that item
 needs action: `{reason, reasonCode (blurry · glare · expired · name_mismatch · not_a_licence · other), side (front ·
 back · null for both), canRetake, talkToUs}`. `talkToUs` is `true` for `name_mismatch`: open the support chat
-(`POST /support/conversation/messages` with `context` naming the item, A-10) instead of the camera.
+(`POST /support/chat/messages` with `context` naming the item, A-10, 4.20) instead of the camera.
 
 ```
 { overall: "action_required", completed: 1, of: 4, licenceExpiresAt: null,
@@ -5821,7 +5821,7 @@ hold must still be able to read the notice that says so.
 | `seat_moved` | passenger moved to another weekday by a car change (D-36) | her booking; **Keep my day** calls `POST /bookings/{booking}/seat-move/decline` | `bookingId`, `commuteId`, `fromWeekday`, `toWeekday` |
 | `trip_live_for_you` · `way_back_live_for_you` | passenger whose watch matched a trip just published from Trips riders need (D-45) | the trip page | `commuteId`, `demandId` |
 | `trip_riders_need_near_you` | driver, **inbox only** (D-46) | Trips riders need | `clusterKey` |
-| `support_reply` | both | the support chat (A-10) | `conversationId` |
+| `support_reply` | both | the support chat (A-10, 4.20) | `conversationId` |
 | `paper_renewed` | driver | his car (`GET /driver/vehicles/{vehicle}`) | `vehicleId`, `key`, `endsAt` |
 | ⭐ `waitlist_application_received` | driver | the request card, as a waiting-list application (4.7) | `seatRequestId`, `kind` (`waitlist_application`) |
 | `seat_approved` · `seat_declined` | passenger | her request / booking | `seatRequestId` (+ `commuteId` on approval; `requestGroupId` on a both-ways request; on a decline `reasonCode`, `alternativesCount`, `alternativesAroundLocal`). One per group. |
@@ -5885,6 +5885,9 @@ hold must still be able to read the notice that says so.
 | `chat_message` | the other side | the thread | `bookingId` for a booking thread, or `seatRequestId` + `commuteId` for a request thread (4.15) |
 | `announcement` | everyone, passengers or drivers — written by staff, **inbox only, never a push** | the screen in `data.link` if present (`home`, `driver_home`, `trips`, `payments`, `profile`, `help`), else the inbox | `announcementId`, `link` (optional) |
 | `staff_message` | one member, written by staff (**safety** — cannot be switched off), **inbox only** | the inbox | *no ids* |
+| `campaign_service` | members a staff campaign reaches (once, on set weekdays, or on a trigger such as "signed up and never booked") — about using YuGo, follows the **trip** switch, push unless the campaign is inbox-only | the screen in `data.link` if present (same values as `announcement`), else the inbox | `campaignId`, `link` (optional) |
+| `campaign_marketing` | the same, for offers and promotions — follows the **marketing** switch, **off until she turns it on** | as `campaign_service` | `campaignId`, `link` (optional) |
+| `support_reply` | the member, when staff answer in her support chat (the **`messages`** group, on unless she turns it off), **push and inbox** | the support chat (4.20) | `conversationId` |
 | `app_update` | members whose phone on that store has an older app version (or an unknown one) — once per version, when staff tick "notify users" (**trip** switch), **push and inbox** | the store: `data.storeUrl` (or call `GET /app/version`, 4.19) | `platform`, `version`, `storeUrl`, `minimumVersion`, `forceUpdate` |
 | `live_trip_auto_shared` · `live_trip_auto_share_failed` | her, when auto-share ran as her trip left (**safety**) | Shared links | `tripId`, `tripSessionId`, `sentTo` (contact ids, comma-separated; not on `_failed`), `failedTo` (contact ids, comma-separated, may be empty) |
 | ⭐ `rating_received` | driver, once per rating, when a passenger's rating about him is revealed (both rated, or the window closed) — group `messages` | `GET /ratings/about-me?subject=driver` | `ratingId` |
@@ -6861,23 +6864,55 @@ The texts staff write on the dashboard's **Content** page. **Public**: no token 
 - `version` goes up by one on every save. Cache the text and refetch when you open the screen; if `version` changed, the text did.
 - `404 NOT_FOUND` until staff have written that text, also while both languages are empty (and for any other `key`). Show your built-in fallback, or hide the button (guidelines).
 
-`GET /support/conversation` — her chat with YuGo support (A-10), one per member: `{id, expectedReplyMinutes,
-unreadCount, lastMessageAt}`. `GET /support/conversation/messages` (cursor, newest first) → `{id, mine, body, hasImage,
-context, readAt, sentAt}`; reading it marks the team's replies read. `POST /support/conversation/messages` (multipart
-`{body?, image?, context?}`, one of body or image) → `201` the message. `context` names what she is asking about, e.g.
-the refused item from D-09 (`talkToUs`). The team answers from the dashboard (**Support chat**); she gets
-`support_reply`, and Reverb `support.message` on `user.{id}`.
-
 `GET /support/contact` — the support card, from the dashboard's **Settings → Support contact**. Readable by a banned member.
 
 ```json
 { "email": "sahla.aao007@gmail.com",
   "workingHours": { "en": "Sun–Thu, 9:00–18:00", "ar": "…" },
   "responseTime": { "en": "We reply within a day", "ar": "…" },
-  "chat": null }
+  "chat": { "open": true, "opensAt": "09:00", "closesAt": "21:00",
+            "nextOpenAt": "2026-11-28T07:00:00+00:00", "timezone": "Africa/Cairo" } }
 ```
 
-Any field may be `null` (a language inside may be `null` too): hide that line. `chat` is `null`: there is no member support chat yet.
+Any field except `chat` may be `null` (a language inside may be `null` too): hide that line. `chat` is the support chat's hours (4.20): show "We're online" or "Back at 09:00" on the button that opens it.
+
+## 4.20 Support chat
+
+The member writes to YuGo support from the app; staff answer from the dashboard's **Support chat**
+page. Signed-in (token), and **open to a suspended or banned member** too. One conversation at a
+time: when staff close it, her next message starts a new one.
+
+`GET /support/chat?before={messageId}` — her conversation (the open one, else the last closed one as
+history), the newest 30 messages **oldest first**, and the hours. Page back with `before` = the id of
+the oldest message you have, while `hasMore` is `true`.
+
+```json
+{
+  "conversation": { "id": "01J…", "status": "open", "closedAt": null, "unread": 1 },
+  "messages": [
+    { "id": "01J…", "sender": "member", "mine": true, "staffName": null,
+      "body": "My driver didn't come today.", "readAt": "2026-11-28T09:02:11+00:00",
+      "sentAt": "2026-11-28T09:01:40+00:00" },
+    { "id": "01J…", "sender": "staff", "mine": false, "staffName": "Mona",
+      "body": "Sorry about that — checking now.", "readAt": null,
+      "sentAt": "2026-11-28T09:03:05+00:00" }
+  ],
+  "hasMore": false,
+  "availability": { "open": true, "opensAt": "09:00", "closesAt": "21:00",
+                    "nextOpenAt": "2026-11-28T09:05:00+00:00", "timezone": "Africa/Cairo" }
+}
+```
+
+- `conversation` is `null` until she writes for the first time: show an empty chat with the hours.
+- `sender`: `member` (hers) · `staff` (with `staffName`, a first name only) · `system` (the out-of-hours auto-reply — show it centred, not as a person).
+- `readAt`: on her messages, when staff read them ("Seen"); on staff messages, when she read them.
+- `unread`: staff and system messages she has not read — the badge on the chat button.
+
+`POST /support/chat/messages` `{ "body": "…" }` (1–2000 characters) → **201** with the message, same shape as above. Opens a conversation when she has none open. Outside the hours the message is still taken, and a `system` auto-reply follows (once per quiet spell), on the socket and in `GET`. `429 TOO_MANY_REQUESTS` past 30 messages a minute.
+
+`POST /support/chat/read` → `{ "read": 2 }` — call when the chat screen is open; it marks every staff and system message as read.
+
+Replies arrive live as **`support.message`** on `private-user.{userId}` (6.2), and as a **`support_reply`** notification (4.14) when the app is closed.
 
 ## 4.19 App version (update prompts)
 
@@ -7036,6 +7071,7 @@ they are for, on the same channel and envelope as `offer.closed`. There is no ch
 | `chat.event` | Both people on the booking | `{bookingId, seatRequestId: null, event: {event, at}}`. A ride moment just happened (`driver_arrived`, `picked_up`, `ride_completed`). The same item that `meta.events` will now return. |
 | `account.banned` | The member just banned | `{caseNumber, permanent: true, activeTripId}`. Open the hold screen now, or when `activeTripId` is not `null`, once that run ends. The Pusher frame's `event` is exactly `account.banned` (no dot, no class name) and its `data` is the envelope, as a JSON string to decode. |
 | `trip.pickup_eta` | Each confirmed passenger of the run, while her pickup is still ahead | `{tripId, tripSessionId, bookingId, pickupEtaAt, stopsBeforeYou}`. Sent after each batch of positions that moves the car (at most one every few seconds per run). The same `pickupEtaAt` and `stopsBeforeYou` as `GET /trips/{trip}/location`. `pickupEtaAt` is `null` and `stopsBeforeYou` is `0` once the driver is at her pickup. |
+| `support.message` | The member, when staff reply in her support chat (or the out-of-hours auto-reply) | `{conversationId, message}` — `message` has the same fields as `GET /support/chat` `messages`. Append it, and call `POST /support/chat/read` if the chat is on screen. |
 | `chat.typing` | The other person in the thread | `{bookingId, seatRequestId}`. They are typing. Sent straight to the socket, not through the queue. Show the typing bubble for that thread, and hide it after 5 seconds with no new `chat.typing` or when their `chat.message` arrives. |
 
 ```json
@@ -7126,7 +7162,7 @@ exist, and every live endpoint must be named here.
 | 2026-12-02 | 📸 **Car photos are required (D-07). Breaking.** Submit, by button or by itself, needs `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`; `missing[]` names the ones still wanted. `completed` / `of` on `GET /driver/verification` and the Home verification summary now count the four items. |
 | 2026-12-02 | 📍 **Backend brief, step 5: pickups where riders wait (D-04).** **1 new endpoint:** `GET /commutes/{commute}/road-pickups` (suggested and candidate pickups snapped to public places, riders counted, `tooFar` past the whole-trip cap). New settings `commute.demand_corridor_meters`, `commute.own_stops_max_added_minutes`, `commute.own_stops_max_added_meters`. |
 | 2026-12-02 | 🪪 **Backend brief, step 5: verification in four items, why an item was refused, draft progress (D-06, D-07, D-09).** `GET /driver/verification` adds `groups[]` (`id_selfie`, `driving_licence`, `car_licence`, `car_photos` with four named slots), each with `state`, `parts[]`, `editable`, `rejection`, and `expectedHours`. Vehicle document types `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`. Each refused item carries `rejection {reason, reasonCode, side, canRetake, talkToUs}`. `GET /commutes` adds `stepsDone`/`stepsTotal` on drafts. `GET /account/debt` lists the payment method paid with last first (`paymentMethods[].lastUsed`). |
-| 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **8 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
+| 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **5 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |
 | 2026-12-02 | 🔁 **Backend brief, step 5: change car without dropping anyone (D-36, P-32).** **2 new endpoints:** `GET /driver/vehicles/{vehicle}/seat-plan` and `POST /bookings/{booking}/seat-move/decline`. `POST /driver/vehicles/{vehicle}/activate` takes `moves[]` and `keepOldCar[]`; a moved rider gets `seat_moved`; the old car can keep a weekday (per-weekday car schedule). |
 | 2026-12-02 | 🚘 **Backend brief, step 5: driver profile, car papers, reliability (D-33, D-35, D-37, D-39).** **2 new endpoints:** `GET /driver/profile` (ETag) and `GET /driver/vehicles/{vehicle}` (`papers[]`). Paper reminders at 30 and 7 days (`daysLeft`); `paper_renewed` on an approved renewal. Reliability adds `counts`; 🔴 `events[].weight` is `full` · `light` (number in `points`); appeals take `reasonCode` and show `answerBy`. |
 | 2026-12-02 | 👤 **Backend brief, step 5: profile (P-36 → P-38, P-43, Q-9). Breaking.** `GET /account/stats` is the profile screen in one payload (ETag). **6 new endpoints:** `GET /account/record`, `GET|POST|DELETE /account/photo`, `POST /account/phone/change` and `/verify` (`409 PHONE_TAKEN`). 🔴 `email` is gone from the account (Q-9); gender and date of birth are locked after sign-up (`422 FIELD_LOCKED`). A driver sees an approved passenger photo as `rider.photoUrl`. |
@@ -7148,6 +7184,8 @@ exist, and every live endpoint must be named here.
 | 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. **Driver waiting list (D-18):** new `GET /driver/commutes/{commute}/waitlist/by-day` (booked and waiting riders per weekday, in join order, with `offer.firstToTake`) and `DELETE /driver/waitlist/{seatRequest}` (push `removed_from_waitlist`, Undo). Removed (BC-17): the driver's all-commutes waiting list, the per-commute waiting list and the manual offers to chosen riders (`/driver/waitlist`, `/driver/commutes/{commute}/waitlist`, `/driver/commutes/{commute}/waitlist/offers`). `DELETE /driver/seat-offers/{offer}` on a swap head start offers the seat to everyone. **Swaps (D-18, BC-6):** new `GET /driver/commutes/{commute}/swaps/preview` and `POST /driver/commutes/{commute}/swaps` (`scope` `every_weekday` · `one_date`, `reason` required and never returned; ≥ 16 h before the first ride it touches, else `409 SWAP_TOO_LATE` with `hoursAway` and `nextPossibleDate`; `409 SWAP_RIDER_NOT_BOOKED`; no fee or record for anybody; Undo). It applies 16 h before through the new `swaps:apply-due` sweep (or `POST /testing/swaps/{swap}/age`): her bookings become **`REMOVED_BY_SWAP`** (`cancelCode` `swapped_out`), and the chosen rider gets the seat first. Removed: the replacement offer on a booking (`/driver/bookings/{booking}/replacement-offer`), the booking's `replacementOffer`, offer `source: replacement`, `closedReason: replaced_booking_cancelled`, cancel code `replaced`, the pushes `seat_replacement_accepted` / `seat_replacement_declined` and the `REPLACEMENT_*` errors. |
 | 2026-11-29 | ⭐ **Ratings show first names, both ways, with tag counts (A-09, BC-8).** Review items on `GET /commutes/{commute}/reviews`, `GET /ratings/about-me` and a public profile gain `reviewerFirstName`, `createdAt`, `relativeDate` (`this_week` · `last_week` · `YYYY-MM`, Cairo) and `canReport`; 🛑 `month` is removed. Both lists add `meta.summary { average, count, tags: [{ key, label, count }] }`. `GET /ratings/about-me` takes `?subject=driver\|passenger`. **1 new endpoint:** `GET /ratings/tags?subject=driver\|passenger`. 🛑 Tags are now `on_time` · `safe_driving` · `clean_car` · `friendly` · `quiet` about a driver and `on_time` · `ready_at_pickup` · `friendly` · `quiet` about a passenger; `great_company`, `comfortable` and `would_ride_again` are gone and a tag for the other side answers `422`. New push `rating_received` to the driver when a rating about him is revealed. The Terms and Privacy texts say reviews show the reviewer's first name and when it was written. |
 | 2026-11-28 | 🧱 **Backend brief, step 1 (foundations). Breaking.** 🔴 **BC-9:** `commitment` is `one_ride` · `every_week` everywhere (was `trial` · `recurring`); the group member `role` is `driver` · `every_week` · `one_ride` (was `member` · `trial`); `nextJourney.isTrial` is now `isOneRide`. 🔴 **BC-11:** a trip's `status` is `DRAFT` · `AWAITING_VERIFICATION` · `ACTIVE` · `ARCHIVED` (no `PUBLISHED`, no `PAUSED`), with new `intake` (`OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`), `operation` (`RUNNING` · `PAUSED` · `STOPPED`), `operationReason` and `pausedFrom`; `pausedReason` is gone (`commission_unpaid` is now `debt_unpaid`); driver request and waiting-list rows carry `commuteStatus`, `commuteIntake`, `commuteOperation`, `commuteOperationReason` (no `commutePausedReason`); new `409 COMMUTE_NOT_TAKING_REQUESTS`. **New:** the `card` object (1.15) and `upNext` + `needsYouCount` on `GET /home` and `GET /driver/home`; `ETag`/`304` on both (1.14); `Idempotency-Key` on push actions with `422 IDEMPOTENCY_KEY_REUSED` (1.12); Undo with `meta.undo` on a driver's decline, **`POST /undo/{token}`** and `410 UNDO_EXPIRED` (1.13); realtime `card.updated` on `private-user.{userId}` (6.2); staging `POST /testing/undo/{token}/expire`. Inbox rows and pushes now go out through the outbox: written within a second or two after the change commits, never for a change that rolled back. |
+| 2026-11-28 | 📣 **Campaigns, no new endpoint.** Two new notification types from the dashboard's Campaigns page: **`campaign_service`** (follows the trip switch) and **`campaign_marketing`** (follows the marketing switch, off by default). Title and body are written by staff and already in her language; push unless the campaign is inbox-only; `data.campaignId` and optional `data.link` (the same screen list as `announcement`). Show them with the generic inbox card. |
+| 2026-11-28 | 💬 **Support chat** (4.20). New **`GET /support/chat`**, **`POST /support/chat/messages`**, **`POST /support/chat/read`**: the member writes to YuGo support, staff answer from the dashboard; open to suspended and banned members too. Replies arrive live as **`support.message`** on `private-user.{userId}` and as the new **`support_reply`** notification (safety, push and inbox). Outside support hours a `system` auto-reply says when someone will answer. `GET /support/contact` → `chat` is no longer `null`: it carries the hours (`open`, `opensAt`, `closesAt`, `nextOpenAt`). |
 | 2026-11-28 | 📲 **App version and update prompts.** New public **`GET /app/version?platform=&version=`** (4.19): latest and minimum version per store, the store link, `forceUpdate`, what's new, and for this install `updateRequired` (block) / `updateAvailable` (suggest). New optional headers **`X-App-Platform`** and **`X-App-Version`** (1.4.1): send them on every request and a version that must update gets **`426 APP_UPDATE_REQUIRED`** everywhere except `GET /app/version`; without them nothing changes. New notification type **`app_update`** (4.14), push and inbox, once per version, only to members on an older version. The product is now called **YuGo / يوجو** in every text the server writes. |
 | 2026-11-26 | 📍 **Google Maps cost, Asks 2 and 3.** New **`GET /places/suggestions`** (4.6): YuGo's own points near her or by name, learned from published commutes, demands, seat requests and pickup changes; a private pin is shown only once 3 people picked within 50 m; Google coordinates kept 30 days (`places:refresh-coordinates`, daily 02:45 Cairo). Call Google only when it returns nothing. **Live trip:** `points[].heading` on `POST /trips/{trip}/location`, `heading` in `position` and in `location.updated`; new **`trip.pickup_eta`** on `private-user.{userId}` with `pickupEtaAt` and `stopsBeforeYou`. Search no longer reverse-geocodes her start and end on the server (only saved points are checked). |
 | 2026-11-26 | 🗺️ **The server sends the road again** (Google Maps cost, Ask 1). `polyline` is a Google encoded polyline on `GET /commutes/{commute}/route-preview`, `routePolyline` on the driver's commute, `route.polyline` on `GET /commutes/{commute}/public` and `counteroffer-options`, `polyline` on `navigation-route` (the day's road) and `driver/seat-requests/{id}/route-preview` (with her points), and new `polyline` on `pickup-preview` / `dropoff-preview` (start → her points → end). Draw it and skip your own Routes call; it is `null` when the server has no road younger than 30 days or Google did not answer, and then the app asks Google as before. Roads are fetched again every 7 days (`commutes:refresh-roads`, daily 02:30 Cairo); distance, duration and price stay as published. Search results and match cards still carry no road. |

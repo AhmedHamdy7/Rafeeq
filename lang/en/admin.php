@@ -114,20 +114,6 @@ return [
         'view_only' => 'You can see this queue but not decide on it.',
     ],
 
-    'support_chats' => [
-        'title' => 'Support chat',
-        'count' => '{0} No conversations yet.|{1} :count conversation.|[2,*] :count conversations.',
-        'empty' => 'No conversations yet.',
-        'pick' => 'Pick a conversation to read it.',
-        'unread' => 'New',
-        'member' => 'Member',
-        'staff' => 'YuGo team',
-        'image' => 'Open the photo',
-        'reply' => 'Reply',
-        'send' => 'Send reply',
-        'sent' => 'Reply sent.',
-    ],
-
     'profile_photos' => [
         'title' => 'Profile photos',
         'waiting' => '{0} No photos waiting.|{1} :count photo waiting.|[2,*] :count photos waiting.',
@@ -493,6 +479,7 @@ return [
             'app_version' => 'App versions',
             'safe_stop' => 'Safe stops',
             'payment_method' => 'Payment methods',
+            'campaign' => 'Campaigns',
         ],
         'actions' => [
             'admin__login' => 'Signed in',
@@ -504,6 +491,10 @@ return [
             'payment_method__create' => 'Added a payment method',
             'payment_method__update' => 'Changed a payment method',
             'payment_method__delete' => 'Deleted a payment method',
+            'campaign__create' => 'Created a campaign',
+            'campaign__pause' => 'Paused a campaign',
+            'campaign__resume' => 'Resumed a campaign',
+            'campaign__delete' => 'Deleted a campaign',
             'ticket__take' => 'Took a support case',
             'ticket__resolve' => 'Resolved a support case',
             'ticket__close' => 'Closed a support case',
@@ -658,6 +649,8 @@ return [
             'debt__coupon_percent' => 'Coupon value, as a share of the fee collected',
             'debt__reminder_hour' => 'When the daily debt reminder goes out',
             'support__email' => 'Support email',
+            'support__chat_opens_hour' => 'Support chat opens at',
+            'support__chat_closes_hour' => 'Support chat closes at',
             'support__working_hours_en' => 'Support working hours (English)',
             'support__working_hours_ar' => 'Support working hours (Arabic)',
             'support__response_time_en' => 'Support response time (English)',

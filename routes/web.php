@@ -14,6 +14,7 @@ use App\Livewire\Admin\Announcements;
 use App\Livewire\Admin\Appeals;
 use App\Livewire\Admin\AppVersions;
 use App\Livewire\Admin\AuditLog;
+use App\Livewire\Admin\Campaigns;
 use App\Livewire\Admin\Content;
 use App\Livewire\Admin\Coupons;
 use App\Livewire\Admin\Dashboard;
@@ -50,7 +51,7 @@ use App\Livewire\Admin\SosDetail;
 use App\Livewire\Admin\Statistics;
 use App\Livewire\Admin\Support;
 use App\Livewire\Admin\SupportCase;
-use App\Livewire\Admin\SupportChats;
+use App\Livewire\Admin\SupportChat;
 use App\Livewire\Admin\System;
 use App\Livewire\Admin\Team;
 use App\Livewire\Admin\VerificationQueue;
@@ -145,7 +146,6 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('reports/{incident}', ReportDetail::class)->name('reports.show');
         Route::get('appeals', Appeals::class)->name('appeals');
         Route::get('support', Support::class)->name('support');
-        Route::get('support-chats', SupportChats::class)->name('support-chats');
         Route::get('support/{ticket}', SupportCase::class)->name('support.show');
         Route::get('team', Team::class)->name('team');
         Route::get('escort', Escort::class)->name('escort');
@@ -179,6 +179,8 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('system', System::class)->name('system');
         Route::get('app-versions', AppVersions::class)->name('app-versions');
         Route::get('safe-stops', SafeStops::class)->name('safe-stops');
+        Route::get('support-chat', SupportChat::class)->name('support-chat');
+        Route::get('campaigns', Campaigns::class)->name('campaigns');
 
         Route::get('account', Account::class)->name('account');
 

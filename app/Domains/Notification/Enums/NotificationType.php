@@ -471,6 +471,18 @@ enum NotificationType: string
      */
     case AppUpdate = 'app_update';
 
+    /** Staff answered in the member's support chat. Push and inbox; `data.conversationId`. */
+    case SupportReply = 'support_reply';
+
+    /**
+     * A campaign from the dashboard's Campaigns page: title and body written by staff, push (when
+     * the campaign says so) and inbox; `data.campaignId` and optionally `data.link`. Two types so
+     * each obeys its own switch — service follows Trip, marketing follows Marketing (off by default).
+     */
+    case CampaignService = 'campaign_service';
+
+    case CampaignMarketing = 'campaign_marketing';
+
     case LiveTripAutoShared = 'live_trip_auto_shared';
 
     case LiveTripAutoShareFailed = 'live_trip_auto_share_failed';
@@ -495,7 +507,6 @@ enum NotificationType: string
     case TripLiveForYou = 'trip_live_for_you';
     case WayBackLiveForYou = 'way_back_live_for_you';
     case TripRidersNeedNearYou = 'trip_riders_need_near_you';
-    case SupportReply = 'support_reply';
     case PaperRenewed = 'paper_renewed';
 
     public function category(): NotificationCategory
@@ -536,7 +547,6 @@ enum NotificationType: string
             self::WayBackLiveForYou,
             self::TripRidersNeedNearYou => NotificationCategory::Booking,
 
-            self::SupportReply,
             self::PaperRenewed => NotificationCategory::Safety,
 
             self::SeatRequested,
@@ -632,6 +642,9 @@ enum NotificationType: string
             self::Announcement => NotificationCategory::Trip,
             // Like service news: an out-of-date app is what stops her trips working.
             self::AppUpdate => NotificationCategory::Trip,
+            self::SupportReply => NotificationCategory::Safety,
+            self::CampaignService => NotificationCategory::Trip,
+            self::CampaignMarketing => NotificationCategory::Marketing,
         };
     }
 
@@ -664,7 +677,7 @@ enum NotificationType: string
             self::LateBoardingWarning, self::MissedCommitmentWarning, self::AppealApproved, self::AppealDeclined,
             self::CouponIssued, self::RidingSuspendedForDebt => NotificationGroup::FeesWarnings,
 
-            self::Announcement, self::AppUpdate => NotificationGroup::News,
+            self::Announcement, self::AppUpdate, self::CampaignService, self::CampaignMarketing => NotificationGroup::News,
 
             self::SeatRequested, self::WaitlistApplicationReceived, self::RiderAutoBooked,
             self::PickupChangeRequested => NotificationGroup::NewRequests,

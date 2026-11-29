@@ -424,6 +424,18 @@ return [
         'title' => ':title',
         'body' => ':body',
     ],
+    'campaign_service' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
+    'campaign_marketing' => [
+        'title' => ':title',
+        'body' => ':body',
+    ],
+    'support_reply' => [
+        'title' => 'دعم يوجو ردّ عليك',
+        'body' => ':name من دعم يوجو ردّ على رسالتك.',
+    ],
     'app_update' => [
         'title' => 'نزل إصدار جديد من يوجو :version',
         'body' => 'حدّث التطبيق للإصدار :version علشان توصلك آخر التحسينات.',
@@ -551,10 +563,6 @@ return [
     'trip_riders_need_near_you' => [
         'title' => 'ركاب محتاجين رحلة جنبك',
         'body' => ':count راكب عايزين رحلة تقدر تسوقها.',
-    ],
-    'support_reply' => [
-        'title' => 'يوجو ردت',
-        'body' => 'افتح الشات عشان تقرا الرد.',
     ],
     'paper_renewed' => [
         'title' => 'الورقة اتجددت',

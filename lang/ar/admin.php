@@ -112,20 +112,6 @@ return [
         'view_only' => 'تقدر تشوف الطابور بس مش تقرر فيه.',
     ],
 
-    'support_chats' => [
-        'title' => 'محادثات الدعم',
-        'count' => '{0} مفيش محادثات لسه.|{1} محادثة واحدة.|[2,*] :count محادثات.',
-        'empty' => 'مفيش محادثات لسه.',
-        'pick' => 'اختار محادثة عشان تقراها.',
-        'unread' => 'جديد',
-        'member' => 'العضو',
-        'staff' => 'فريق YuGo',
-        'image' => 'افتح الصورة',
-        'reply' => 'الرد',
-        'send' => 'ابعت الرد',
-        'sent' => 'الرد اتبعت.',
-    ],
-
     'profile_photos' => [
         'title' => 'صور الحسابات',
         'waiting' => '{0} مفيش صور مستنية.|{1} صورة واحدة مستنية.|[2,*] :count صور مستنية.',
@@ -490,6 +476,7 @@ return [
             'app_version' => 'إصدارات التطبيق',
             'safe_stop' => 'نقط النزول الآمنة',
             'payment_method' => 'طرق الدفع',
+            'campaign' => 'الحملات',
         ],
         'actions' => [
             'admin__login' => 'دخل الداشبورد',
@@ -501,6 +488,10 @@ return [
             'payment_method__create' => 'أضاف طريقة دفع',
             'payment_method__update' => 'عدّل طريقة دفع',
             'payment_method__delete' => 'حذف طريقة دفع',
+            'campaign__create' => 'عمل حملة',
+            'campaign__pause' => 'وقّف حملة',
+            'campaign__resume' => 'شغّل حملة',
+            'campaign__delete' => 'مسح حملة',
             'ticket__take' => 'استلم حالة دعم',
             'ticket__resolve' => 'حل حالة دعم',
             'ticket__close' => 'قفل حالة دعم',
@@ -655,6 +646,8 @@ return [
             'debt__coupon_percent' => 'قيمة الكوبون كنسبة من الرسوم اللي اتحصّلت',
             'debt__reminder_hour' => 'ساعة تذكير المديونية اليومي',
             'support__email' => 'إيميل الدعم',
+            'support__chat_opens_hour' => 'شات الدعم بيفتح الساعة',
+            'support__chat_closes_hour' => 'شات الدعم بيقفل الساعة',
             'support__working_hours_en' => 'مواعيد عمل الدعم (إنجليزي)',
             'support__working_hours_ar' => 'مواعيد عمل الدعم (عربي)',
             'support__response_time_en' => 'وقت رد الدعم (إنجليزي)',

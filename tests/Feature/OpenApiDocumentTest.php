@@ -132,6 +132,10 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/support/contact',
         // App versions page: update prompts, public.
         'GET /v1/app/version',
+        // Support chat: the member writes, staff answer from the dashboard.
+        'GET /v1/support/chat',
+        'POST /v1/support/chat/messages',
+        'POST /v1/support/chat/read',
 
         /*
          * Her own reliability standing and every event behind it (Feature 03 v5). No parameter for
@@ -382,9 +386,6 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/driver/trips-riders-need/{clusterKey}',
         'POST /v1/driver/trips-riders-need/{clusterKey}/draft',
         'POST /v1/testing/demand/build-trips',
-        'GET /v1/support/conversation',
-        'GET /v1/support/conversation/messages',
-        'POST /v1/support/conversation/messages',
         'GET /v1/account/record',
         'GET /v1/account/photo',
         'POST /v1/account/photo',

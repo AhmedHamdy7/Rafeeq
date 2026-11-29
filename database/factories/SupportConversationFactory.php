@@ -3,7 +3,8 @@
 namespace Database\Factories;
 
 use App\Domains\Identity\Models\User;
-use App\Domains\Support\Models\SupportConversation;
+use App\Domains\SupportChat\Enums\SupportConversationStatus;
+use App\Domains\SupportChat\Models\SupportConversation;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -13,13 +14,11 @@ class SupportConversationFactory extends Factory
 {
     protected $model = SupportConversation::class;
 
-    /**
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
             'user_id' => User::factory(),
+            'status' => SupportConversationStatus::Open,
             'last_message_at' => now(),
         ];
     }

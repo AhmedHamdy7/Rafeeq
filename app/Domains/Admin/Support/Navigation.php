@@ -99,8 +99,9 @@ final class Navigation
             ],
             'communication' => [
                 ['key' => 'announcements', 'route' => 'admin.announcements', 'icon' => 'megaphone', 'can' => [AdminPermission::SettingsManage, AdminPermission::TicketView]],
+                ['key' => 'campaigns', 'route' => 'admin.campaigns', 'icon' => 'bell', 'can' => AdminPermission::SettingsManage],
+                ['key' => 'support_chat', 'route' => 'admin.support-chat', 'icon' => 'inbox', 'can' => AdminPermission::TicketView, 'badge' => 'waitingSupportChats', 'tone' => 'warn'],
                 ['key' => 'support', 'route' => 'admin.support', 'icon' => 'headset', 'can' => AdminPermission::TicketView],
-                ['key' => 'support_chats', 'route' => 'admin.support-chats', 'icon' => 'headset', 'can' => AdminPermission::TicketView],
             ],
             'configuration' => [
                 ['key' => 'settings', 'route' => 'admin.settings', 'icon' => 'settings', 'can' => AdminPermission::SettingsManage],

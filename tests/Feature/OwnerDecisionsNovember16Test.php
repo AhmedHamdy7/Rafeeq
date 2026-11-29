@@ -264,7 +264,9 @@ it('D12: answers the support contact from the dashboard settings, also to a bann
         ->assertOk()
         ->assertJsonPath('data.email', 'sahla.aao007@gmail.com')
         ->assertJsonPath('data.workingHours', null)
-        ->assertJsonPath('data.chat', null);
+        // The support chat exists now (2026-11-28): its hours, from the dashboard settings.
+        ->assertJsonPath('data.chat.opensAt', '09:00')
+        ->assertJsonPath('data.chat.closesAt', '21:00');
 
     $admin = AdminUser::factory()->create();
     app(UpdatePlatformSettingAction::class)->updateText('support.working_hours_en', 'Sun–Thu, 9:00–18:00', $admin, 'Support hours for the test.');
