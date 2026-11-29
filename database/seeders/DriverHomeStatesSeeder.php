@@ -268,9 +268,7 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
             $document->forceFill(['expires_at' => now()->addYear()])->save();
         }
 
-        if (! VehicleDocument::query()->where('vehicle_id', $vehicle->id)->exists()) {
-            VehicleDocument::factory()->create(['vehicle_id' => $vehicle->id, 'type' => VehicleDocumentType::Registration]);
-        }
+        $this->papers($vehicle);
 
         $licence = UserVerification::query()->where('user_id', $driver->id)->where('type', VerificationType::DrivingLicence->value)->first()
             ?? UserVerification::factory()->create(['user_id' => $driver->id, 'type' => VerificationType::DrivingLicence]);
@@ -583,10 +581,23 @@ class DriverHomeStatesSeeder extends DemoDataSeeder
             'approved_seats' => null,
         ])->save();
 
-        if (! VehicleDocument::query()->where('vehicle_id', $vehicle->id)->exists()) {
+        $this->papers($vehicle);
+
+        return $vehicle;
+    }
+
+    private function papers(Vehicle $vehicle): void
+    {
+        $uploaded = VehicleDocument::query()->where('vehicle_id', $vehicle->id)->get()->map(fn (VehicleDocument $document): VehicleDocumentType => $document->type);
+
+        if (! $uploaded->contains(fn (VehicleDocumentType $type): bool => $type->isRegistration())) {
             VehicleDocument::factory()->create(['vehicle_id' => $vehicle->id, 'type' => VehicleDocumentType::Registration]);
         }
 
-        return $vehicle;
+        foreach (VehicleDocumentType::carPhotos() as $slot) {
+            if (! $uploaded->contains($slot)) {
+                VehicleDocument::factory()->create(['vehicle_id' => $vehicle->id, 'type' => $slot, 'expires_at' => null]);
+            }
+        }
     }
 }

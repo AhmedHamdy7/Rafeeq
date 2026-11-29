@@ -1805,12 +1805,12 @@ read `error.fields` for which.
 >
 > **Screens** 31 · **Shapes** —
 
-🔴 **Since 2026-11-01 (F2-1): the five items go in any order.** None of these needs an approved ID
+🔴 **Since 2026-11-01 (F2-1): the items go in any order.** None of these needs an approved ID
 any more — start the application, add the licence and the car, upload the ID and the selfie, in
 whatever order the driver likes, all as drafts. Two checks stay, at the end:
 
-- **Submit** needs all five **uploaded and sent**: the ID and the selfie submitted (`under_review`
-  or `approved`), the licence details and both licence sides, a car with its registration.
+- **Submit** needs everything **uploaded and sent**: the ID and the selfie submitted (`under_review`
+  or `approved`), the licence details and both licence sides, a car with its registration and its four photos.
   **Submit also sends the licence to review**, so don't call
   `POST /account/verifications/driving_licence/submit` yourself. Approving the driver approves the licence too.
 - **Approval** (staff) needs the ID **and the selfie approved** (F2-2). The checklist shows which.
@@ -1819,7 +1819,7 @@ Publishing a commute (4.5) still needs `verified:government_id`.
 
 #### `GET /driver/verification` — active, profile complete
 
-**The five-item checklist your driver card is drawn from.** Reachable **without** any verification,
+**The four-item checklist your driver card is drawn from.** Reachable **without** any verification,
 on purpose: it is the screen that explains what is missing.
 
 **Four items in any order (D-07).** `groups[]` is the D1.4 list: `id_selfie` (parts `government_id`, `selfie`),
@@ -1828,8 +1828,10 @@ on purpose: it is the screen that explains what is missing.
 `car_photo_inside` · `car_photo_plate`). Each `{key, state, parts[] {key, state}, editable, editableUntil, rejection}`;
 `state` is `missing` · `added` · `checking` · `approved` · `action_needed` · `expired`. `editable` stays `true` until
 he submits (`editableUntil` is `null`: there is no deadline). The application **sends itself** when the last required
-item is added ("That's everything"); `expectedHours` (24) is how long the check takes. Car photos are accepted and
-shown but **not required** to submit yet.
+item is added ("That's everything"); `expectedHours` (24) is how long the check takes. **All four car photos are
+required**: `car_photos` reads `missing` until the fourth slot is filled, and its parts and `editable` follow the same
+rules as the other items (`added` while a draft, `checking` once submitted, `approved` with the car, `action_needed`
+when the car details are refused or he is suspended). `completed` of `of` counts these four items.
 
 **Why an item was refused (D-09).** `rejection` (on each group, and on each of `items[]`) is `null` unless that item
 needs action: `{reason, reasonCode (blurry · glare · expired · name_mismatch · not_a_licence · other), side (front ·
@@ -1837,7 +1839,7 @@ back · null for both), canRetake, talkToUs}`. `talkToUs` is `true` for `name_mi
 (`POST /support/conversation/messages` with `context` naming the item, A-10) instead of the camera.
 
 ```
-{ overall: "action_required", completed: 3, of: 5, licenceExpiresAt: null,
+{ overall: "action_required", completed: 1, of: 4, licenceExpiresAt: null,
   actionItem: { key: "driving_licence", status: "action_needed", rejectionReason: "The licence photo is too blurry to read." },
   suspensionReason: null,
   items: [ { key: "government_id",       status: "approved",     rejectionReason: null, expiresAt: "..." },
@@ -1847,7 +1849,7 @@ back · null for both), canRetake, talkToUs}`. `talkToUs` is `true` for `name_mi
            { key: "vehicle_details",     status: "not_started",  ... } ] }
 ```
 
-**The five items, in this order, and they can be done in any order:** `government_id` · `selfie` ·
+**`items[]`, the five checks behind the four groups, in this order:** `government_id` · `selfie` ·
 `driving_licence` · `vehicle_registration` · `vehicle_details`.
 
 | `status` | Means |
@@ -1895,7 +1897,7 @@ and the one that explains why her commutes stopped.
 | `actionItem` | `{key, status, rejectionReason}` for the first item that needs the driver, so you do not have to read all five: `status` is `action_needed` or `expired`. `key` is an item key, car items included, or **`application`** only when the reviewer rejected the application as a whole. `null` when nothing is waiting, and for a suspended driver. |
 | `suspensionReason` | One sentence for a suspended driver, written by staff. `null` otherwise. |
 
-`completed` reads 5 for an approved driver, and 4 when one document has expired.
+`completed` reads 4 for an approved driver with all four photos, and 3 when one document has expired.
 
 #### `GET /driver/eligibility` — active, profile complete
 
@@ -1930,12 +1932,13 @@ missing, so gating it would leave them with a refusal and no explanation.
 
 #### `POST /driver/application/submit` — active, profile complete
 
-🔴 **The app no longer needs to call this (D-0047).** The application goes to review by itself when the last of the 5 items arrives: on `POST /account/verifications/{type}/documents`, `POST /account/verifications/{type}/submit`, `POST /driver/application`, `PUT /driver/application/licence`, `POST /driver/vehicles`, `PATCH /driver/vehicles/{vehicle}` and `POST /driver/vehicles/{vehicle}/documents`. An ID or selfie that was uploaded but not sent goes to review with it. Read the result from `GET /driver/verification` (`overall: under_review`). The endpoint still works, is idempotent, and is the way to get the reason when a complete application stays a draft (for example an expired licence).
+🔴 **The app no longer needs to call this (D-0047).** The application goes to review by itself when the last missing item, car photos included, arrives: on `POST /account/verifications/{type}/documents`, `POST /account/verifications/{type}/submit`, `POST /driver/application`, `PUT /driver/application/licence`, `POST /driver/vehicles`, `PATCH /driver/vehicles/{vehicle}` and `POST /driver/vehicles/{vehicle}/documents`. An ID or selfie that was uploaded but not sent goes to review with it. Read the result from `GET /driver/verification` (`overall: under_review`). The endpoint still works, is idempotent, and is the way to get the reason when a complete application stays a draft (for example an expired licence).
 
 `422 DRIVER_APPLICATION_INCOMPLETE` lists what is missing in `error.fields.missing`: any of
 `government_id` · `selfie` (not yet submitted) · `national_id` · `licence_number` · `licence_expiry` ·
 `licence_front` · `licence_back` · `vehicle` · `vehicle_registration` (no registration at all) ·
-`registration_front` / `registration_back` (one side sent, this one missing) · `vehicle_registration` /
+`registration_front` / `registration_back` (one side sent, this one missing) ·
+`car_photo_front` / `car_photo_back` / `car_photo_inside` / `car_photo_plate` · `vehicle_registration` /
 `vehicle_details` (a reviewer rejected it and it has not been replaced). **Never** `insurance` or
 `inspection` (F2-15).
 
@@ -2042,9 +2045,7 @@ the reviewer sets the registration expiry (PROF-30).
 | `registration_front` · `registration_back` | **The car licence, both sides (F2-4).** The only car paper required. |
 | `registration` | One image of it — what the app sent before F2-4. Still accepted and still enough on its own. |
 | `insurance` · `inspection` | Accepted, **never required**: they block nothing — not submit, approval or activate (F2-15). |
-| `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate` | The four car photo slots (D-07). Accepted, not required yet. A new photo clears a car-details refusal. |
-
-No car photos (dropped 2026-10-31).
+| `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate` | The four car photo slots (D-07). **All four are required to submit.** A new photo clears a car-details refusal. |
 
 ---
 
@@ -7091,6 +7092,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 📸 **Car photos are required (D-07). Breaking.** Submit, by button or by itself, needs `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`; `missing[]` names the ones still wanted. `completed` / `of` on `GET /driver/verification` and the Home verification summary now count the four items. |
 | 2026-12-02 | 📍 **Backend brief, step 5: pickups where riders wait (D-04).** **1 new endpoint:** `GET /commutes/{commute}/road-pickups` (suggested and candidate pickups snapped to public places, riders counted, `tooFar` past the whole-trip cap). New settings `commute.demand_corridor_meters`, `commute.own_stops_max_added_minutes`, `commute.own_stops_max_added_meters`. |
 | 2026-12-02 | 🪪 **Backend brief, step 5: verification in four items, why an item was refused, draft progress (D-06, D-07, D-09).** `GET /driver/verification` adds `groups[]` (`id_selfie`, `driving_licence`, `car_licence`, `car_photos` with four named slots), each with `state`, `parts[]`, `editable`, `rejection`, and `expectedHours`. Vehicle document types `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`. Each refused item carries `rejection {reason, reasonCode, side, canRetake, talkToUs}`. `GET /commutes` adds `stepsDone`/`stepsTotal` on drafts. `GET /account/debt` lists the payment method paid with last first (`paymentMethods[].lastUsed`). |
 | 2026-12-02 | 🧭 **Backend brief, step 5: trips riders need, road demand, support chat, reading papers (D-01, D-02, D-08, D-10, D-11, D-28, D-42 → D-46, A-10).** **9 new endpoints:** `GET /driver/trips-riders-need`, `GET /driver/trips-riders-need/{clusterKey}`, `POST /driver/trips-riders-need/{clusterKey}/draft`, `GET /commutes/{commute}/road-demand`, `GET /support/conversation`, `GET` and `POST /support/conversation/messages`, `POST /driver/documents/read`, testing `POST /testing/demand/build-trips`. `GET /driver/home` adds `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`; `GET /driver/drives` fills `ridersNeedTrip` and adds `draft.missing[]`. New `422 DOCUMENT_EXPIRED`, also on a vehicle paper upload whose `expiresAt` has passed (was `VALIDATION_FAILED`). Activating a smaller car caps the trip's seats when no booked rider loses a seat. |

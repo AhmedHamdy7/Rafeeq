@@ -207,7 +207,7 @@ final class TesterAccountsSeeder extends DriverHomeStatesSeeder
                 'verification_status' => VehicleVerificationStatus::Approved,
             ]);
 
-        foreach ([VehicleDocumentType::RegistrationFront, VehicleDocumentType::RegistrationBack] as $type) {
+        foreach ([VehicleDocumentType::RegistrationFront, VehicleDocumentType::RegistrationBack, ...VehicleDocumentType::carPhotos()] as $type) {
             if (! VehicleDocument::query()->where('vehicle_id', $vehicle->id)->where('type', $type->value)->exists()) {
                 VehicleDocument::factory()->create(['vehicle_id' => $vehicle->id, 'type' => $type]);
             }

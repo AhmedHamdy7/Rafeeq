@@ -80,12 +80,14 @@ final class DriverChecklist
             self::vehicleDetails($vehicle, $profile),
         ];
 
-        $completed = count(array_filter($items, fn (array $item): bool => $item['status'] === 'approved'));
+        $photos = self::carPhotos($vehicle, $profile);
 
         $accountSuspended = $user->account_status === AccountStatus::Suspended;
         $overall = $accountSuspended ? 'suspended' : self::overall($profile, $items, $verifications);
 
         if ($accountSuspended || $profile?->status === DriverProfileStatus::Suspended) {
+            $photos = array_map(fn (array $photo): array => [...$photo, 'status' => 'suspended', 'rejection' => null], $photos);
+
             foreach ($items as $index => $item) {
                 $items[$index]['status'] = 'suspended';
                 $items[$index]['rejectionReason'] = null;
@@ -93,81 +95,72 @@ final class DriverChecklist
             }
         }
 
+        $groups = self::groups($items, $photos, $profile);
+
         return [
             'overall' => $overall,
-            'completed' => $completed,
-            'of' => count($items),
+            'completed' => count(array_filter($groups, fn (array $group): bool => $group['state'] === 'approved')),
+            'of' => count($groups),
             'items' => $items,
             'licenceExpiresAt' => self::licenceExpiry($verifications, $profile)?->toIso8601String(),
             'actionItem' => self::actionItem($items, $profile),
             'suspensionReason' => $profile?->status === DriverProfileStatus::Suspended ? $profile->rejection_reason : null,
-            'groups' => self::groups($items, $vehicle, $profile),
+            'groups' => $groups,
             'expectedHours' => self::EXPECTED_HOURS,
         ];
     }
 
     /**
+     * @return list<array{key: string, status: string, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>
+     */
+    private static function carPhotos(?Vehicle $vehicle, ?DriverProfile $profile): array
+    {
+        $uploaded = $vehicle?->documents->map(fn (VehicleDocument $document): string => $document->type->value)->all() ?? [];
+        $rejection = self::vehicleDetails($vehicle, $profile)['rejection'];
+
+        return array_map(fn (VehicleDocumentType $slot): array => [
+            'key' => $slot->photoSlot(),
+            'status' => $vehicle !== null && in_array($slot->value, $uploaded, true)
+                ? self::carStatus($vehicle, $profile, VehicleRejectedItem::Details)
+                : 'not_started',
+            'rejection' => $rejection,
+        ], VehicleDocumentType::carPhotos());
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $items
+     * @param  list<array{key: string, status: string, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>  $photos
      * @return list<array{key: string, state: string, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>
      */
-    private static function groups(array $items, ?Vehicle $vehicle, ?DriverProfile $profile): array
+    private static function groups(array $items, array $photos, ?DriverProfile $profile): array
     {
-        $byKey = [];
-
-        foreach ($items as $item) {
-            $byKey[(string) $item['key']] = $item;
-        }
-
+        $byKey = array_column($items, null, 'key');
         $editable = $profile === null || in_array($profile->status, [DriverProfileStatus::Draft, DriverProfileStatus::Rejected], true);
-        $photos = $vehicle?->documents->filter(fn ($document): bool => $document->type->isCarPhoto())->keyBy(fn ($document): string => $document->type->value) ?? collect();
-        $photoParts = [];
-
-        foreach (VehicleDocumentType::carPhotos() as $slot) {
-            $photoParts[] = [
-                'key' => substr($slot->value, strlen('car_photo_')),
-                'state' => match (true) {
-                    ! $photos->has($slot->value) => 'missing',
-                    ($byKey['vehicle_details']['status'] ?? null) === 'approved' => 'approved',
-                    ($byKey['vehicle_details']['status'] ?? null) === 'under_review' => 'checking',
-                    default => 'added',
-                },
-            ];
-        }
-
         $groups = [];
 
         foreach ([
-            'id_selfie' => ['government_id', 'selfie'],
-            'driving_licence' => ['driving_licence'],
-            'car_licence' => ['vehicle_registration'],
+            'id_selfie' => [$byKey['government_id'], $byKey['selfie']],
+            'driving_licence' => [$byKey['driving_licence']],
+            'car_licence' => [$byKey['vehicle_registration']],
+            'car_photos' => $photos,
         ] as $key => $members) {
             $parts = [];
             $rejection = null;
 
             foreach ($members as $member) {
-                $item = $byKey[$member] ?? ['status' => 'not_started'];
-                $parts[] = ['key' => $member, 'state' => self::state((string) $item['status'])];
-                $rejection ??= $item['rejection'] ?? null;
+                $parts[] = ['key' => (string) $member['key'], 'state' => self::state((string) $member['status'])];
+                $rejection ??= $member['rejection'] ?? null;
             }
 
             $groups[] = [
                 'key' => $key,
-                'state' => self::worst(array_column($parts, 'state')),
+                'state' => $rejection !== null ? 'action_needed' : self::worst(array_column($parts, 'state')),
                 'parts' => $parts,
                 'editableUntil' => null,
                 'editable' => $editable,
                 'rejection' => $rejection,
             ];
         }
-
-        $groups[] = [
-            'key' => 'car_photos',
-            'state' => ($byKey['vehicle_details']['status'] ?? null) === 'action_needed' ? 'action_needed' : self::worst(array_column($photoParts, 'state')),
-            'parts' => $photoParts,
-            'editableUntil' => null,
-            'editable' => $editable,
-            'rejection' => $byKey['vehicle_details']['rejection'] ?? null,
-        ];
 
         return $groups;
     }

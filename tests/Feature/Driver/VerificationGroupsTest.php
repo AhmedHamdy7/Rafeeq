@@ -2,10 +2,14 @@
 
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
+use App\Domains\Driver\Actions\ReviewVehicleAction;
+use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
+use App\Domains\Driver\Enums\VehicleTier;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Verification\Enums\RejectionCode;
+use App\Domains\Verification\Enums\VerificationType;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -66,4 +70,85 @@ it('says why an item was refused, which side, and whether to retake or talk to u
             'canRetake' => false,
             'talkToUs' => true,
         ]);
+});
+
+function startApplicationWithoutCarPhotos(string $token): Vehicle
+{
+    test()->flushHeaders()->withToken($token)->putJson('/api/v1/driver/application/licence', [
+        'nationalId' => '29604120100021', 'licenceNumber' => 'DL-9931221', 'licenceExpiry' => now()->addYears(3)->toDateString(),
+    ])->assertOk();
+    uploadVerificationDocument($token, 'driving_licence', 'licence_front')->assertStatus(201);
+    uploadVerificationDocument($token, 'driving_licence', 'licence_back')->assertStatus(201);
+    $id = test()->flushHeaders()->withToken($token)->postJson('/api/v1/driver/vehicles', [
+        'make' => 'Toyota', 'model' => 'Corolla', 'year' => 2019, 'colour' => 'Silver',
+        'plateNumber' => 'ABC 7788', 'seats' => 5, 'fuelType' => 'petrol',
+    ])->assertStatus(201)->json('data.id');
+    test()->flushHeaders()->withToken($token)->post("/api/v1/driver/vehicles/{$id}/documents", [
+        'type' => 'registration', 'file' => UploadedFile::fake()->image('registration.jpg', 1000, 700),
+    ], ['Accept' => 'application/json'])->assertStatus(201);
+
+    return Vehicle::query()->whereKey($id)->sole();
+}
+
+it('needs all four car photos to submit, naming the ones still missing', function () {
+    $vehicle = startApplicationWithoutCarPhotos($this->token);
+    uploadCarPhotos($this->token, $vehicle->id, ['front', 'back']);
+
+    test()->flushHeaders()->withToken($this->token)->postJson('/api/v1/driver/application/submit')
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'DRIVER_APPLICATION_INCOMPLETE')
+        ->assertJsonPath('error.fields.missing', ['car_photo_inside', 'car_photo_plate']);
+});
+
+it('submits by itself only when the last car photo is added', function () {
+    $vehicle = startApplicationWithoutCarPhotos($this->token);
+
+    expect(DriverProfile::query()->sole()->status)->toBe(DriverProfileStatus::Draft);
+
+    uploadCarPhotos($this->token, $vehicle->id, ['front', 'back', 'inside']);
+
+    expect(DriverProfile::query()->sole()->status)->toBe(DriverProfileStatus::Draft);
+
+    uploadCarPhotos($this->token, $vehicle->id, ['plate']);
+
+    expect(DriverProfile::query()->sole()->status)->toBe(DriverProfileStatus::PendingReview);
+});
+
+it('counts car photos as one of the four items, in the same states as the others', function () {
+    $vehicle = startApplicationWithoutCarPhotos($this->token);
+    $data = fn (): array => test()->flushHeaders()->withToken($this->token)->getJson('/api/v1/driver/verification')->assertOk()->json('data');
+    $states = fn (): array => collect($data()['groups'])->mapWithKeys(fn (array $group): array => [$group['key'] => [$group['state'], $group['editable'], $group['editableUntil']]])->all();
+
+    expect($data()['of'])->toBe(4)
+        ->and($states()['car_photos'])->toBe(['missing', true, null]);
+
+    uploadCarPhotos($this->token, $vehicle->id, ['front', 'back', 'inside']);
+
+    expect($states()['car_photos'])->toBe(['missing', true, null]);
+
+    uploadCarPhotos($this->token, $vehicle->id, ['plate']);
+
+    expect($states()['car_photos'])->toBe(['checking', false, null])
+        ->and($states()['car_licence'])->toBe(['checking', false, null])
+        ->and($data()['completed'])->toBe(1);
+
+    $profile = DriverProfile::query()->sole();
+    $profile->forceFill(['status' => DriverProfileStatus::Suspended->value])->save();
+
+    expect($states()['car_photos'][0])->toBe($states()['car_licence'][0]);
+});
+
+it('reads four of four once he is approved', function () {
+    completeDriverApplication($this->token, seed: 9);
+    approveVerification(VerificationType::DrivingLicence);
+    $profile = DriverProfile::query()->sole();
+    $reviewer = AdminUser::factory()->create();
+    app(ReviewVehicleAction::class)->execute(Vehicle::query()->sole(), $reviewer, 3, VehicleTier::Standard, true);
+    app(ReviewDriverApplicationAction::class)->approve($profile, $reviewer);
+
+    $data = test()->flushHeaders()->withToken($this->token)->getJson('/api/v1/driver/verification')->assertOk()->json('data');
+
+    expect($data['completed'])->toBe(4)
+        ->and($data['of'])->toBe(4)
+        ->and(collect($data['groups'])->pluck('state')->unique()->all())->toBe(['approved']);
 });

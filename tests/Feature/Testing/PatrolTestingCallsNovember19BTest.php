@@ -105,14 +105,14 @@ it('puts the driver application in each state the checklist knows', function (ar
         ->and($read->json('data.actionItem'))->toBe($actionItem);
 })->with([
     'not started' => [['state' => 'not_started'], 'not_started', 0, ['not_started', 'not_started', 'not_started', 'not_started', 'not_started'], null],
-    'in progress, 1 of 5' => [['state' => 'in_progress', 'count' => 1], 'in_progress', 1, ['approved', 'not_started', 'not_started', 'not_started', 'not_started'], null],
-    'in progress, 4 of 5' => [['state' => 'in_progress', 'count' => 4], 'in_progress', 2, ['approved', 'approved', 'in_progress', 'not_started', 'in_progress'], null],
-    'ready to submit' => [['state' => 'ready_to_submit'], 'in_progress', 2, ['approved', 'approved', 'in_progress', 'in_progress', 'in_progress'], null],
-    'submitted' => [['state' => 'submitted'], 'under_review', 2, ['approved', 'approved', 'under_review', 'under_review', 'under_review'], null],
-    'action on the licence' => [['state' => 'action_required', 'item' => 'driving_licence', 'reason' => 'Blurry photo'], 'action_required', 2, ['approved', 'approved', 'action_needed', 'under_review', 'under_review'], ['key' => 'driving_licence', 'status' => 'action_needed', 'rejectionReason' => 'Blurry photo']],
-    'action on the ID' => [['state' => 'action_required', 'item' => 'government_id'], 'action_required', 1, ['action_needed', 'approved', 'under_review', 'under_review', 'under_review'], ['key' => 'government_id', 'status' => 'action_needed', 'rejectionReason' => 'The photo is too blurry to read. Please upload it again.']],
-    'action on the registration' => [['state' => 'action_required', 'item' => 'vehicle_registration', 'reason' => 'Expired paper'], 'action_required', 2, ['approved', 'approved', 'in_progress', 'action_needed', 'in_progress'], ['key' => 'vehicle_registration', 'status' => 'action_needed', 'rejectionReason' => 'Expired paper']],
-    'action on the application' => [['state' => 'action_required', 'reason' => 'Documents of two people'], 'action_required', 2, ['approved', 'approved', 'in_progress', 'in_progress', 'in_progress'], ['key' => 'application', 'status' => 'action_needed', 'rejectionReason' => 'Documents of two people']],
+    'in progress, 1 of 5' => [['state' => 'in_progress', 'count' => 1], 'in_progress', 0, ['approved', 'not_started', 'not_started', 'not_started', 'not_started'], null],
+    'in progress, 4 of 5' => [['state' => 'in_progress', 'count' => 4], 'in_progress', 1, ['approved', 'approved', 'in_progress', 'not_started', 'in_progress'], null],
+    'ready to submit' => [['state' => 'ready_to_submit'], 'in_progress', 1, ['approved', 'approved', 'in_progress', 'in_progress', 'in_progress'], null],
+    'submitted' => [['state' => 'submitted'], 'under_review', 1, ['approved', 'approved', 'under_review', 'under_review', 'under_review'], null],
+    'action on the licence' => [['state' => 'action_required', 'item' => 'driving_licence', 'reason' => 'Blurry photo'], 'action_required', 1, ['approved', 'approved', 'action_needed', 'under_review', 'under_review'], ['key' => 'driving_licence', 'status' => 'action_needed', 'rejectionReason' => 'Blurry photo']],
+    'action on the ID' => [['state' => 'action_required', 'item' => 'government_id'], 'action_required', 0, ['action_needed', 'approved', 'under_review', 'under_review', 'under_review'], ['key' => 'government_id', 'status' => 'action_needed', 'rejectionReason' => 'The photo is too blurry to read. Please upload it again.']],
+    'action on the registration' => [['state' => 'action_required', 'item' => 'vehicle_registration', 'reason' => 'Expired paper'], 'action_required', 1, ['approved', 'approved', 'in_progress', 'action_needed', 'in_progress'], ['key' => 'vehicle_registration', 'status' => 'action_needed', 'rejectionReason' => 'Expired paper']],
+    'action on the application' => [['state' => 'action_required', 'reason' => 'Documents of two people'], 'action_required', 1, ['approved', 'approved', 'in_progress', 'in_progress', 'in_progress'], ['key' => 'application', 'status' => 'action_needed', 'rejectionReason' => 'Documents of two people']],
 ]);
 
 it('can move the application back and forth, and refuses a driver who already has commutes', function () {

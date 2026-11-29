@@ -450,10 +450,12 @@ final class TestingStatesController extends Controller
             return;
         }
 
-        VehicleDocument::factory()->create([
-            'vehicle_id' => $vehicle->id,
-            'type' => VehicleDocumentType::Registration,
-            'verification_status' => VehicleVerificationStatus::Pending,
-        ]);
+        foreach ([VehicleDocumentType::Registration, ...VehicleDocumentType::carPhotos()] as $type) {
+            VehicleDocument::factory()->create([
+                'vehicle_id' => $vehicle->id,
+                'type' => $type,
+                'verification_status' => VehicleVerificationStatus::Pending,
+            ]);
+        }
     }
 }

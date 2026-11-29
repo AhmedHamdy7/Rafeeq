@@ -28,7 +28,7 @@ beforeEach(function () {
 it('shows the full driver application before approval', function () {
     actingAsAdmin(adminWithRole(AdminRole::Verification));
 
-    $document = VehicleDocument::sole();
+    $document = VehicleDocument::query()->where('type', 'registration')->sole();
 
     Livewire::test(DriverApplications::class)
         ->assertSee(__('admin.details.show_all'))
@@ -64,14 +64,14 @@ it('keeps documents and numbers from staff without document permission', functio
 
     Livewire::test(DriverApplications::class)
         ->assertSee('ABC 1235')
-        ->assertDontSee(route('admin.files.vehicle-document', VehicleDocument::sole()->id))
+        ->assertDontSee(route('admin.files.vehicle-document', VehicleDocument::query()->where('type', 'registration')->sole()->id))
         ->assertDontSee(__('admin.details.reveal_numbers'))
         ->call('revealNumbers', $this->application->user_id)
         ->assertForbidden();
 });
 
 it('opens a car paper for a reviewer, and records that they did', function () {
-    $document = VehicleDocument::sole();
+    $document = VehicleDocument::query()->where('type', 'registration')->sole();
     $reviewer = actingAsAdmin(adminWithRole(AdminRole::Verification));
 
     $this->get(route('admin.files.vehicle-document', $document->id))
@@ -85,11 +85,11 @@ it('opens a car paper for a reviewer, and records that they did', function () {
 it('refuses a car paper to staff without document permission', function () {
     actingAsAdmin(adminWithRole(AdminRole::Operations));
 
-    $this->get(route('admin.files.vehicle-document', VehicleDocument::sole()->id))->assertForbidden();
+    $this->get(route('admin.files.vehicle-document', VehicleDocument::query()->where('type', 'registration')->sole()->id))->assertForbidden();
 });
 
 it('refuses a car paper whose bytes changed after upload', function () {
-    $document = VehicleDocument::sole();
+    $document = VehicleDocument::query()->where('type', 'registration')->sole();
     app(DocumentStorage::class)->disk()->put($document->file_path, 'altered');
     actingAsAdmin(adminWithRole(AdminRole::Verification));
 

@@ -31,6 +31,11 @@ enum VehicleDocumentType: string
         return [self::CarPhotoFront, self::CarPhotoBack, self::CarPhotoInside, self::CarPhotoPlate];
     }
 
+    public function photoSlot(): string
+    {
+        return substr($this->value, strlen('car_photo_'));
+    }
+
     public function isCarPhoto(): bool
     {
         return in_array($this, self::carPhotos(), true);

@@ -56,7 +56,7 @@ function enterLicence(string $token): void
     uploadVerificationDocument($token, 'driving_licence', 'licence_back')->assertStatus(201);
 }
 
-it('sends the application to review when the fifth item is uploaded', function () {
+it('sends the application to review when the last item is uploaded', function () {
     $token = readyDriverApplicant();
 
     completeDriverApplication($token);
@@ -91,7 +91,9 @@ it('sends the ID and selfie to review with the application when they were upload
     expect(profileStatus())->toBe(DriverProfileStatus::Draft);
 
     enterLicence($token);
-    uploadRegistration($token, addCar($token));
+    $vehicle = addCar($token);
+    uploadRegistration($token, $vehicle);
+    uploadCarPhotos($token, $vehicle);
 
     expect(profileStatus())->toBe(DriverProfileStatus::PendingReview)
         ->and(UserVerification::query()->where('type', VerificationType::GovernmentId->value)->sole()->status)
@@ -107,7 +109,9 @@ it('sends the application when the ID is the last item to arrive', function () {
     test()->withToken($token)->postJson('/api/v1/driver/application')->assertStatus(201);
 
     enterLicence($token);
-    uploadRegistration($token, addCar($token));
+    $vehicle = addCar($token);
+    uploadRegistration($token, $vehicle);
+    uploadCarPhotos($token, $vehicle);
 
     expect(profileStatus())->toBe(DriverProfileStatus::Draft);
 
@@ -125,6 +129,7 @@ it('leaves the application a draft when the licence has expired', function () {
     DriverProfile::query()->sole()->forceFill(['licence_expiry' => now()->subDay()->toDateString()])->save();
 
     uploadRegistration($token, $vehicle);
+    uploadCarPhotos($token, $vehicle);
 
     expect(profileStatus())->toBe(DriverProfileStatus::Draft);
 });

@@ -96,7 +96,7 @@ it('seeds every Driver Home state through the real flows, and resets them when r
 
     expect($home('F3D-01')['nextRun']['phase'])->toBe('scheduled')
         ->and($home('F3D-01')['nextRun']['canStart'])->toBeFalse()
-        ->and($home('F3D-01')['verification']['completed'])->toBe(5)
+        ->and($home('F3D-01')['verification']['completed'])->toBe(4)
         ->and($home('F3D-01-CAN-START')['nextRun']['canStart'])->toBeTrue()
         ->and($home('F3D-02')['nextRun']['phase'])->toBe('starting_soon')
         ->and($home('F3D-03-PREPARING')['nextRun']['status'])->toBe('PREPARING')
@@ -118,7 +118,7 @@ it('seeds every Driver Home state through the real flows, and resets them when r
         ->and($home('SAME-PERSON-TWO-DAYS')['waitlist']['count'])->toBe(1)
         ->and($home('NO-COMMUTES')['nextRun'])->toBeNull()
         ->and($home('NO-COMMUTES')['verification']['overall'])->toBe('verified')
-        ->and($home('NO-COMMUTES')['verification']['completed'])->toBe(5)
+        ->and($home('NO-COMMUTES')['verification']['completed'])->toBe(4)
         ->and($home('NO-COMMUTES')['verification']['licenceExpiresAt'])->not->toBeNull()
         ->and($home('NOT-STARTED')['verification']['overall'])->toBe('not_started')
         ->and($home('IN-PROGRESS')['verification']['overall'])->toBe('in_progress')
@@ -240,7 +240,7 @@ it('gives Omar and Ahmed a full driver and passenger account with trips ahead', 
 
         // Driver: verified 5 of 5 items, two commutes, days ahead with riders, an inbox.
         $checklist = $this->getJson('/api/v1/driver/verification')->assertOk()->json('data');
-        expect($checklist['overall'])->toBe('verified')->and($checklist['completed'])->toBe(5);
+        expect($checklist['overall'])->toBe('verified')->and($checklist['completed'])->toBe(4);
 
         $this->getJson('/api/v1/commutes')->assertOk()->assertJsonPath('data', fn (array $commutes) => count($commutes) >= 2);
 

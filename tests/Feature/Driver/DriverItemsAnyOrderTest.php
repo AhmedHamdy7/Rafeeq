@@ -34,7 +34,7 @@ beforeEach(function () {
     completeBasicProfile($this->token);
 });
 
-function startAndFillApplication(string $token, array $registrationSides = ['registration_front', 'registration_back']): string
+function startAndFillApplication(string $token, array $registrationSides = ['registration_front', 'registration_back'], bool $photos = true): string
 {
     test()->withToken($token)->postJson('/api/v1/driver/application')->assertStatus(201);
 
@@ -57,6 +57,10 @@ function startAndFillApplication(string $token, array $registrationSides = ['reg
             'type' => $type,
             'file' => UploadedFile::fake()->image("{$type}.jpg", 1000, 700),
         ])->assertStatus(201);
+    }
+
+    if ($photos) {
+        uploadCarPhotos($token, $vehicle);
     }
 
     return $vehicle;
@@ -153,7 +157,8 @@ it('never asks for insurance or inspection, from submit through activate', funct
     $driver = User::query()->where('phone_e164', '+201098765432')->sole();
     $vehicle = Vehicle::query()->where('driver_profile_id', $driver->id)->sole();
 
-    expect($vehicle->documents()->pluck('type')->map->value->all())->toBe(['registration']);
+    expect($vehicle->documents()->orderBy('id')->pluck('type')->map->value->all())
+        ->toBe(['registration', 'car_photo_front', 'car_photo_back', 'car_photo_inside', 'car_photo_plate']);
 
     $token = signIn(phone: '01098765432', devicePublicId: 'drv-2')['session']['accessToken'];
 
@@ -229,7 +234,7 @@ it('sends the licence with the application, and approves it with the driver', fu
 
     $data = test()->withToken($token)->getJson('/api/v1/driver/verification')->assertOk()->json('data');
 
-    expect($data['completed'])->toBe(5)->and($data['licenceExpiresAt'])->not->toBeNull();
+    expect($data['completed'])->toBe(4)->and($data['licenceExpiresAt'])->not->toBeNull();
 });
 
 it('refuses to approve a driver whose licence a reviewer sent back', function () {

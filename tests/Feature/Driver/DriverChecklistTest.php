@@ -32,7 +32,7 @@ it('starts at nothing done, and says so rather than refusing', function () {
 
     $data = checklist($token)->assertOk()->json('data');
 
-    expect($data['of'])->toBe(5)
+    expect($data['of'])->toBe(4)
         ->and($data['overall'])->toBeIn(['not_started', 'in_progress'])
         ->and(collect($data['items'])->pluck('key')->all())->toBe([
             'government_id', 'selfie', 'driving_licence', 'vehicle_registration', 'vehicle_details',
@@ -55,14 +55,14 @@ it('is readable before any identity is verified', function () {
  * approved, and the `driving_licence` row still short. `ReviewDriverApplicationAction::approve()`
  * decides the licence as part of the application — it does not mark that verification row approved.
  */
-it('reads five of five for an approved driver, since approval also approves the licence', function () {
+it('reads four of four for an approved driver, since approval also approves the licence', function () {
     $token = approvedDriver();
 
     $data = checklist($token)->assertOk()->json('data');
     $items = collect($data['items'])->keyBy('key');
 
-    expect($data['of'])->toBe(5)
-        ->and($data['completed'])->toBe(5)
+    expect($data['of'])->toBe(4)
+        ->and($data['completed'])->toBe(4)
         ->and($data['overall'])->toBe('verified')
         ->and($items['selfie']['status'])->toBe('approved')
         ->and($items['government_id']['status'])->toBe('approved')
@@ -70,7 +70,7 @@ it('reads five of five for an approved driver, since approval also approves the 
         ->and($items['vehicle_registration']['status'])->toBe('approved');
 });
 
-it('reads five of five once the licence row is approved too', function () {
+it('reads four of four once the licence row is approved too', function () {
     $token = approvedDriver();
 
     // The licence row is approved as part of the same review in a real queue; here it is set
@@ -83,7 +83,7 @@ it('reads five of five once the licence row is approved too', function () {
 
     $data = checklist($token)->assertOk()->json('data');
 
-    expect($data['completed'])->toBe(5)
+    expect($data['completed'])->toBe(4)
         ->and($data['overall'])->toBe('verified')
         ->and(collect($data['items'])->pluck('status')->unique()->all())->toBe(['approved']);
 });
@@ -141,7 +141,7 @@ it('warns that a licence is about to expire without calling her unverified', fun
     $data = checklist($token)->assertOk()->json('data');
 
     expect($data['overall'])->toBe('expiring')
-        ->and($data['completed'])->toBe(5)
+        ->and($data['completed'])->toBe(4)
         ->and($data['licenceExpiresAt'])->not->toBeNull();
 });
 
@@ -160,7 +160,7 @@ it('pauses her on an expired licence', function () {
     expect($data['overall'])->toBe('renewal_required')
         // An expired licence is not a valid one, so it stops counting.
         ->and($items['driving_licence']['status'])->toBe('expired')
-        ->and($data['completed'])->toBe(4);
+        ->and($data['completed'])->toBe(3);
 });
 
 /**

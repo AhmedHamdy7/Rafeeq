@@ -62,9 +62,7 @@ final class DriverApplicationChecklist
         if ($vehicle === null) {
             $missing[] = 'vehicle';
         } else {
-            foreach (self::missingVehicleDocuments($vehicle) as $kind) {
-                $missing[] = $kind;
-            }
+            array_push($missing, ...self::missingVehicleDocuments($vehicle), ...self::missingCarPhotos($vehicle));
         }
 
         foreach ($profile->vehicles()->where('verification_status', VehicleVerificationStatus::Rejected->value)->get() as $rejected) {
@@ -74,6 +72,19 @@ final class DriverApplicationChecklist
         }
 
         return $missing;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function missingCarPhotos(Vehicle $vehicle): array
+    {
+        $required = array_map(fn (VehicleDocumentType $type): string => $type->value, VehicleDocumentType::carPhotos());
+        $uploaded = $vehicle->documents()->whereIn('type', $required)->pluck('type')
+            ->map(fn (VehicleDocumentType $type): string => $type->value)
+            ->all();
+
+        return array_values(array_diff($required, $uploaded));
     }
 
     private static function submitted(DriverProfile $profile, VerificationType $type): bool

@@ -286,6 +286,18 @@ function completeDriverApplication(string $token, int $seed = 1): void
         'type' => 'registration',
         'file' => UploadedFile::fake()->image('registration.jpg', 1000, 700),
     ])->assertStatus(201);
+
+    uploadCarPhotos($token, $vehicle);
+}
+
+function uploadCarPhotos(string $token, string $vehicleId, array $slots = ['front', 'back', 'inside', 'plate']): void
+{
+    foreach ($slots as $slot) {
+        test()->withToken($token)->postJson("/api/v1/driver/vehicles/{$vehicleId}/documents", [
+            'type' => "car_photo_{$slot}",
+            'file' => UploadedFile::fake()->image("{$slot}.jpg", 1000, 700),
+        ])->assertStatus(201);
+    }
 }
 
 /**

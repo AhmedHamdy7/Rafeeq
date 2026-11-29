@@ -237,7 +237,7 @@ it('carries the checklist summary, with no items', function () {
     $verification = driverHome()['verification'];
 
     expect($verification['overall'])->toBe('verified')
-        ->and($verification['of'])->toBe(5)
+        ->and($verification['of'])->toBe(4)
         ->and($verification)->not->toHaveKey('items')
         ->and($verification['actionItem'])->toBeNull()
         ->and($verification['suspensionReason'])->toBeNull();
