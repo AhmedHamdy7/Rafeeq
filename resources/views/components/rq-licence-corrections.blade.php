@@ -1,6 +1,6 @@
 @props(['vehicle', 'model', 'withEndDate' => true])
 
-<p class="ad-hint" style="margin:8px 0 0">{{ __('admin.paper_details.corrections_hint') }}</p>
+<p class="ad-hint" style="margin-block:8px">{{ __('admin.paper_details.corrections_hint') }}</p>
 <div class="ad-fields-inline">
     @foreach (['plate' => 'text', 'make' => 'text', 'model' => 'text', 'colour' => 'text', 'seats' => 'number', ...($withEndDate ? ['expiresAt' => 'date'] : [])] as $field => $type)
         <div class="ad-field">

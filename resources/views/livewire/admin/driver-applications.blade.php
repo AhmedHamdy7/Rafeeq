@@ -95,6 +95,7 @@
                                 @endforeach
                             </ul>
                             @if ($maySeeDocuments)
+                                <x-rq-paper-links :documents="$application->user->verifications->where('type', \App\Domains\Verification\Enums\VerificationType::DrivingLicence)->flatMap->documents" />
                                 <x-rq-paper-details :documents="$application->user->verifications->flatMap->documents" />
                             @endif
                             @foreach ($application->user->verifications as $verification)
@@ -120,6 +121,7 @@
                                     </div>
                                     <div class="ad-hint">{{ __('admin.drivers.car.entered_seats', ['count' => $vehicle->seats]) }}</div>
                                     @if ($maySeeDocuments)
+                                        <x-rq-paper-links :documents="$vehicle->documents" />
                                         <x-rq-paper-details :documents="$vehicle->documents" />
                                     @endif
 
@@ -250,6 +252,7 @@
                         </header>
                         <p class="ad-hint" style="margin:0">{{ __('admin.drivers.cars_review.renewal_waiting') }}</p>
                         @if ($maySeeDocuments)
+                            <x-rq-paper-links :documents="\App\Domains\Driver\Support\CarLicencePapers::current($car)" />
                             <x-rq-paper-details :documents="$car->documents" />
                         @endif
                         @error("renewalCorrections.{$car->id}") <p class="ad-error">{{ $message }}</p> @enderror

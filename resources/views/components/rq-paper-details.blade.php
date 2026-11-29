@@ -11,7 +11,7 @@
                 @foreach (\App\Domains\Verification\Support\PaperDetails::FIELDS as $field)
                     @if (isset($document->details[$field]))
                         <tr>
-                            <th scope="row">{{ __('admin.paper_details.fields.'.$field) }}</th>
+                            <th scope="row" style="text-align:start;inline-size:45%;padding:6px 12px;font-weight:400" class="ad-muted">{{ __('admin.paper_details.fields.'.$field) }}</th>
                             <td dir="auto"><bdi>{{ $document->details[$field] }}</bdi></td>
                         </tr>
                     @endif

@@ -414,3 +414,27 @@ it('does not keep a lapsed end date on a renewed ID approved without one', funct
 
     expect($identity->fresh()->expires_at)->toBeNull();
 });
+
+it('puts the licence photos next to what he typed, only with document access', function () {
+    applicant();
+    $carUrl = route('admin.files.vehicle-document', carPaper()->id);
+    $licenceUrl = route('admin.files.document', IdentityDocument::query()->where('kind', 'licence_front')->sole()->id);
+    $applications = fn (): string => preg_replace('/<details.*?<\/details>/s', '', Livewire::test(DriverApplications::class)->html());
+
+    actingAsAdmin(adminWithRole(AdminRole::Verification));
+
+    expect($applications())->toContain($carUrl)->toContain($licenceUrl);
+
+    actingAsAdmin(adminWithRole(AdminRole::Support));
+
+    expect($applications())->not->toContain($carUrl)->not->toContain($licenceUrl);
+});
+
+it('opens the renewed licence photo from the renewal card', function () {
+    [$token] = approvedWithCarPapers();
+    uploadCarPaper($token, 'registration', ['plate' => 'ن ص ر 1111'])->assertStatus(201);
+
+    actingAsAdmin(adminWithRole(AdminRole::Verification));
+
+    Livewire::test(DriverApplications::class)->set('tab', 'renewals')->assertSeeHtml(route('admin.files.vehicle-document', carPaper()->id));
+});

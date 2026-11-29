@@ -470,7 +470,7 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 16. **Last payment method:** the method of her latest payment with a method comes first; then the staff order.
 17. **D-08 optional fields:** the server doesn't require any typed field, so a photo is never refused for a missing
     one and the reviewer can fill it in. The app should ask for all of them. Car fields are ignored on other types.
-18. **D-08 corrections:** on the application, replacement-car and renewal screens the reviewer can correct the plate,
+18. **D-08 corrections:** each of these screens now links to the licence photos beside what he typed. On the application, replacement-car and renewal screens the reviewer can correct the plate,
     make, model, colour and seats on the licence; the end date too (on a renewal it is the required new date). A blank
     box keeps what he typed. The approved plate (correction, else his) replaces the car's; make, model and colour
     change only when the reviewer corrects them. A plate another car has refuses the approval

@@ -57,7 +57,7 @@ return [
         'corrections_hint' => 'Check these against the photos. Fill a box only to correct what the driver entered.',
         'end_date_hint' => 'Fill this only if the photo shows another date.',
         'corrections' => [
-            'plate' => 'Correct the plate riders will see',
+            'plate' => 'Correct the plate',
             'make' => 'Correct the make',
             'model' => 'Correct the model',
             'colour' => 'Correct the colour',
