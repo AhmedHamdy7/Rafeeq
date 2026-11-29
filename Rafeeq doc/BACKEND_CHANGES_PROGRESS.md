@@ -364,3 +364,122 @@ and `a711e0a` (all reversible). Full suite: 3732 passed (MySQL, `RAFEEQ_RATE_LIM
 - A-07 `target.card` for the step-4 push types; A-08 groups for `riders_answers` and `yugo_fee` types (step 5).
 - D-28 `ridersNeedTrip` is an empty section until D-43 (step 5).
 - Remember the driver's last payment method and list it first (open question in the payment-methods note).
+
+## Phase 5 · Profile, home and discovery
+
+Branch `feat/new-design`. Built 2026-11-29 → 2026-12-02, commits `45cf70e` … `45569fd` (from `ab1a0d8`). New
+migrations under `2026_12_02_*` (places, recent searches, notification groups, profile photo, phone change, paper
+reminder stage, appeal reason code, `commute_vehicle_schedule` + `seat_moves`, `demand_trips` + commute sources,
+support chat, rejection codes, `demand_points`), all reversible. Full suite: 3802 passed, 0 failed (MySQL,
+`RAFEEQ_RATE_LIMITS=on RAFEEQ_DEV_OTP_CODE=`).
+
+**Query budgets (BC-14, 0.4):** `/home` 11 queries, `/driver/home` 11, `/commutes/{id}/public` 6
+(were 39, 74 and about 40). The exceptions in `aggregateQueryBudget()` are gone: every aggregate is held to 12 and
+the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/rides/overview`, `/driver/drives`,
+`/driver/profile`, `/account/stats`) are within 12 and send ETags.
+
+### Status per item
+
+| Item | Status | Where | Proof (tests) |
+|---|---|---|---|
+| BC-13 notification groups | **Done** | `NotificationGroup`, `NotificationType::group()`, preferences by `group_key`, `NOTIFICATION_GROUP_LOCKED` | `NotificationsTest`, `ActivityTargetsTest` |
+| BC-14 / 0.4 budgets | **Done** | `PassengerHome`, `DriverHome`, `CommuteSnapshot`, `TripPageSnapshot`, `PersonSnapshot`, `DriverChecklist::cachedSummary` | `AggregateBudgetTest`, `TripPageTest` |
+| P-09 per-trip cache | **Done** | `TripPageSnapshot` (60 s, model-event invalidation) | `TripPageTest` |
+| A-07 Activity targets | **Done** | `NotificationTargets`, `target {kind, id, card}` on every type | `ActivityTargetsTest` |
+| A-08 groups for every push type | **Done** | every `NotificationType` has a group | `ActivityTargetsTest`, `NotificationsTest` |
+| A-10 support chat | **Done** | `support_conversations`, `support_messages`, `SupportChatAction`, `GET /support/conversation`, `GET|POST /support/conversation/messages`, `support_reply`, Reverb `support.message`; dashboard **Support chat** page (`SupportChats`) | `SupportChatTest` |
+| P-01 Home | **Done** | `PassengerHome` | `HomeScreenTest`, `HomeJourneyStatesTest`, `AggregateBudgetTest` |
+| P-02 popular places | **Done** | `PopularPlaces` | `PopularPlacesTest` |
+| P-03 recent searches, counts | **Done** | `RecentSearches`, `SearchCounts`, `SupplyVersion` | `RecentSearchCountsTest`, `RecentSearchTest` |
+| P-04 saved places, leave-now walk | **Done** | `UserPlace` CRUD, `PLACE_KIND_TAKEN`, `WalkOrigin` | `SavedPlacesTest` |
+| P-05 / P-05b / Q-2 some dates | **Done** | `dates[]`, `TOO_MANY_DATES`, seat request with `dates` | `SearchCardsTest`, `SomeDatesRequestTest` |
+| P-06 result fit, live preview | **Done** | `SearchFit`, `GET /search/commutes/preview` | `SearchCardsTest` |
+| P-07 nearest alternative | **Done** | `NearestAlternative` | `SearchCardsTest` |
+| P-08 idempotent watches | **Done** | demand `state`/`ended_at`, ride → watch, `match_found` with criteria | `CommuteDemandTest`, `CommuteDemandGapsTest` |
+| P-33 Rides tab | **Done** | `RidesOverview`, `GET /rides/overview`, ETag | `RidesOverviewTest` |
+| P-34 past outcomes | **Done** | `PastOutcome` | `RidesOverviewTest` |
+| P-35 Activity | **Done** | inbox always written; `seat_request_sent` inbox-only | `NotificationsTest` |
+| P-36 profile in one payload | **Done** | `PassengerProfile`, ETag | `ProfileTest` |
+| P-37 / D-34 profile photo | **Done** | `/account/photo`, staff check on **Profile photos** | `ProfileTest` |
+| P-38 record | **Done** | `/account/record` | `ProfileTest` |
+| P-39 / D-38 ratings | **Exists** | `GET /ratings/about-me` with `meta.summary`, driver tags incl. `quiet` (A-09, step 2) | existing rating tests |
+| P-42 / D-41 notification settings | **Done** | groups (BC-13) | `NotificationsTest` |
+| P-44 / D-40 help | **Done** | `GET /content/{key}` (exists) plus the support chat (A-10) | `SupportChatTest` |
+| P-43 phone change, locked fields | **Done** | `PhoneChange`, `ChangePhoneAction`, `PHONE_TAKEN`, `FIELD_LOCKED` | `ProfileTest` |
+| Q-9 no email | **Done** | email removed from the account; organization proof keeps no address | `ProfileTest` |
+| D-01 Driver Home | **Done** | `upNext.details`, `tripsRidersNeedCount`, `commission`, `isVerified`, `ridersNearYou`, badges | `DriverHomeGapsTest`, `TripsRidersNeedTest`, `AggregateBudgetTest` |
+| D-02 "Where do you drive" | **Done** | From = saved Home (`GET /me/places`); `tripsRidersNeedCount` | `TripsRidersNeedTest` |
+| D-04 road pickups | **Done** | `demand_points`, `RefreshDemandPoints` (unique 60 s, on demand change), `RoadPickups`, `GET /commutes/{id}/road-pickups` | `RoadPickupsTest` (≤ 6 detour calls, counting engine) |
+| D-05 verify only | **Checked** | trips `awaiting_verification` go live on `driver_verified` | `OneSetupTest` green |
+| D-06 drafts | **Done** | `stepsDone`/`stepsTotal` and `missing[]` on `GET /commutes`; start over = `DELETE` with `meta.undo` | `CreateCommuteGapsTest` |
+| D-07 four items | **Done (photos not required)** | `groups[]` on `GET /driver/verification`, car photo slots, `editable`, `expectedHours`; auto-submit (existing) | `VerificationGroupsTest` |
+| D-08 read papers | **Done (no provider)** | `DocumentReader` + `NullDocumentReader`, `PaperRead`, `POST /driver/documents/read`, `DOCUMENT_EXPIRED` (also on upload) | `DocumentReadTest` |
+| D-09 why refused | **Done** | `rejection_code`/`rejection_side`, `RejectionCode`, `rejection {reason, reasonCode, side, canRetake, talkToUs}`; dashboard pickers | `VerificationGroupsTest` |
+| D-10 demand count | **Done** | `demandCount` on road demand and the checking card | `TripsRidersNeedTest` |
+| D-11 road demand | **Done** | `RoadDemand`, `GET /commutes/{id}/road-demand` | `TripsRidersNeedTest` |
+| D-28 `ridersNeedTrip`, draft `missing[]` | **Done** | `DriverDrives` | `DrivesTabTest`, `TripsRidersNeedTest` |
+| D-33 driver profile | **Done** | `GET /driver/profile`, ETag | `DriverProfileTest` |
+| D-35 papers | **Done** | `GET /driver/vehicles/{id}` with `papers[]`, `DriverPapers`, reminders at 30 and 7 days, `paper_renewed` | `DriverProfileTest` |
+| D-36 change car without dropping anyone | **Done** | `SeatPlan`, `GET /driver/vehicles/{id}/seat-plan`, `activate {moves, keepOldCar}`, `seat_moved`, `POST /bookings/{id}/seat-move/decline`, `commute_vehicle_schedule`, `CarOnDay` | `SeatPlanTest`, `VehicleChangeTest` |
+| D-37 reliability | **Done** | `ReliabilityCounts`, weight `full`/`light`, appeal `reasonCode`, `answerBy` | `DriverProfileTest` |
+| D-42 → D-45 trips riders need | **Done** | `demand_trips`, `BuildDemandTripsAction` (`demand:build-trips` every 10 min), `TripsRidersNeed`, list/detail/draft, `TellRidersTripIsLive` | `TripsRidersNeedTest` |
+| D-46 near-you inbox | **Done** | `trip_riders_need_near_you` (inbox only) | `TripsRidersNeedTest` |
+| Last payment method first | **Done** | `FeePaymentMethods::forDebt` orders by the last `debt_payments.payment_method_id`, `lastUsed` | `YugoFeeTest` |
+| ETags on `/rides/overview`, `/driver/drives` | **Done** | `etag.aggregate` | `RidesOverviewTest`, `DrivesTabTest` |
+
+### Decisions taken where the brief was unclear
+
+1. **BC-14 removals.** `/home` dropped `verification`, `demandAlert`, `topMatches`, `savedSearches` and added
+   `watching`, `recentSearches`; `canceledTrip` stays (one UNION branch). `/driver/home` dropped `laterThisWeek` and
+   `stats.avgDetourMinutes` and added `badges` and the D-01 fields.
+2. **Caches** are 60 s with model-event invalidation (`CommuteSnapshot`, `TripPageSnapshot`, `PersonSnapshot`,
+   `DriverChecklist::cachedSummary`). The supply version lives in the cache store per geohash5; search counts are
+   cached per user and criteria.
+3. **Walk origin:** saved Home on a going ride, Work on a way back, else the request origin.
+4. **Search:** `dateFrom`/`dateTo` replaced by `dates[]`. `DEMAND_EXISTS` is no longer sent: a duplicate answers 200
+   with the existing watch; a PATCH that makes a duplicate merges by ending the edited one.
+5. **Notifications:** a group switch governs the push only; the inbox row is always written.
+   `NOTIFICATION_CATEGORY_LOCKED` is renamed `NOTIFICATION_GROUP_LOCKED`.
+6. **Photos:** there is no face-check provider, so every photo goes to the staff queue; a driver's photo is checked
+   against the selfie there.
+7. **Gender and date of birth** are locked after sign-up (`FIELD_LOCKED`); a legacy `prefer_not_to_say` can still be
+   answered. The app-side gender-change pause is gone; a staff correction still pauses.
+8. **Q-9:** organization email proof no longer stores the address.
+9. **Seat plan:** `membershipId` is the seat request id. Declining a move when the new car has no room makes the old
+   car keep that weekday. Activating a smaller car no longer refuses when no booked rider loses a seat: the trip's
+   seats are capped (a paused trip still refuses too few seats, `COMMUTE_SEATS_EXCEED_APPROVED`, because its paused
+   riders come back).
+10. **Demand clusters:** key = hash(origin geohash6, destination place or geohash6, 30-min arrival bucket, union days
+    mask of the overlapping-day component). Labels only from Areas and Places, never rider text.
+11. **Pickup points (D-04):** a demand counts only when its start is within `geo.near_label_metres` of a public place;
+    the point is the place, never the rider. The table is rebuilt whole by a unique job (60 s) on any demand change
+    and by `demand:build-trips`. `tooFar` uses the minutes cap and minutes × 500 m against the metres cap.
+12. **D-07:** the four items are a view (`groups[]`) over the existing five checks; `items[]` stays for older apps.
+    Car photos are four `vehicle_documents` types; they are shown but not required to submit.
+    `editableUntil` is `null` (editable until he submits).
+13. **D-08:** no OCR provider, so the null reader returns empty fields and confidence 0; renewal auto-approve
+    (`verification.auto_approve_confidence_percent`) never triggers until a provider is bound.
+14. **D-09:** staff pick the reason code (default `other`) and the side on the dashboard; `talkToUs` is
+    `name_mismatch`.
+15. **Support chat:** read with `ticket.view`, reply with `ticket.resolve`; every reply and image opening is audited.
+16. **Last payment method:** the method of her latest payment with a method comes first; then the staff order.
+
+### Deviations
+
+- `GET /search/commutes` itself was not reduced in queries (not one of the three named aggregates).
+- The last two groups of work were committed as two larger commits rather than one per item, because the guide,
+  routes and OpenAPI list were shared by every item.
+- Two older tests were rewritten to the D-36 rule (a smaller car caps the trip's seats when nobody loses one):
+  `VehicleChangeTest` › "refuses the whole swap…" and `PatrolServerFixesNovember20Test` › "still refuses the switch
+  when one day offers the default seats". `POST /bookings/{id}/seat-move/decline` joined the idempotent routes.
+- `POST /driver/vehicles/{id}/documents` with a past `expiresAt` now answers `DOCUMENT_EXPIRED` instead of
+  `VALIDATION_FAILED`.
+
+### Left for later
+
+- D-08: a real reading provider (cloud OCR on a 3 s budget plus a slower queued re-read), `declared*` fields with the
+  upload, `seatsOnLicence`/`seatsOffered`, and the plate read becoming the plate riders see.
+- D-07: making car photos required to submit, once the apps send them.
+- D-06: pre-filling a new draft from his saved Home and Work on the server (the app fills it from `GET /me/places`).
+- D-04: drag-the-line via points and "Change" on Home or Work redrawing are the existing `PUT /commutes/{id}/route`;
+  no new call.
