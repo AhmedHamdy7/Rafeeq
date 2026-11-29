@@ -5,6 +5,7 @@ namespace App\Domains\Commute\Actions;
 use App\Domains\Booking\Actions\DisplaceConfirmedBookingsAction;
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Notification\Enums\NotificationType;
@@ -50,7 +51,7 @@ final readonly class FinishCommuteDeletionAction implements AppliesEffect
 
     public function apply(array $payload): void
     {
-        DB::transaction(function () use ($payload): void {
+        DB::transaction(fn () => CardChanges::batch(function () use ($payload): void {
             $offers = CommuteOffer::query()
                 ->whereKey($payload['commuteIds'] ?? [])
                 ->where('status', CommuteOfferStatus::Archived->value)
@@ -93,6 +94,6 @@ final readonly class FinishCommuteDeletionAction implements AppliesEffect
                     cause: ReliabilityEventCause::CommuteDeleted,
                 );
             }
-        });
+        }));
     }
 }

@@ -12,6 +12,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\WaitingList;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -68,7 +69,7 @@ final readonly class DisplaceConfirmedBookingsAction
      */
     public function forCommute(CommuteOffer $offer, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null, bool $record = true, bool $tell = true, ?string $fromDate = null, ?bool $rejoin = null): int
     {
-        return ReliabilityLedger::grouped(fn () => DB::transaction(function () use ($offer, $reason, $chargeDriver, $code, $record, $tell, $fromDate, $rejoin): int {
+        return ReliabilityLedger::grouped(fn () => DB::transaction(fn () => CardChanges::batch(function () use ($offer, $reason, $chargeDriver, $code, $record, $tell, $fromDate, $rejoin): int {
             $bookings = self::futureConfirmedBookings($offer, $fromDate);
 
             if ($bookings->isEmpty()) {
@@ -103,7 +104,7 @@ final readonly class DisplaceConfirmedBookingsAction
             }
 
             return $bookings->count();
-        }));
+        })));
     }
 
     /**
@@ -117,7 +118,7 @@ final readonly class DisplaceConfirmedBookingsAction
      */
     public function forDriver(DriverProfile $profile, DisplacementReason $reason, bool $chargeDriver = false): int
     {
-        return ReliabilityLedger::grouped(fn () => DB::transaction(function () use ($profile, $reason, $chargeDriver): int {
+        return ReliabilityLedger::grouped(fn () => DB::transaction(fn () => CardChanges::batch(function () use ($profile, $reason, $chargeDriver): int {
             $offers = CommuteOffer::query()
                 ->where('driver_profile_id', $profile->user_id)
                 ->whereNot('status', CommuteOfferStatus::Archived->value)
@@ -133,7 +134,7 @@ final readonly class DisplaceConfirmedBookingsAction
             }
 
             return $cancelled;
-        }));
+        })));
     }
 
     /**

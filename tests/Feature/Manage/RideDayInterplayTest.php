@@ -3,6 +3,8 @@
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Outbox\Enums\OutboxEventType;
+use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\Payment\Enums\UnpaidRideStatus;
 use App\Domains\Payment\Models\UnpaidRide;
 use App\Domains\Payment\Support\OwedRides;
@@ -110,4 +112,38 @@ it('moves her owed rides off the bookings a pause frees on its date', function (
     expect($ride->fresh()->settle_booking_id)->toBeNull()
         ->and($ride->fresh()->status)->toBe(UnpaidRideStatus::Open)
         ->and((int) Booking::query()->where('passenger_user_id', $passenger)->sum('owed_rides_piastres'))->toBe(0);
+});
+
+it('bumps each rider once for a whole delete, however many of her bookings it cancels', function () {
+    $passenger = (string) Booking::query()->findOrFail($this->goingBooking)->passenger_user_id;
+
+    $this->withToken($this->driverToken)->deleteJson("/api/v1/commutes/{$this->pair['going']}")->assertOk();
+
+    $keys = fn () => OutboxEvent::query()
+        ->where('type', OutboxEventType::CardUpdated->value)
+        ->where('dedupe_key', 'like', "card:{$passenger}:booking:%")
+        ->pluck('dedupe_key');
+    $before = $keys();
+
+    passUndoWindow();
+
+    $versions = $keys()->diff($before)
+        ->map(fn (string $key): string => (string) str($key)->afterLast(':'))
+        ->unique();
+
+    expect(Booking::query()->where('passenger_user_id', $passenger)->where('status', BookingStatus::CancelledByDriver->value)->count())->toBe(2)
+        ->and($versions)->toHaveCount(1);
+});
+
+it('leaves no card update behind when a cancelled day is undone', function () {
+    $cards = fn (): array => OutboxEvent::query()->where('type', OutboxEventType::CardUpdated->value)->orderBy('id')->pluck('dedupe_key')->all();
+    $before = $cards();
+
+    $response = $this->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->pair['going']}/days/{$this->date}/cancel", ['legs' => 'both'])->assertOk();
+
+    expect(count($cards()))->toBeGreaterThan(count($before));
+
+    $this->withToken($this->driverToken)->postJson('/api/v1/undo/'.$response->json('meta.undo.token'))->assertOk();
+
+    expect($cards())->toBe($before);
 });

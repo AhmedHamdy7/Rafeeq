@@ -49,7 +49,7 @@ final readonly class ApplyPauseAction
 
     public function execute(string $commuteOfferId): bool
     {
-        return DB::transaction(function () use ($commuteOfferId): bool {
+        return DB::transaction(fn () => CardChanges::batch(function () use ($commuteOfferId): bool {
             $offer = CommuteOffer::query()
                 ->whereKey($commuteOfferId)
                 ->lock('for update skip locked')
@@ -76,7 +76,7 @@ final readonly class ApplyPauseAction
             CardChanges::of((string) $offer->driver_profile_id, CardKind::Drive, (string) $offer->getKey())->flush();
 
             return true;
-        });
+        }));
     }
 
     /**

@@ -58,7 +58,7 @@ final readonly class LeaveGroupAction
     {
         $this->assertCanLeave($member);
 
-        return DB::transaction(function () use ($member, $lastRideDate, $reason): GroupMember {
+        return DB::transaction(fn () => CardChanges::batch(function () use ($member, $lastRideDate, $reason): GroupMember {
             $commuteIds = $this->commuteIds($member);
             $userId = (string) $member->user_id;
 
@@ -96,7 +96,7 @@ final readonly class LeaveGroupAction
             $changes->flush();
 
             return $member->refresh();
-        });
+        }));
     }
 
     public static function leavesOn(GroupMember $member): ?string

@@ -87,7 +87,7 @@ final readonly class ApplyChangeProposalAction
     {
         $this->answers->close($proposalId, now: true);
 
-        return DB::transaction(function () use ($proposalId): bool {
+        return DB::transaction(fn () => CardChanges::batch(function () use ($proposalId): bool {
             $proposal = ChangeProposal::query()->whereKey($proposalId)->lock('for update skip locked')->first();
 
             if ($proposal === null || ! $proposal->status->canTransitionTo(ChangeProposalStatus::Applied)) {
@@ -143,7 +143,7 @@ final readonly class ApplyChangeProposalAction
             $changes->flush();
 
             return true;
-        });
+        }));
     }
 
     private function rewriteTemplate(ChangeTerms $terms, CommuteOffer $leg): void

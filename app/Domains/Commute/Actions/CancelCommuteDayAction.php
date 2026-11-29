@@ -7,6 +7,7 @@ use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Identity\Models\User;
 use App\Domains\Shared\Exceptions\DomainException;
@@ -31,14 +32,14 @@ final readonly class CancelCommuteDayAction
             throw DomainException::of(ErrorCode::TripNotCancellable, fields: ['date' => ['NO_DRIVES']]);
         }
 
-        return DB::transaction(fn (): array => Undo::run($driver, UndoableAction::CommuteDayCancel, function () use ($driver, $trips, $reason): array {
+        return DB::transaction(fn (): array => Undo::run($driver, UndoableAction::CommuteDayCancel, fn (): array => CardChanges::batch(function () use ($driver, $trips, $reason): array {
             $ids = $trips->map(fn (ScheduledTrip $trip): string => (string) $trip->getKey())->sort()->values()->all();
             $snapshot = self::snapshot($ids);
 
             $cancelled = collect($ids)->map(fn (string $id) => $this->days->execute(ScheduledTrip::query()->findOrFail($id), $driver, $reason));
 
             return [$cancelled, $snapshot];
-        }));
+        })));
     }
 
     /**

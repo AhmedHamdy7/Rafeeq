@@ -71,7 +71,7 @@ final readonly class CancelTripDayAction
 
     private function cancel(ScheduledTrip $trip, ?User $driver, string $reason): ScheduledTrip
     {
-        return DB::transaction(function () use ($trip, $driver, $reason): ScheduledTrip {
+        return DB::transaction(fn () => CardChanges::batch(function () use ($trip, $driver, $reason): ScheduledTrip {
             $trip = ScheduledTrip::query()->whereKey($trip->id)->with('commuteOffer')->lockForUpdate()->firstOrFail();
 
             if ($trip->status !== ScheduledTripStatus::Scheduled) {
@@ -183,6 +183,6 @@ final readonly class CancelTripDayAction
             $changes->flush();
 
             return $trip;
-        });
+        }));
     }
 }

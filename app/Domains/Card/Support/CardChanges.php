@@ -11,6 +11,34 @@ final class CardChanges
     /** @var array<string, array{userId: string, kind: CardKind, id: string}> */
     private array $changes = [];
 
+    private static ?self $batch = null;
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public static function batch(callable $work): mixed
+    {
+        if (self::$batch !== null) {
+            return $work();
+        }
+
+        self::$batch = new self;
+
+        try {
+            $result = $work();
+            $collected = self::$batch;
+        } finally {
+            self::$batch = null;
+        }
+
+        $collected->flush();
+
+        return $result;
+    }
+
     public static function of(?string $userId, CardKind $kind, ?string $id): self
     {
         return (new self)->add($userId, $kind, $id);
@@ -33,6 +61,13 @@ final class CardChanges
     public function flush(): void
     {
         if ($this->changes === []) {
+            return;
+        }
+
+        if (self::$batch !== null && self::$batch !== $this) {
+            self::$batch->changes += $this->changes;
+            $this->changes = [];
+
             return;
         }
 
