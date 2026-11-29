@@ -235,6 +235,10 @@ return [
         'driver_cancel_short_hours' => 10,
         'driver_cancel_mid_percent' => 10,
         'driver_cancel_short_percent' => 25,
+        'driver_delete_free_hours' => 24,
+        'driver_delete_partial_percent' => 10,
+        'driver_delete_late_hours' => 10,
+        'driver_delete_late_percent' => 25,
 
         // PAY-24, PAY-25, PAY-28: ending a run that set off, or dropping her early without asking.
         'driver_active_cancel_percent' => 100,

@@ -892,3 +892,5 @@ function offerSeatsOnEveryDay(string $commuteId): string
         1,
     );
 }
+
+require_once __DIR__.'/Support/manage.php';

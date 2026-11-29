@@ -13,9 +13,11 @@ use App\Domains\Booking\Models\PickupPointRequest;
 use App\Domains\Booking\Models\SeatOffer;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\SeatOfferClosure;
+use App\Domains\Commute\Actions\ApplyPauseAction;
 use App\Domains\Commute\Models\ChangeProposal;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\TripPair;
 use App\Domains\Identity\Models\Device;
 use App\Domains\Matching\Actions\SaveCommuteDemandAction;
 use App\Domains\Matching\Enums\CommuteDemandStatus;
@@ -126,6 +128,34 @@ final class TestingTripsController extends Controller
         }
 
         return ApiResponse::success(new SeatOfferResource($target->fresh()->load(SeatOfferResource::relations())));
+    }
+
+    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ServiceUnavailable)]
+    public function applyPauseNow(Request $request, string $commute, ApplyPauseAction $action): JsonResponse
+    {
+        $user = TestAccounts::assertAllowed($request->user());
+
+        $target = CommuteOffer::query()
+            ->whereKey($commute)
+            ->where('driver_profile_id', $user->id)
+            ->first()
+            ?? throw DomainException::of(ErrorCode::NotFound);
+
+        $applied = false;
+
+        foreach (TripPair::of($target)->ids() as $id) {
+            $applied = $action->execute($id) || $applied;
+        }
+
+        $target->refresh();
+
+        return ApiResponse::success([
+            'id' => (string) $target->getKey(),
+            'applied' => $applied,
+            'intake' => strtoupper($target->intake->value),
+            'operation' => strtoupper($target->operation->value),
+            'pausedFrom' => $target->paused_from?->toDateString(),
+        ]);
     }
 
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::ServiceUnavailable)]

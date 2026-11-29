@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Api\V1\Driver;
 
 use App\Domains\Commute\Actions\ChangeCommuteSeatsAction;
-use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Actions\CommuteState;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
+use App\Domains\Commute\Actions\DeleteCommuteAction;
 use App\Domains\Commute\Actions\DuplicateCommuteOfferAction;
 use App\Domains\Commute\Actions\PublishCommuteOfferAction;
+use App\Domains\Commute\Actions\ResumeCommuteAction;
 use App\Domains\Commute\Actions\ReviseCommuteOfferAction;
 use App\Domains\Commute\Actions\SaveCommuteRouteAction;
 use App\Domains\Commute\Actions\SaveCommuteScheduleAction;
+use App\Domains\Commute\Actions\SchedulePauseAction;
 use App\Domains\Commute\Actions\SetAutoBookAction;
 use App\Domains\Commute\Actions\SetUpCommuteAction;
 use App\Domains\Commute\Enums\CommuteAudience;
@@ -20,13 +22,14 @@ use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Enums\CommuteType;
-use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
-use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteDefaults;
 use App\Domains\Commute\Support\CommuteGuards;
+use App\Domains\Commute\Support\DeletePlan;
+use App\Domains\Commute\Support\PausePlan;
 use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Commute\Support\SeatPricing;
+use App\Domains\Commute\Support\TripPair;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
@@ -42,6 +45,7 @@ use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Commute\ChangeCommuteSeatsRequest;
 use App\Http\Requests\Commute\ListCommutesRequest;
+use App\Http\Requests\Commute\PauseCommuteRequest;
 use App\Http\Requests\Commute\ReviseCommuteRequest;
 use App\Http\Requests\Commute\SaveCommuteRouteRequest;
 use App\Http\Requests\Commute\SaveCommuteScheduleRequest;
@@ -322,36 +326,24 @@ final class CommuteController extends Controller
         ));
     }
 
-    /**
-     * POST /v1/commutes/{commute}/pause — stops it being found, stops new days being generated,
-     * and **cancels every future confirmed booking on it**.
-     *
-     * 🔴 The cancellation is new, and it is the part a client has to handle. Feature 03 v5: *"It
-     * cancels ALL future confirmed bookings, not active trip; displaced passengers are notified and
-     * automatically added to preserved waiting list."* A run that has already begun is untouched —
-     * that is Cancel Active Trip, a different decision with its own fees.
-     *
-     * Resuming does NOT give the seats back. She offers them to the waiting members she chooses,
-     * through `POST /v1/driver/commutes/{commute}/waitlist/offers`.
-     */
-    #[ApiErrors(ErrorCode::CommuteInvalidTransition, ErrorCode::CommuteTripInProgress, ErrorCode::NotFound)]
-    public function pause(Request $request, string $commute, ChangeCommuteStatusAction $action): JsonResponse
+    #[ApiErrors(ErrorCode::CommuteNotPausable, ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function pausePreview(PauseCommuteRequest $request, string $commute): JsonResponse
     {
-        $offer = $this->owned($request, $commute);
+        $pair = TripPair::of($this->owned($request, $commute));
 
-        $this->assertNoLiveTrip($offer);
+        return ApiResponse::success(PausePlan::for($pair, $request->from())->preview($pair));
+    }
 
-        $offer = $action->pause($offer);
+    #[ApiErrors(ErrorCode::CommuteNotPausable, ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function pause(PauseCommuteRequest $request, string $commute, SchedulePauseAction $action): JsonResponse
+    {
+        $offer = $action->execute($this->owned($request, $commute), $request->from());
 
         return ApiResponse::success(new CommuteOfferResource(
             $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
         ));
     }
 
-    /**
-     * POST /v1/commutes/{commute}/resume — catches up on the days missed while
-     * paused. Refused if the vehicle or licence is no longer usable.
-     */
     #[ApiErrors(
         ErrorCode::WomenOnlyNotAllowed,
         ErrorCode::CommuteInvalidTransition,
@@ -364,9 +356,9 @@ final class CommuteController extends Controller
         ErrorCode::LicenceExpired,
         ErrorCode::NotFound,
     )]
-    public function resume(Request $request, string $commute, ChangeCommuteStatusAction $action): JsonResponse
+    public function resume(Request $request, string $commute, ResumeCommuteAction $action): JsonResponse
     {
-        $offer = $action->resume($this->notPausedByStaff($this->owned($request, $commute)));
+        $offer = $action->execute($this->notPausedByStaff($this->owned($request, $commute)));
 
         return ApiResponse::success(new CommuteOfferResource(
             $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
@@ -419,29 +411,24 @@ final class CommuteController extends Controller
         ));
     }
 
-    /**
-     * DELETE /v1/commutes/{commute} — archives it. Nothing is deleted: the
-     * history stays.
-     *
-     * Every upcoming day is cancelled, booked ones included (Feature 03 C-8). Each
-     * passenger who loses a seat is told once (`commute_deleted_seat_cancelled`), and
-     * every open request or waiting-list place on it closes as `COMMUTE_ARCHIVED`.
-     * Refused with `COMMUTE_TRIP_IN_PROGRESS` while one of its runs is live (COM-24, COM-35): the
-     * driver ends that run with Cancel Active Trip first.
-     */
-    #[ApiErrors(ErrorCode::CommuteInvalidTransition, ErrorCode::CommuteTripInProgress, ErrorCode::VerificationRequired, ErrorCode::NotFound)]
-    public function destroy(Request $request, string $commute, ChangeCommuteStatusAction $action): JsonResponse
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function deletePreview(Request $request, string $commute): JsonResponse
+    {
+        return ApiResponse::success(DeletePlan::for(TripPair::of($this->owned($request, $commute)))->preview());
+    }
+
+    #[ApiErrors(ErrorCode::CommuteInvalidTransition, ErrorCode::CommuteLive, ErrorCode::VerificationRequired, ErrorCode::NotFound)]
+    public function destroy(Request $request, string $commute, DeleteCommuteAction $action): JsonResponse
     {
         $offer = $this->owned($request, $commute);
 
         $this->assertVerifiedUnlessDraft($request, $offer);
-        $this->assertNoLiveTrip($offer);
 
-        $offer = $action->archive($offer);
+        [$offer, $undo] = $action->execute($request->user(), $offer);
 
         return ApiResponse::success(new CommuteOfferResource(
             $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
-        ));
+        ), meta: ['undo' => $undo->toUndo()]);
     }
 
     /**
@@ -582,18 +569,6 @@ final class CommuteController extends Controller
             ->with('driverProfile')
             ->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
-    }
-
-    private function assertNoLiveTrip(CommuteOffer $offer): void
-    {
-        $live = ScheduledTrip::query()
-            ->where('commute_offer_id', $offer->id)
-            ->whereIn('status', [ScheduledTripStatus::Preparing->value, ScheduledTripStatus::EnRoute->value, ScheduledTripStatus::InProgress->value])
-            ->value('id');
-
-        if ($live !== null) {
-            throw DomainException::of(ErrorCode::CommuteTripInProgress, fields: ['tripId' => [(string) $live]]);
-        }
     }
 
     /**

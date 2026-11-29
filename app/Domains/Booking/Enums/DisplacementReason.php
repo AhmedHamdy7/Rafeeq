@@ -47,6 +47,6 @@ enum DisplacementReason: string
      */
     public function rejoinsWaitlist(): bool
     {
-        return $this !== self::CommuteDeleted;
+        return $this === self::VehicleReplaced;
     }
 }

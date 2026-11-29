@@ -98,7 +98,7 @@ final readonly class OfferSeatToWaitlistAction
     /**
      * @param  Collection<int, ScheduledTrip>  $trips
      */
-    public function forWeekday(Collection $trips, SeatOfferScope $scope, int $seats, ?SeatRequest $headStart = null, ?string $release = null): string
+    public function forWeekday(Collection $trips, SeatOfferScope $scope, int $seats, ?SeatRequest $headStart = null, ?string $release = null, SeatOfferSource $source = SeatOfferSource::SeatFreed): string
     {
         $release ??= (string) Str::ulid();
         $changes = new CardChanges;
@@ -108,7 +108,7 @@ final readonly class OfferSeatToWaitlistAction
             $until = $headStart === null ? null : $this->headStartUntil($trip);
 
             $offered = $until !== null && WaitlistEligibility::isWaitingFor($headStart, $trip) && $headStart->seats <= $seats
-                ? (int) $this->offer($trip, $headStart, $release, $this->scopeFor($headStart, $scope), $first, $changes, $until)
+                ? (int) $this->offer($trip, $headStart, $release, $this->scopeFor($headStart, $scope), $first, $changes, $until, $source)
                 : $this->offerEveryone($trip, $seats, $release, $scope, $first, $changes);
 
             if ($offered > 0) {
@@ -171,7 +171,7 @@ final readonly class OfferSeatToWaitlistAction
         return $offered;
     }
 
-    private function offer(ScheduledTrip $trip, SeatRequest $request, string $release, SeatOfferScope $scope, ?ScheduledTrip $first, CardChanges $changes, ?CarbonImmutable $headStartUntil = null): bool
+    private function offer(ScheduledTrip $trip, SeatRequest $request, string $release, SeatOfferScope $scope, ?ScheduledTrip $first, CardChanges $changes, ?CarbonImmutable $headStartUntil = null, SeatOfferSource $source = SeatOfferSource::SeatFreed): bool
     {
         if (SeatOffer::hasLiveOfferFor((string) $trip->getKey(), (string) $request->getKey())) {
             return false;
@@ -184,7 +184,7 @@ final readonly class OfferSeatToWaitlistAction
             'scheduled_trip_id' => $trip->getKey(),
             'seat_request_id' => $request->getKey(),
             'status' => SeatOfferStatus::Open->value,
-            'source' => SeatOfferSource::SeatFreed->value,
+            'source' => $source->value,
             'scope' => $scope->value,
             'weekday' => $scope === SeatOfferScope::EveryWeekday ? Weekday::of($trip->trip_date)->value : null,
             'from_date' => $scope === SeatOfferScope::EveryWeekday ? ($first ?? $trip)->trip_date->toDateString() : null,
@@ -203,7 +203,7 @@ final readonly class OfferSeatToWaitlistAction
         $request->loadMissing('passenger');
         $trip->loadMissing('commuteOffer.driverProfile.user');
 
-        if ($request->passenger !== null) {
+        if ($request->passenger !== null && $source !== SeatOfferSource::DriverResume) {
             Notifier::send($request->passenger, NotificationType::SeatOffered, params: [
                 'name' => $trip->commuteOffer?->driverProfile?->user?->public_first_name ?? '',
                 'date' => ($first ?? $trip)->trip_date->toFormattedDateString(),

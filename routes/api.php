@@ -185,8 +185,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('clock/plate-day', [TestingRideDayController::class, 'plateDay']);
         Route::post('debt/entries/{entry}/appeal/decide', [TestingRideDayController::class, 'decideUnpaid']);
         Route::patch('account/fields', [TestingStatesController::class, 'accountFields']);
-        Route::post('commutes/{commute}/pause', [TestingStatesController::class, 'pauseCommute']);
-        Route::delete('commutes/{commute}/pause', [TestingStatesController::class, 'resumeCommute']);
+        Route::post('commutes/{commute}/pause/apply-now', [TestingTripsController::class, 'applyPauseNow']);
         Route::post('trips/{trip}/cancel-by-platform', [TestingStatesController::class, 'cancelByPlatform']);
         Route::post('driver/application/state', [TestingStatesController::class, 'applicationState']);
         Route::post('driver/blocker', [TestingStatesController::class, 'setBlocker']);

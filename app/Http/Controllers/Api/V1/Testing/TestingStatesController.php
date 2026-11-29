@@ -15,12 +15,7 @@ use App\Domains\Booking\Support\PickupRequestContext;
 use App\Domains\Booking\Support\PickupRequestExpiry;
 use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Commute\Actions\CancelTripDayAction;
-use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
-use App\Domains\Commute\Actions\GenerateScheduledTripsAction;
 use App\Domains\Commute\Actions\ProposeCommuteChangeAction;
-use App\Domains\Commute\Enums\CommuteAudience;
-use App\Domains\Commute\Enums\CommuteOperation;
-use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\ChangeProposal;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -224,76 +219,6 @@ final class TestingStatesController extends Controller
             'id' => $user->id,
             'gender' => $user->gender === Gender::PreferNotToSay ? null : $user->gender?->value,
         ]);
-    }
-
-    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ValidationFailed, ErrorCode::ServiceUnavailable)]
-    public function pauseCommute(Request $request, string $commute, ChangeCommuteStatusAction $commutes): JsonResponse
-    {
-        $user = TestAccounts::assertAllowed($request->user());
-
-        $request->validate([
-            'reason' => ['required', 'string', Rule::in(['women_only_check', CommuteOperationReason::GenderReview->value])],
-        ]);
-
-        $offer = $this->ownCommute($user, $commute);
-
-        if ($offer->audience !== CommuteAudience::WomenOnly) {
-            throw DomainException::of(ErrorCode::ValidationFailed, fields: [
-                'commute' => ['Only a women-only commute is paused for the gender check.'],
-            ]);
-        }
-
-        if ($offer->operation_reason !== CommuteOperationReason::GenderReview) {
-            $commutes->stop($offer, CommuteOperationReason::GenderReview);
-        }
-
-        $offer->refresh();
-
-        return ApiResponse::success([
-            'id' => $offer->id,
-            'status' => strtoupper($offer->status->value),
-            'operation' => strtoupper(($offer->operation ?? CommuteOperation::Running)->value),
-            'operationReason' => $offer->operation_reason?->value,
-            'pausedAt' => $offer->paused_at?->toIso8601String(),
-        ]);
-    }
-
-    #[ApiErrors(ErrorCode::NotFound, ErrorCode::ServiceUnavailable)]
-    public function resumeCommute(Request $request, string $commute): JsonResponse
-    {
-        $user = TestAccounts::assertAllowed($request->user());
-
-        $offer = $this->ownCommute($user, $commute);
-
-        if ($offer->operation === CommuteOperation::Stopped && $offer->operation_reason === CommuteOperationReason::GenderReview) {
-            $offer->forceFill([
-                'operation' => CommuteOperation::Running->value,
-                'operation_reason' => null,
-                'paused_at' => null,
-                'paused_message' => null,
-            ])->save();
-
-            app(GenerateScheduledTripsAction::class)->execute($offer->refresh());
-        }
-
-        $offer->refresh();
-
-        return ApiResponse::success([
-            'id' => $offer->id,
-            'status' => strtoupper($offer->status->value),
-            'operation' => strtoupper(($offer->operation ?? CommuteOperation::Running)->value),
-            'operationReason' => $offer->operation_reason?->value,
-            'pausedAt' => $offer->paused_at?->toIso8601String(),
-        ]);
-    }
-
-    private function ownCommute(User $user, string $commute): CommuteOffer
-    {
-        return CommuteOffer::query()
-            ->whereKey($commute)
-            ->where('driver_profile_id', $user->id)
-            ->first()
-            ?? throw DomainException::of(ErrorCode::NotFound);
     }
 
     #[ApiErrors(ErrorCode::NotFound, ErrorCode::TripNotCancellable, ErrorCode::ValidationFailed, ErrorCode::ServiceUnavailable)]

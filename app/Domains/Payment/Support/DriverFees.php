@@ -32,6 +32,10 @@ final class DriverFees
 {
     public const string CANCEL = 'driver_cancel';
 
+    public const string PAUSE = 'driver_pause';
+
+    public const string DELETE = 'driver_delete';
+
     public const string ACTIVE_CANCEL = 'driver_ended_trip';
 
     public const string NO_SHOW = 'driver_no_show';
@@ -89,7 +93,7 @@ final class DriverFees
     /**
      * Writes one fee on the driver's side, once per booking per kind.
      */
-    public static function charge(Booking $booking, string $kind, int $percent, string $rule): ?DebtEntry
+    public static function charge(Booking $booking, string $kind, int $percent, string $rule, ?string $instance = null): ?DebtEntry
     {
         $amount = self::amount($booking, $percent);
         $driver = User::query()->find($booking->driver_profile_id);
@@ -98,7 +102,7 @@ final class DriverFees
             return null;
         }
 
-        $key = "{$kind}:{$booking->getKey()}";
+        $key = self::key($kind, $booking, $instance);
 
         if (DebtEntry::query()->where('idempotency_key', $key)->exists()) {
             return null;
@@ -163,16 +167,21 @@ final class DriverFees
     /**
      * Takes a fee off again (PAY-29: a lateness that became a no-show is charged as the no-show).
      */
-    public static function void(Booking $booking, string $kind, string $reason): void
+    public static function key(string $kind, Booking $booking, ?string $instance = null): string
     {
-        $line = DebtEntry::query()->where('idempotency_key', "{$kind}:{$booking->getKey()}")->first();
+        return "{$kind}:{$booking->getKey()}".($instance === null ? '' : ":{$instance}");
+    }
+
+    public static function void(Booking $booking, string $kind, string $reason, ?string $instance = null): ?DebtEntry
+    {
+        $line = DebtEntry::query()->where('idempotency_key', self::key($kind, $booking, $instance))->first();
         $driver = User::query()->find($booking->driver_profile_id);
 
         if ($line === null || $driver === null) {
-            return;
+            return null;
         }
 
-        DebtLedger::credit(
+        return DebtLedger::credit(
             $driver,
             DebtEntryType::Credit,
             (int) $line->amount_piastres,
@@ -180,7 +189,7 @@ final class DriverFees
             $booking,
             meta: ['voids' => $line->id],
             side: DebtSide::Driver,
-            idempotencyKey: "void:{$kind}:{$booking->getKey()}",
+            idempotencyKey: 'void:'.self::key($kind, $booking, $instance),
         );
     }
 

@@ -66,17 +66,17 @@ final readonly class DisplaceConfirmedBookingsAction
      *                              fee by timing per seat (PAY-23). Not when the platform did it.
      * @return int how many bookings were cancelled
      */
-    public function forCommute(CommuteOffer $offer, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null): int
+    public function forCommute(CommuteOffer $offer, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null, bool $record = true, bool $tell = true, ?string $fromDate = null): int
     {
-        return ReliabilityLedger::grouped(fn () => DB::transaction(function () use ($offer, $reason, $chargeDriver, $code): int {
-            $bookings = self::futureConfirmedBookings($offer);
+        return ReliabilityLedger::grouped(fn () => DB::transaction(function () use ($offer, $reason, $chargeDriver, $code, $record, $tell, $fromDate): int {
+            $bookings = self::futureConfirmedBookings($offer, $fromDate);
 
             if ($bookings->isEmpty()) {
                 return 0;
             }
 
             foreach ($bookings as $booking) {
-                $this->cancel->byDisplacement($booking, $offer->driver_profile_id, $reason, $chargeDriver, $code);
+                $this->cancel->byDisplacement($booking, $offer->driver_profile_id, $reason, $chargeDriver, $code, $record);
             }
 
             /*
@@ -98,7 +98,9 @@ final readonly class DisplaceConfirmedBookingsAction
              */
             $this->closeOpenOffers($bookings->pluck('scheduled_trip_id')->unique(), $reason);
 
-            $this->tellThem($offer, $bookings, $reason);
+            if ($tell) {
+                $this->tellThem($offer, $bookings, $reason);
+            }
 
             return $bookings->count();
         }));
@@ -145,13 +147,14 @@ final readonly class DisplaceConfirmedBookingsAction
      *
      * @return Collection<int, Booking>
      */
-    public static function futureConfirmedBookings(CommuteOffer $offer)
+    public static function futureConfirmedBookings(CommuteOffer $offer, ?string $fromDate = null)
     {
         return Booking::query()
             ->whereIn('scheduled_trip_id', ScheduledTrip::query()
                 ->where('commute_offer_id', $offer->getKey())
                 ->where('status', ScheduledTripStatus::Scheduled->value)
                 ->where('departure_at', '>', now())
+                ->when($fromDate !== null, fn ($trips) => $trips->whereDate('trip_date', '>=', $fromDate))
                 ->select('id'))
             // Confirmed only. A trial is a flag on a confirmed booking rather than a status, so it
             // is included; a pending request has not been given a seat to lose.

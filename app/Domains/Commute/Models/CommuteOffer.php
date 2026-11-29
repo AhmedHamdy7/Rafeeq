@@ -72,6 +72,7 @@ class CommuteOffer extends Model
             'operation' => CommuteOperation::class,
             'operation_reason' => CommuteOperationReason::class,
             'paused_from' => 'date',
+            'pause_fee_piastres' => 'integer',
             'archived_at' => 'datetime',
         ];
     }

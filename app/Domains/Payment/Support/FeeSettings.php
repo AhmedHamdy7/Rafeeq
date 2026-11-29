@@ -72,6 +72,26 @@ final class FeeSettings
         return max(0, (int) self::get('fees.driver_cancel_short_hours'));
     }
 
+    public static function driverDeleteFreeHours(): int
+    {
+        return max(0, (int) self::get('fees.driver_delete_free_hours'));
+    }
+
+    public static function driverDeletePartialPercent(): int
+    {
+        return self::percent(self::get('fees.driver_delete_partial_percent'));
+    }
+
+    public static function driverDeleteLateHours(): int
+    {
+        return max(0, (int) self::get('fees.driver_delete_late_hours'));
+    }
+
+    public static function driverDeleteLatePercent(): int
+    {
+        return self::percent(self::get('fees.driver_delete_late_percent'));
+    }
+
     public static function driverCancelMidPercent(): int
     {
         return self::percent(self::get('fees.driver_cancel_mid_percent'));

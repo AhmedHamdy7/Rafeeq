@@ -258,9 +258,9 @@ final readonly class CancelBookingAction
      *                                      Tuesday disappear" without reconstructing it
      * @param  bool  $chargeDriver  whether the driver chose it, and so pays the fee by timing
      */
-    public function byDisplacement(Booking $booking, string $driverUserId, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null): Booking
+    public function byDisplacement(Booking $booking, string $driverUserId, DisplacementReason $reason, bool $chargeDriver = false, ?CancelCode $code = null, bool $record = true): Booking
     {
-        return DB::transaction(function () use ($booking, $driverUserId, $reason, $chargeDriver, $code): Booking {
+        return DB::transaction(function () use ($booking, $driverUserId, $reason, $chargeDriver, $code, $record): Booking {
             $cancelled = $this->cancel(
                 $booking,
                 BookingStatus::CancelledByDriver,
@@ -270,6 +270,7 @@ final readonly class CancelBookingAction
                 notify: false,
                 offerToWaitlist: false,
                 code: $code ?? CancelCode::forDisplacement($reason),
+                record: $record,
             );
 
             /*

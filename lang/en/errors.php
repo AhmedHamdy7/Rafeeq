@@ -77,6 +77,8 @@ return [
     'UNPAID_REPORT_NOT_ALLOWED' => 'You can no longer report this ride as unpaid.',
     'KEEP_NOT_ALLOWED' => 'The driver asked you to use the new pickup.',
     'COMMUTE_NOT_TAKING_REQUESTS' => 'This trip is not taking new riders right now.',
+    'COMMUTE_NOT_PAUSABLE' => 'This trip cannot be paused: it is not live, or a pause is already set.',
+    'COMMUTE_LIVE' => 'This trip cannot be deleted while one of its drives is live. End that drive first.',
     'SWAP_TOO_LATE' => "It's too close to the ride to swap. You can swap from the next date.",
     'SWAP_RIDER_NOT_BOOKED' => "She isn't booked on that day.",
     'UNDO_EXPIRED' => 'It is too late to undo this.',

@@ -107,6 +107,18 @@ return [
      * and naming the real cause would tell her passengers something about her documents that is
      * none of their business. "Has been paused" is true however it happened.
      */
+    'commute_pausing' => [
+        'title' => 'Your trip with :name is pausing',
+        'body' => 'From :date :name is taking a break, so your rides from that day are cancelled. Your rides until then stay. Nothing is charged to you.',
+    ],
+    'commute_pause_cancelled' => [
+        'title' => 'Your seat stays',
+        'body' => 'Good news: :name is not pausing after all. Your seat stays as it was.',
+    ],
+    'commute_resumed_seat_back' => [
+        'title' => 'Your seat is back',
+        'body' => ':name is driving again. Your seat is offered back to you first from :date. Take it before others can.',
+    ],
     'commute_deleted_seat_cancelled' => [
         'title' => 'Your commute was cancelled',
         'body' => ':name has deleted this commute, so :days booked day(s) were cancelled. Search for another commute on your route.',

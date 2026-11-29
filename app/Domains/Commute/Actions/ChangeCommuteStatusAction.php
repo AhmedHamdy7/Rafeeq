@@ -60,33 +60,6 @@ final readonly class ChangeCommuteStatusAction
         private DisplaceConfirmedBookingsAction $displace,
     ) {}
 
-    /**
-     * @param  string|null  $message  what staff tell the driver, only with `ByStaff` (C04)
-     */
-    public function pause(CommuteOffer $offer): CommuteOffer
-    {
-        self::assertOperationCanBecome($offer, CommuteOperation::Paused);
-
-        return DB::transaction(function () use ($offer): CommuteOffer {
-            $offer->forceFill([
-                'operation' => CommuteOperation::Paused->value,
-                'operation_reason' => null,
-                'paused_at' => now(),
-                'paused_from' => now('Africa/Cairo')->toDateString(),
-                'paused_message' => null,
-            ])->save();
-
-            $this->displace->forCommute(
-                $offer,
-                DisplacementReason::CommutePaused,
-                chargeDriver: true,
-                code: CancelCode::CommutePaused,
-            );
-
-            return $offer;
-        });
-    }
-
     public function stop(CommuteOffer $offer, CommuteOperationReason $reason, ?string $message = null): CommuteOffer
     {
         self::assertOperationCanBecome($offer, CommuteOperation::Stopped);
@@ -159,30 +132,32 @@ final readonly class ChangeCommuteStatusAction
             $offer->forceFill([
                 'status' => CommuteOfferStatus::Archived->value,
                 'archived_at' => now(),
-                'return_of_commute_id' => null,
             ])->save();
+
+            return $this->retire($offer, $reason);
+        });
+    }
+
+    public function retire(CommuteOffer $offer, ?string $reason = null, bool $tell = true): CommuteOffer
+    {
+        return DB::transaction(function () use ($offer, $reason, $tell): CommuteOffer {
+            $offer->forceFill(['return_of_commute_id' => null])->save();
 
             CommuteOffer::query()
                 ->where('return_of_commute_id', $offer->getKey())
                 ->update(['return_of_commute_id' => null]);
 
-            /*
-             * 1. Every confirmed upcoming seat, through the one displacement path pause and vehicle
-             *    replacement already use — the same cancellation, reliability record and one
-             *    notice per passenger. Not put back on the waiting list: there is no commute left.
-             */
             $this->displace->forCommute(
                 $offer,
                 DisplacementReason::CommuteDeleted,
-                // PAY-23 (C-8): deleting it is his choice; a schedule that simply ended is not.
-                chargeDriver: $reason === null,
+                chargeDriver: false,
                 code: $reason === 'schedule_ended' ? CancelCode::CommuteEnded : CancelCode::CommuteDeleted,
+                record: false,
+                tell: $tell,
             );
 
-            // 2. Then every upcoming day, which now has nobody on it.
             $days = $this->cancelFutureTrips($offer, $reason);
 
-            // 3. And every open question about the commute: requests, waiting-list places, offers.
             $this->closeOpenRequests($offer, $days);
 
             return $offer;
