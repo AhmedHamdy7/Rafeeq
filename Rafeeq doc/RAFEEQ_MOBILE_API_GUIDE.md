@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **332 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **333 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**332 endpoints live** and tested, across the 47 designed screens:
+**333 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -950,6 +950,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/drives/today` | 4.11 Home aggregates |
 | `GET /driver/drives/week` | 4.11 Home aggregates |
 | `GET /home` | 4.11 Home aggregates |
+| `GET /rides/overview` | 4.11 Home aggregates |
 | `POST /undo/{token}` | 1.13 Undo |
 | `GET /ratings/pending` | 4.13 Ratings |
 | `GET /ratings/about-me` | 4.13 Ratings |
@@ -3657,6 +3658,12 @@ The caller's seats, newest first. See 4.7. Every item carries the History fields
 `meetingPoint`/`dropoffPoint` (HISTORY-1) — and `myRating` (HISTORY-4), so a History card needs no
 second call.
 
+**Past rides (P-34):** every booking carries `outcome` (`completed` · `cancelled_by_you` · `missed` ·
+`ended_early` · `null` for the others), and the history list adds `rateBy` (when the rating window closes,
+on a ride she has not rated yet; `null` otherwise) and `warning` (`{kind, feePiastres, status:
+counted|disputed|removed}` for "Late cancel · warning only" or "Warning · disputed, removed"; `null` when
+the ride left none). "Ride again" opens the trip page.
+
 **`?scope=`** (HISTORY-2) — filtered on the server, so a page and `meta.hasMore` describe the list
 you show:
 
@@ -4866,6 +4873,19 @@ days in `nextJourney.sameCancellation`), so `/home` moves on to her next commute
 
 - `409 BOOKING_NOT_ENDED` with `fields.status` unless the booking is `CANCELLED_BY_DRIVER`, `EXITED_DUE_TO_DRIVER_DELAY` or `COMPLETED`.
 - `404` if it isn't her booking.
+
+#### `GET /rides/overview` — the Rides tab in one call (P-33)
+
+ETag/`304` as Home (1.14), at most 12 queries.
+
+| Key | Meaning |
+|---|---|
+| `next` | The next ride's card (the `homeCard` shape of `GET /home`, `kind: booking`), or `null`. |
+| `requests` | `{stack, count}`: her requests and seat offers waiting for an answer or not yet seen (not the waiting lists). `stack` is Home's P-20 stack, `null` under two. |
+| `waitingLists[]` | One row per trip whose waiting list she is on: `{commuteId, driverFirstName, weekdays[] (sat…fri), card}`. |
+| `watching[]` | Her watched routes, as on Home. |
+| `bookedThisWeek` | `{items[] {bookingId, date, time, driverFirstName, from, to}, total}`: her remaining booked rides up to Friday (the week is Sat → Fri, Cairo), at most 3, with `total` for "All · 8" (`GET /my-bookings?scope=upcoming`). |
+| `needsYouCount` | The red dot on the Rides tab; equal to `GET /home` → `needsYouCount`. |
 
 #### `GET /driver/home` — signed-in
 
@@ -6895,6 +6915,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🧭 **Backend brief, step 5: Rides tab (P-33, P-34).** **New `GET /rides/overview`** (`next`, `requests`, `waitingLists`, `watching`, `bookedThisWeek`, `needsYouCount`; ETag/304). Bookings add `outcome`; the history list adds `rateBy` and `warning`. |
 | 2026-12-02 | 📅 **Some dates on a seat request (Q-2).** `POST /commutes/{commute}/seat-requests` takes `dates[]` with `commitment: one_ride` (`422 TOO_MANY_DATES` over 5); one request, booked date by date on approval, full dates waitlisted. Seat requests carry `dates`. |
 | 2026-12-02 | 🔎 **Backend brief, step 5: search (P-05 → P-08). Breaking.** 🔴 `dateFrom` / `dateTo` are gone: send `dates[]` (1–5 dates, `422 TOO_MANY_DATES`). Result cards add `fit`, `instantBook`, `isNewDriver`, `walkMinutes`, `walkIsEstimate`; `meta.nearestAlternative` on an empty search. **New `GET /search/commutes/preview`** (`route`, `count`). Demands: `POST` is idempotent (`200` with the existing one; `409 DEMAND_EXISTS` is no longer sent), `state`, `endedAt`, and `flipFromSeatRequestId` / `flipFromBookingId` to watch the way back; `match_found` carries `criteria`. |
 | 2026-12-02 | 🏠 **Backend brief, step 5: Home in one bounded call, places (BC-14, P-02 → P-04, P-09).** 🔴 **`GET /home` drops** `verification`, `demandAlert`, `topMatches` and `savedSearches`, and **adds** `watching {count, items[]}` and `recentSearches[]` (P-03). 🔴 **`GET /driver/home` drops** `laterThisWeek` (see `GET /driver/drives/week`) and `stats.avgDetourMinutes`, and **adds** `badges`. Each runs at most 12 queries; the trip page at most 8, with a 60 s per-trip cache. **`GET /me/recent-searches`** is one row per route with `matchCount`, `routeMatchCount`, `demandId`, `daysMask`, `arriveByLocal`, `leaveAtLocal`, `direction`. **6 new endpoints:** `GET /places/popular`, `GET|POST|PATCH|DELETE /me/places` (`409 PLACE_KIND_TAKEN`), staging `POST /testing/places/build-popular`. The leave-now walk starts at her saved Home (going) or Work (way back). |

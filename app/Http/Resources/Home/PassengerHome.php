@@ -75,20 +75,7 @@ final readonly class PassengerHome
     {
         $user = $request->user();
         $userId = (string) $user->id;
-        $scalars = $this->scalars($userId);
-        $user->setRelation('places', $scalars['places']);
-
-        $bookings = $this->journeyCandidates($user);
-        $chosen = $this->choose($bookings, $userId);
-        $asks = PassengerHomeCards::asks($userId, $chosen?->seat_request_id);
-
-        if ($chosen !== null) {
-            $chosen->setRelation('seatRequest', $asks['extra']);
-        }
-
-        $journey = $chosen === null ? null : $this->journeyCard($request, $chosen);
-        $demands = $this->watching($userId);
-        $candidates = PassengerHomeCards::candidates($journey, $boundary, $asks['requests'], $asks['offers'], $demands);
+        ['scalars' => $scalars, 'bookings' => $bookings, 'journey' => $journey, 'demands' => $demands, 'candidates' => $candidates] = $this->load($request, $boundary);
 
         return [
             'greetingName' => $user->public_first_name,
@@ -110,6 +97,37 @@ final readonly class PassengerHome
                 ])->values()->all(),
             ],
             'recentSearches' => RecentSearches::rows($request, $user, self::RECENT_SEARCHES, $demands),
+        ];
+    }
+
+    /**
+     * @return array{scalars: array{unread: int, places: Collection<int, UserPlace>}, bookings: Collection<int, Booking>, journey: array<string, mixed>|null, asks: array{requests: list<SeatRequest>, offers: list<SeatRequest>, extra: SeatRequest|null}, demands: Collection<int, CommuteDemand>, candidates: list<HomeCandidate>}
+     */
+    public function load(Request $request, NextBoundary $boundary): array
+    {
+        $user = $request->user();
+        $userId = (string) $user->id;
+        $scalars = $this->scalars($userId);
+        $user->setRelation('places', $scalars['places']);
+
+        $bookings = $this->journeyCandidates($user);
+        $chosen = $this->choose($bookings, $userId);
+        $asks = PassengerHomeCards::asks($userId, $chosen?->seat_request_id);
+
+        if ($chosen !== null) {
+            $chosen->setRelation('seatRequest', $asks['extra']);
+        }
+
+        $journey = $chosen === null ? null : $this->journeyCard($request, $chosen);
+        $demands = $this->watching($userId);
+
+        return [
+            'scalars' => $scalars,
+            'bookings' => $bookings,
+            'journey' => $journey,
+            'asks' => $asks,
+            'demands' => $demands,
+            'candidates' => PassengerHomeCards::candidates($journey, $boundary, $asks['requests'], $asks['offers'], $demands),
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Domains\Booking\Enums\SeatRequestCommitment;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Support\ChangedRide;
 use App\Domains\Booking\Support\KeepRiding;
+use App\Domains\Booking\Support\PastOutcome;
 use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\ReturnOptions;
 use App\Domains\Card\Support\BookingCardState;
@@ -367,6 +368,15 @@ final class BookingResource extends JsonResource
                 $this->resource->relationLoaded('ratings'),
                 fn (): ?array => $this->myRating($request),
             ),
+            'outcome' => PastOutcome::of($this->resource),
+            'rateBy' => $this->when(
+                $this->resource->relationLoaded('ratings') && $this->resource->relationLoaded('scheduledTrip'),
+                fn (): ?string => PastOutcome::rateBy($this->resource, $request->user()?->id),
+            ),
+            'warning' => $this->when(
+                $this->resource->relationLoaded('memberWarnings'),
+                fn (): ?array => PastOutcome::warning($this->resource),
+            ),
 
             $this->mergeWhen($this->withReturnOptions && $this->relationLoaded('scheduledTrip'), fn (): array => [
                 ...ChangedRide::for($this->resource),
@@ -539,6 +549,7 @@ final class BookingResource extends JsonResource
             'driverProfile.user.stats',
             'driverProfile.user.verifications',
             'ratings' => fn ($query) => $query->where('reviewer_user_id', $viewer->id)->with('tags'),
+            'memberWarnings' => fn ($query) => $query->where('user_id', $viewer->id),
         ];
     }
 

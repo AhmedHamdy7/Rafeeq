@@ -376,6 +376,7 @@ it('generates a document describing every /v1 route', function () {
         'PATCH /v1/me/places/{place}',
         'DELETE /v1/me/places/{place}',
         'GET /v1/places/popular',
+        'GET /v1/rides/overview',
         'GET /v1/search/commutes/preview',
         'DELETE /v1/me/recent-searches',
         // DISCOVER — removing one recent search, and the passenger's commute detail.

@@ -93,6 +93,7 @@ dataset('aggregate budgets', [
     'passenger home' => ['/api/v1/home', 'paxToken'],
     'driver home' => ['/api/v1/driver/home', 'driverToken'],
     'driver drives' => ['/api/v1/driver/drives', 'driverToken'],
+    'rides overview' => ['/api/v1/rides/overview', 'paxToken'],
 ]);
 
 it('stays within the aggregate query budget with realistic data', function (string $path, string $who) {

@@ -17,6 +17,7 @@ use App\Domains\Payment\Models\Payment;
 use App\Domains\Rating\Models\Rating;
 use App\Domains\Shared\Casts\SpatialPoint;
 use App\Domains\Trip\Models\Attendance;
+use App\Domains\Trip\Models\MemberWarning;
 use Database\Factories\BookingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -131,6 +132,11 @@ class Booking extends Model
     public function attendance(): HasOne
     {
         return $this->hasOne(Attendance::class);
+    }
+
+    public function memberWarnings(): HasMany
+    {
+        return $this->hasMany(MemberWarning::class);
     }
 
     public function ratings(): HasMany

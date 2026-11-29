@@ -43,6 +43,7 @@ use App\Http\Controllers\Api\V1\Payment\MoneyController;
 use App\Http\Controllers\Api\V1\PlaceController;
 use App\Http\Controllers\Api\V1\PlaceSuggestionController;
 use App\Http\Controllers\Api\V1\PopularPlaceController;
+use App\Http\Controllers\Api\V1\RidesOverviewController;
 use App\Http\Controllers\Api\V1\Rating\RatingController;
 use App\Http\Controllers\Api\V1\Safety\SafetyController;
 use App\Http\Controllers\Api\V1\Search\BrowseCommutesController;
@@ -498,6 +499,7 @@ Route::prefix('v1')->group(function (): void {
          * taps "drive" needs an answer rather than a 403.
          */
         Route::get('home', [HomeController::class, 'passenger'])->middleware(['account.active', 'etag.aggregate:home']);
+        Route::get('rides/overview', RidesOverviewController::class)->middleware(['account.active', 'etag.aggregate:rides_overview']);
         Route::get('driver/home', [HomeController::class, 'driver'])->middleware(['account.active', 'etag.aggregate:driver_home']);
         Route::post('undo/{token}', UndoController::class);
 
