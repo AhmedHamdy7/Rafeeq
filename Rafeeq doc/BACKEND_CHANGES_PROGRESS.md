@@ -291,3 +291,76 @@ Branch `feat/new-design`. Built 2026-11-29. One migration (`2026_11_30_100000_ad
 - A-07 `target.card` for the new push types (step 5); A-08 groups for them (`evening_before`, `ride_day`, `drive_day`
   are listed in the README; categories are set today).
 - Pause/delete interplay with running late and owed rides (step 4).
+
+## Phase 4 · Changing plans and money
+
+Branch `feat/new-design`. Built 2026-11-29 → 2026-11-30, commits `0baa575` … `23391b3`. Migrations:
+`2026_12_01_100000_rework_change_proposals_and_group_leave`, `2026_12_01_200000_create_fee_payment_methods`,
+`2026_12_01_210000_create_driver_earnings_daily_table`, plus the pause/delete/outbox-effect migrations of `0baa575`
+and `a711e0a` (all reversible). Full suite: 3732 passed (MySQL, `RAFEEQ_RATE_LIMITS=on RAFEEQ_DEV_OTP_CODE=`).
+
+### Status per item
+
+| Item | Status | Where | Proof (tests) |
+|---|---|---|---|
+| Outbox effects (fees and reliability events wait for the undo window) | **Done** | `Effects::record`, `ChargeDriverFeeEffect`, `RecordReliabilityEventEffect`, `FinishCommuteDeletionAction` (`AppliesEffect`) | `OutboxPipelineTest`, `CancelDayTest`, `DeleteTest` |
+| P-30 stop riding | **Done** | `GET /groups/{group}/leave-preview`, `POST /groups/{group}/leave {lastRideDate, reasonCode}`, `LeaveGroupAction`, `GroupLeaveReason`, `FinaliseLeavesAction`; the group notice period is gone | `GroupLeaveTest` |
+| P-31 / BC-3 time change from a date | **Done** | `ChangeProposalRider` (`answer_by`, `response`), `ChangeAnswerDeadline`, `ChangeImpact`, `ChangeTerms`, `CloseChangeAnswersAction`, `ApplyChangeProposalAction`, `proposals:remind-and-close`; revise, `version`, `scope`, `TERMS_CHANGED`, `waitlist_cleared_by_change`, `change_proposal_*` pushes removed | `ChangeProposalTest`, `ChangeAnswerDeadlineTest` |
+| P-31 recompute `suggested_stop` when stops change | **Done** | `ApplyChangeProposalAction` re-runs the suggestion for pending and countered requests | `ChangeProposalTest` › suggests stops again |
+| P-32 what the passenger sees | **Done, except `seat_moved`** | booking `card`, `displacementReason`, `pausedFrom`, `lastRideBeforePause`, `stillYours`, `alternatives`; pushes `seat_swapped_out`, `commute_pausing`, `commute_pause_cancelled`, `commute_resumed_seat_back`, `commute_deleted_seat_cancelled`, `vehicle_changing` | `ChangedRideTest`, `PauseTest`, `DeleteTest`, `VehicleChangeTest`, `CardStateResolversTest` |
+| P-40 passenger payments | **Done** | `PassengerMonth`, `DebtSideResource` (`owedNowPiastres`, `owedOn`, `thisMonth[]`, `limits`) | `PassengerPaymentsTest` |
+| D-28 Drives tab | **Done** | `DriverDrives`, `GET /driver/drives`, `/driver/drives/today`, `/driver/drives/week?from=`; ETag; ≤ 12 queries | `DrivesTabTest`, `AggregateBudgetTest` |
+| D-29 cancel a day | **Done** | `GET /commutes/{id}/upcoming-days`, `…/days/{date}/cancel-preview`, `…/cancel` per leg, Undo | `CancelDayTest` |
+| D-29 / BC-4 pause | **Done** | `SchedulePauseAction`, `ApplyPauseAction` (`commutes:apply-pauses`), `ResumeCommuteAction`, `PausePlan`, `paused_riders`, `pause-preview`, `COMMUTE_NOT_PAUSABLE`, `/testing/commutes/{id}/pause/apply-now`; `CommutePaused->rejoinsWaitlist()` is `false` | `PauseTest` |
+| D-29 / BC-5 delete | **Done** | `DeleteCommuteAction`, `DeletePlan`, `FinishCommuteDeletionAction`, `delete-preview`, `COMMUTE_LIVE`, Undo; `archive()` no longer charges the old 16 h fee | `DeleteTest` |
+| D-29 with ride day (running late, owed rides) | **Done** | `ScheduledTrip::stillToDrive()` (used by `DeletePlan`, `PausePlan`, displacement and archive); `CancelBookingAction` and `ApplyDueSwapsAction` move owed rides off a freed booking | `RideDayInterplayTest`, `SwapTest` › moves an owed ride |
+| D-29 change proposal preview and send | **Done** | `GET /driver/commutes/{id}/change-proposals/preview`, `riders[]` with `response`, `respondedAt`, `lastRideDate` | `ChangeProposalTest` |
+| D-30 / payment methods | **Done** | `fee_payment_methods` (Money → Payment methods page, `ManageFeePaymentMethodAction`, audited), `FeePaymentMethods`, `PaymentReference`, `DriverFeeWeek`, `DebtStatements`, `DebtPaymentRejectReason`, `paymentMethodId` on payments; `intake = paused_for_fee` after an unpaid Friday | `YugoFeeTest`, `DebtCycleTest`, `Admin/PaymentsTest` |
+| D-32 earnings | **Done** | `driver_earnings_daily`, `RebuildEarningsDay` job, `earnings:rebuild-day`, `EarningsMonth`, `GET /driver/earnings?month=` | `EarningsTest` |
+| BC-7 car change keeps bookings | **Done (this step's part)** | activation keeps every booking and sends `vehicle_changing`; fewer seats than a booked day → `409 CAR_CHANGE_DROPS_RIDERS` | `VehicleChangeTest` |
+| BC-15 re-pricing | **Done** | `RepriceFutureTripsAction` queued when staff change the commission settings; nightly `pricing:reprice-future-trips` backstop | `CommissionRepricingTest` |
+| BC-17 (this step's rows) | **Done** | removed: `cancel-preview?action=`, `/trips/{trip}/cancel-preview` and `/cancel`, the driver's one-rider cancel and preview, `PATCH /driver/change-proposals/{id}`, `/driver/vehicles/replace-preview`, `POST|DELETE /testing/commutes/{id}/pause`, `/testing/change-proposals/{id}/expire`, `TERMS_CHANGED`, `waitlist_cleared_by_change`, `removed_from_commute` | `CancelDayTest` (routes), `ChangeProposalTest` (routes), `OpenApiDocumentTest`, `MobileApiGuideTest` |
+| One `CardChanges::flush()` per Action | **Done** | `CardChanges::batch()` wraps delete, pause, day cancel, change apply, leave and displacement; nested flushes merge into one | `RideDayInterplayTest` › bumps each rider once |
+| `dedupeKey` on rebuilt producers | **Done** | every `Notifier::send` in the step-4 files has one, including booking cancel, displacement, platform day cancel and fee notices | full suite |
+| Settings | **Done** | `commute.change_notice_days`, `commute.change_reminder_hours`, `fees.driver_delete_free_hours`, `…_partial_percent`, `…_late_hours`, `…_late_percent` | `SettingsTest` |
+
+### Decisions taken where the brief was unclear
+
+1. **`seat_moved` waits for D-36 (step 5).** The only way a rider moves weekday is the D-36 seat plan
+   (`GET /driver/vehicles/{id}/seat-plan`, `activate { moves }`, `POST /bookings/{id}/seat-move/decline`,
+   `commute_vehicle_schedule`). Step 4 keeps the owner's rule without it: activation keeps every booking, and a
+   car with fewer seats than a booked day holds is refused with `409 CAR_CHANGE_DROPS_RIDERS`.
+2. **A running-late drive is still to come.** A drive whose scheduled time has passed but whose declared late time
+   is ahead counts as the delete's next drive and as a drive of a pause from that day. Notice is measured from the
+   scheduled time, so it is always the top tier; running late never buys notice. A drive past its time with no
+   declaration is left to the ride-day sweeps, as before.
+3. **Owed rides on a freed booking** move to her next ride with that driver (or stay open until `settle_by`, then
+   become a debt to YuGo as in P-41). The freed booking's `owed_rides_piastres` is zeroed so its detail never asks
+   for money.
+4. **Pause reliability:** one event for the whole pause (cause `pause`), only when there is a fee, not one per rider.
+5. **BC-15 "start date" (Q-D4)** is the moment staff change `pricing.commission_rate_percent` or
+   `pricing.min_commission_piastres`; the change queues the re-pricing and a nightly sweep catches any day missed.
+   Confirmed bookings keep their seat price and only re-split fee and share.
+6. **D-32 rollup source:** the `payments` rows (share at drop-off) and `unpaid_rides` (minus a reported ride unless
+   overturned, plus a collected or credited one), by Cairo day. These are this codebase's ledger for a driver's own
+   money; `debt_entries` hold only what is owed to YuGo.
+7. **Transfer fee (D-30, Q-D6):** no `feePiastres` on a method. Staff confirm screenshots by hand; a payment short
+   only by a provider's fee is confirmed, not refused with `amount_short`.
+8. **P-40 `thisMonth[].status`** adds `on_hold` (an unpaid ride she disputed with "I paid", P-41) to the brief's four.
+9. **`removed_from_commute`** is deleted with the one-rider driver cancel it served (BC-17).
+10. **Card batching** is a static scope (`CardChanges::batch`) rather than a collector passed through every Action:
+    nested Actions (`CancelBookingAction` inside a delete) keep their own `flush()` and it merges into the outer one.
+    The batch sits inside `Undo::run` where there is one, so undo still deletes the card rows.
+
+### Deviations
+
+- Commits are per item but the cherry-picked branches were built in parallel; their guide rows were merged by hand
+  and the endpoint count fixed after.
+- `/home` and `/driver/home` ratchets unchanged (39 and 74). `/driver/drives` is a new aggregate at ≤ 12.
+
+### Left for later steps
+
+- `seat_moved`, the seat plan, moves and `commute_vehicle_schedule` (D-36, step 5).
+- A-07 `target.card` for the step-4 push types; A-08 groups for `riders_answers` and `yugo_fee` types (step 5).
+- D-28 `ridersNeedTrip` is an empty section until D-43 (step 5).
+- Remember the driver's last payment method and list it first (open question in the payment-methods note).
