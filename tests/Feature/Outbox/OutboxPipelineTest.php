@@ -5,10 +5,14 @@ use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Outbox\Actions\PublishOutboxEventAction;
+use App\Domains\Outbox\Contracts\AppliesEffect;
+use App\Domains\Outbox\Effects\RecordReliabilityEventEffect;
+use App\Domains\Outbox\Enums\OutboxEffect;
 use App\Domains\Outbox\Enums\OutboxEventType;
 use App\Domains\Outbox\Events\OutboxEventPublished;
 use App\Domains\Outbox\Jobs\PublishOutboxEvent;
 use App\Domains\Outbox\Models\OutboxEvent;
+use App\Domains\Outbox\Support\Effects;
 use App\Domains\Outbox\Support\Outbox;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
@@ -146,4 +150,32 @@ it('never broadcasts a notification row over the socket', function () {
     Event::assertNotDispatched(OutboxEventPublished::class);
     expect(OutboxEventType::Notification->broadcasts())->toBeFalse()
         ->and(OutboxEventType::CardUpdated->broadcasts())->toBeTrue();
+});
+
+it('applies an effect when its row is published and never when the row is deleted first', function () {
+    $applied = new ArrayObject;
+
+    app()->bind(RecordReliabilityEventEffect::class, fn () => new class($applied) implements AppliesEffect
+    {
+        public function __construct(private ArrayObject $applied) {}
+
+        public function apply(array $payload): void
+        {
+            $this->applied[] = $payload['userId'];
+        }
+    });
+
+    $later = CarbonImmutable::now()->addMinute();
+
+    Effects::record(OutboxEffect::ReliabilityEvent, ['userId' => 'kept'], 'kept', $later);
+    Effects::record(OutboxEffect::ReliabilityEvent, ['userId' => 'undone'], 'undone', $later);
+    Effects::record(OutboxEffect::ReliabilityEvent, ['userId' => 'kept'], 'kept', $later);
+
+    expect($applied->getArrayCopy())->toBe([]);
+
+    OutboxEvent::query()->where('dedupe_key', 'effect:reliability_event:undone')->delete();
+    passUndoWindow();
+
+    expect($applied->getArrayCopy())->toBe(['kept'])
+        ->and(OutboxEventType::Effect->broadcasts())->toBeFalse();
 });

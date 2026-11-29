@@ -3,8 +3,10 @@
 namespace App\Domains\Outbox\Actions;
 
 use App\Domains\Notification\Support\Notifier;
+use App\Domains\Outbox\Enums\OutboxEventType;
 use App\Domains\Outbox\Events\OutboxEventPublished;
 use App\Domains\Outbox\Models\OutboxEvent;
+use App\Domains\Outbox\Support\Effects;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -54,6 +56,12 @@ final readonly class PublishOutboxEventAction
     {
         if ($event->type->broadcasts()) {
             OutboxEventPublished::dispatch($event);
+
+            return;
+        }
+
+        if ($event->type === OutboxEventType::Effect) {
+            Effects::apply($event->payload);
 
             return;
         }

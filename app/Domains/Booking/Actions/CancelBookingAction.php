@@ -84,6 +84,18 @@ final readonly class CancelBookingAction
         );
     }
 
+    public function freely(
+        Booking $booking,
+        BookingStatus $to,
+        BookingActorType $actorType,
+        ?string $actorId,
+        string $reason,
+        CancelCode $code,
+        bool $offerToWaitlist = false,
+    ): Booking {
+        return $this->cancel($booking, $to, $actorType, $actorId, $reason, notify: false, offerToWaitlist: $offerToWaitlist, code: $code, record: false);
+    }
+
     /**
      * A driver cancelling one person's seat. Cancelling the whole trip is a
      * different operation — it belongs with the trip lifecycle, and every
@@ -440,6 +452,7 @@ final readonly class CancelBookingAction
         bool $notify = true,
         bool $offerToWaitlist = true,
         ?CancelCode $code = null,
+        bool $record = true,
     ): Booking {
         // The state machine decides, not this method: a completed or already
         // cancelled booking has no transition to cancelled, and asking the enum
@@ -450,7 +463,7 @@ final readonly class CancelBookingAction
             ]);
         }
 
-        return DB::transaction(function () use ($booking, $to, $actorType, $actorId, $reason, $notify, $offerToWaitlist, $code): Booking {
+        return DB::transaction(function () use ($booking, $to, $actorType, $actorId, $reason, $notify, $offerToWaitlist, $code, $record): Booking {
             $from = $booking->status;
 
             // Locked for the same reason as taking a seat: the count must not be
@@ -526,7 +539,9 @@ final readonly class CancelBookingAction
              * Which record, and whether at all, depends on who cancelled and when — see
              * {@see recordAgainstReliability()}.
              */
-            $this->recordAgainstReliability($booking, $trip, $to, $reason, $actorType);
+            if ($record) {
+                $this->recordAgainstReliability($booking, $trip, $to, $reason, $actorType);
+            }
 
             LiveShares::endForBooking($booking);
             LiveActivities::endBookingLater((string) $booking->getKey());

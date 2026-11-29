@@ -52,8 +52,10 @@ enum OutboxEventType: string
 
     case Notification = 'notification';
 
+    case Effect = 'effect';
+
     public function broadcasts(): bool
     {
-        return $this !== self::Notification;
+        return $this !== self::Notification && $this !== self::Effect;
     }
 }
