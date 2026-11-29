@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **305 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-29 · **321 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**305 endpoints live** and tested, across the 47 designed screens:
+**321 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -177,7 +177,7 @@ is filtered after the query.
 Paginated today: `GET /matches` · `GET /my-bookings` · `GET /driver/bookings` ·
 `GET /seat-requests` · `GET /driver/seat-requests` · `GET /pickup-requests` ·
 `GET /driver/pickup-requests` · `GET /groups` · `GET /groups/{group}/members` ·
-`GET /groups/{group}/attendance` · `GET /groups/{group}/absences` · `GET /account/devices`.
+`GET /groups/{group}/absences` · `GET /account/devices`.
 
 **Not paginated, by design:** `GET /home` and `GET /driver/home`. Each part is capped at what
 the screen shows, so the response cannot grow with use — a passenger with 400 bookings gets the
@@ -511,12 +511,13 @@ point is deliberately fuzzed — see 1.9 and 4.1. Do not treat the coarse point 
 #### D. The day of the trip
 
 ```
-15 POST /groups/{group}/attendance    { date, status: "coming"|"away" }   (passenger, screen 36)
-   → 200
+15 POST /bookings/{booking}/attendance  { answer: "coming" }   (passenger, evening check)
+   POST /bookings/{booking}/skip                                 (passenger, "Skip tomorrow")
+   → 200  the booking
 ```
 
-🔴 **This is the DECLARED attendance, not boarding.** It says "I intend to come". Who actually
-travelled is step 19, and the driver records that. Two different tables on purpose.
+🔴 **This is the DECLARED answer, not boarding.** It says "I intend to come". Who actually
+travelled is step 19, and the driver records that. Skip cancels that day with the normal cancel rules.
 
 ```
 16 POST /trips/{trip}/start                                  (driver)  → 201  the session
@@ -656,7 +657,7 @@ Status: ✅ fully served · ⚠️ served, something named missing · ⛔ no API
 
 | # | Screen | Endpoints | Status |
 |---|---|---|---|
-| 9 | **Home** | **`GET /home`** | ✅ One call: greeting, bell badge, verification banner, next **confirmed** journey with its `phase`, her check-in answer (every state F3P-01 → F3P-11: live progress, driver delayed, ended with alternatives, completed → rate), demand alert, top matches, saved corridors. **Leave Without Fee** → `POST /bookings/{booking}/exit-without-fee`; tapping a match → `POST /matches/{match}/opened`. "I'm coming" / "I can't make it" → `POST /groups/{group}/attendance` (`nextJourney.checkIn`). |
+| 9 | **Home** | **`GET /home`** | ✅ One call: greeting, bell badge, verification banner, next **confirmed** journey with its `phase`, her check-in answer (every state F3P-01 → F3P-11: live progress, driver delayed, ended with alternatives, completed → rate), demand alert, top matches, saved corridors. **Leave Without Fee** → `POST /bookings/{booking}/exit-without-fee`; tapping a match → `POST /matches/{match}/opened`. "I'm coming" → `POST /bookings/{booking}/attendance`, "Skip tomorrow" → `POST /bookings/{booking}/skip` (`nextJourney.checkIn`). |
 | 10 | Discover | `GET /search/commutes` | ⚠️ Vehicle, score and breakdown, walk and detour, commitment, seats, rules, rating and badges — all there. **Missing: `why[]`**, the match-reason chips. |
 | 11 | Filters | local + `POST /saved-searches` | ⚠️ The **minimum-rating** filter has no data behind it until ratings exist (Phase 10). |
 | 12 | **Match details** | `GET /search/commutes` | ⚠️ Rating and badges ✅. **Missing: the price breakdown** (route contribution ÷ passengers + platform fee) — blocked on an open money decision, section 8 — and **reviews** (Phase 10). |
@@ -686,7 +687,7 @@ Status: ✅ fully served · ⚠️ served, something named missing · ⛔ no API
 | 13 | **Seat request** | `POST /commutes/{commute}/seat-requests` · `POST /commutes/{commute}/pickup-preview` | ✅ The preview returns the detour for a point **without creating anything**, including the cumulative total for the whole run. |
 | 14 | Request done | from the request's own response | ✅ |
 | 19 | **Trips** | `GET /my-bookings` · `GET /driver/bookings` · `GET /seat-requests` · `GET /driver/seat-requests` · `GET /groups` | ⚠️ Five tabs × two roles, largely covered. **Missing: a per-trip earnings figure for the driver**, history with ratings (Phase 10), cancelled-with-refund state (Phase 8). |
-| 20 | **Commute group** | `GET /groups/{group}` · `/members` · `/attendance` · `/absences` · `POST /groups/{group}/leave` · `POST /groups/{group}/pickup-request` | ⚠️ Overview, rules and members ✅. **The `calendar` tab is designed but was never built in the prototype — needs a decision.** The `payments` tab is Phase 8. |
+| 20 | **Commute group** | `GET /groups/{group}` · `/members` · `/absences` · `POST /groups/{group}/leave` · `POST /groups/{group}/pickup-request` | ⚠️ Overview, rules and members ✅. **The `calendar` tab is designed but was never built in the prototype — needs a decision.** The `payments` tab is Phase 8. |
 | 28 | **Driver request review** | `GET /driver/seat-requests` · `POST .../approve` · `.../reject` · `.../waitlist` | ⚠️ Rating, trips, commitment, badges ✅; the waitlist button ✅. **Missing: `Fit for your route 96%`** — a match score from the *driver's* side, which today is only computed for a passenger's search. |
 | 29 | Custom pickup approval | `GET /driver/pickup-requests` · `POST .../approve` · `.../suggest-alternative` · `.../reject` | ✅ Three buttons exactly as designed, fuzzing until approval, and the detour checked against the **whole run** rather than the single request. |
 | 46 | Cancel today (sheet) | — | ⛔ **No endpoint cancels one day.** Pause/archive stop the whole commute. Section 8. |
@@ -697,7 +698,7 @@ Status: ✅ fully served · ⚠️ served, something named missing · ⛔ no API
 | # | Screen | Endpoints | Status |
 |---|---|---|---|
 | 17 | **Active trip** | `GET /trips/{trip}` · `GET /trips/{trip}/location` · channel `private-trip.{sessionId}` | ✅ Status, timings, `isUnderway`, `lastLocationAt`, the live position, and **route deviation** (`deviationDetectedAt`). |
-| 36 | **Pre-trip check-in** | `GET`/`POST /groups/{group}/attendance` | ✅ This screen is the **declared** attendance, not boarding confirmation. Pass `?tripId=` to get a `NO_RESPONSE` row for each member who has not answered. `I'm coming` = `coming`, `Can't make it` = `away`. **Missing: `5 min late`** — a third declared state that does not exist yet. Section 8. |
+| 36 | **Pre-trip check-in** | `POST /bookings/{booking}/attendance` · `POST /bookings/{booking}/skip` | ✅ The evening check (P-22): push `evening_check` at 21:00 the evening before; **Yes** answers `coming`, **Skip tomorrow** cancels that day with the normal cancel rules (free more than 12 h ahead). |
 | 40 | No-show | `POST /trips/{trip}/no-show` · `POST /bookings/{booking}/dispute` | ✅ The driver records it; the passenger has 24 hours to contest it. |
 | 41 | **Driver wait timer** | `GET`/`POST /trips/{trip}/wait-timers` (the POST is "I've arrived", GPS-checked; **no "+2 min" any more**) | ⚠️ **There is deliberately no endpoint that stops a timer** — "She's here" is the check-in and "Mark no-show & depart" is the no-show, and both close it. **Missing: `Stop 2 of 3`** (needs an ordered pickup sequence) and `notified twice`, Call, Message (Phase 12). |
 | 39 | **Route changed** | `GET /trips/{trip}` | ⚠️ The deviation is **detected and reported** on the trip session. **Missing: the push that tells you about it** (Phase 12) — today you learn of it by reading the trip. |
@@ -881,6 +882,11 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /seat-offers/{offer}/accept` | 4.7 Seat requests and bookings |
 | `POST /seat-offers/{offer}/decline` | 4.7 Seat requests and bookings |
 | `GET /seat-requests` | 4.7 Seat requests and bookings |
+| `POST /bookings/{booking}/attendance` | 4.7 Seat requests and bookings |
+| `POST /bookings/{booking}/skip` | 4.7 Seat requests and bookings |
+| `POST /bookings/{booking}/unpaid-report` | 4.7 Seat requests and bookings |
+| `POST /bookings/{booking}/live-activity` | 4.7 Seat requests and bookings |
+| `DELETE /bookings/{booking}/live-activity` | 4.7 Seat requests and bookings |
 | `GET /seat-requests/{seatRequest}` | 4.7 Seat requests and bookings |
 | `PATCH /seat-requests/{seatRequest}` | 4.7 Seat requests and bookings |
 | `PATCH /seat-requests/{seatRequest}/availability` | 4.7 Seat requests and bookings |
@@ -896,6 +902,14 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /pickup-requests/{pickupRequest}/accept-alternative` | 4.8 Pickup points |
 | `POST /pickup-requests/{pickupRequest}/keep-current` | 4.8 Pickup points |
 | `GET /trips/{trip}` | 4.9 Live trip |
+| `GET /bookings/{booking}/end-early-preview` | 4.9 Live trip |
+| `GET /driver/trips/{trip}/plan` | 4.9 Live trip |
+| `GET /trips/{trip}/running-late-preview` | 4.9 Live trip |
+| `POST /trips/{trip}/running-late` | 4.9 Live trip |
+| `POST /trips/{trip}/cash` | 4.9 Live trip |
+| `POST /trips/{trip}/wait-timers/{booking}/extend` | 4.9 Live trip |
+| `POST /trips/{trip}/live-activity` | 4.9 Live trip |
+| `DELETE /trips/{trip}/live-activity` | 4.9 Live trip |
 | `GET /trips/{trip}/attendance` | 4.9 Live trip |
 | `GET /trips/{trip}/cancel-preview` | 4.9 Live trip |
 | `POST /trips/{trip}/cancel` | 4.9 Live trip |
@@ -922,8 +936,6 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /groups/{group}/absences` | 4.10 Groups |
 | `POST /groups/{group}/absences` | 4.10 Groups |
 | `DELETE /groups/{group}/absences/{absence}` | 4.10 Groups |
-| `GET /groups/{group}/attendance` | 4.10 Groups |
-| `POST /groups/{group}/attendance` | 4.10 Groups |
 | `POST /groups/{group}/leave` | 4.10 Groups |
 | `GET /groups/{group}/members` | 4.10 Groups |
 | `GET /driver/home` | 4.11 Home aggregates |
@@ -955,6 +967,10 @@ fails if this list and the running routes ever disagree in either direction.
 | `PUT /safety/auto-share` | 4.12 Safety |
 | `GET /safety/live-shares` | 4.12 Safety |
 | `POST /testing/driver/approve` | 4.17 Testing (staging only) |
+| `POST /testing/attendance/evening-check/run` | 4.17 Testing (staging only) |
+| `POST /testing/trips/{trip}/leave-reminders/run` | 4.17 Testing (staging only) |
+| `POST /testing/clock/plate-day` | 4.17 Testing (staging only) |
+| `POST /testing/debt/entries/{entry}/appeal/decide` | 4.17 Testing (staging only) |
 | `POST /testing/commutes/linked-pair` | 4.17 Testing (staging only) |
 | `DELETE /testing/account` | 4.17 Testing (staging only) |
 | `POST /testing/trips/{trip}/departure` | 4.17 Testing (staging only) |
@@ -1043,6 +1059,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `POST /bookings/{booking}/typing` | 4.15 Trip chat |
 | `POST /seat-requests/{seatRequest}/typing` | 4.15 Trip chat |
 | `POST /messages/{message}/report` | 4.15 Trip chat |
+| `GET /chat/quick-replies` | 4.15 Trip chat |
 
 One route is deliberately **not** in this index and **not** in the OpenAPI document: `/s/{token}`,
 the page a trusted contact opens. It is not under `/v1`, it takes no auth token, and it returns HTML
@@ -3673,8 +3690,14 @@ What cancelling **her own** seat now would cost her (TRIPS-18), from the same ru
 `GET /trips/{trip}/cancel-preview` and `GET /commutes/{commute}/cancel-preview`.
 
 ```json
-{ "feePiastres": 1425, "reason": "late_cancel_fee", "warning": true, "rung": 2, "waivedIfRefilled": true }
+{ "feePiastres": 1425, "reason": "late_cancel_fee", "warning": true, "rung": 2, "waivedIfRefilled": true,
+  "freeUntil": "2026-10-14T17:15:00+00:00", "freeUntilLocal": "2026-10-14 19:15:00", "percent": 12.5,
+  "next": { "feePiastres": 1593, "percent": 18.75 } }
 ```
+
+`reason: "driver_running_late"` with `feePiastres: 0` and `warning: false` (P-27): the driver said he is running late,
+so cancelling today is free and counts against him. The cancel then leaves the booking `EXITED_DUE_TO_DRIVER_DELAY`
+(`cancelledReason: driver_running_late`).
 
 `reason: "pickup_moved_earlier"` with `feePiastres: 0` means her pickup moved more than 10 minutes earlier than she agreed to, so she cancels free (PAY-21). Show **Cancel free**. She is told of the new time by `pickup_moved_earlier`.
 
@@ -3685,6 +3708,51 @@ What cancelling **her own** seat now would cost her (TRIPS-18), from the same ru
 | `warning` | `true` when it counts on her late-cancel counter. |
 | `rung` | Her step on that counter (1 = first), or `null` outside the window. |
 | `waivedIfRefilled` | `true` when the fee is dropped if somebody from the waiting list takes the seat before departure (R-8). Say so on the sheet. |
+| `freeUntil` · `freeUntilLocal` | Until when cancelling is free: `fees.late_cancel_hours` (12) before departure (P-28). |
+| `percent` | The share of the ride this cancel costs, from settings (`0` when free). |
+| `next` | `{feePiastres, percent}`: what her **next** late cancel would cost ("Next late cancel · 7.5% of the ride · EGP 6.40"). |
+
+#### `POST /bookings/{booking}/attendance` — active, profile complete, passenger only · `Idempotency-Key`
+
+The evening check's **Yes, I'm coming** (P-22). **Request:** `{ "answer": "coming" }` (the only value). Returns the
+booking with `attendanceAnswer: "coming"`. `409 BOOKING_NOT_CANCELLABLE` once the day is not booked, already started
+or past. The driver sees the answer on his plan and in his 22:00 summary.
+
+#### `POST /bookings/{booking}/skip` — active, profile complete, passenger only · `Idempotency-Key`
+
+**Skip tomorrow** (P-22). Cancels that day with the normal cancel rules (free more than 12 h ahead, a late cancel
+inside them; see `cancel-preview`). The booking comes back `CANCELLED_BY_PASSENGER` with
+`cancelledReason: "declared_away"` and `attendanceAnswer: "away"`. On the ride day the driver is told
+`rider_cant_come_today` (D-24) and her stop, her cash and the times drop out of his plan.
+
+#### `POST /bookings/{booking}/unpaid-report` — active, profile complete, **driver only**
+
+"Rana didn't pay? Tell us" (D-27, P-41). Allowed once per booking, on a `COMPLETED` or `ENDED_EARLY` ride not ticked
+paid, until `trip.dispute_window_hours` (24) after her drop-off; otherwise `409 UNPAID_REPORT_NOT_ALLOWED` with
+`error.fields.reason` `not_ridden` · `marked_paid` · `window_closed` · `already_reported`. Returns `201` with the
+unpaid ride:
+
+| Field | Means |
+|---|---|
+| `id` | The entry id. The passenger's **I paid** is `POST /account/debt/entries/{entry}/appeal` with the unpaid ride `id` (4.16). |
+| `type` | `unpaid_ride`. |
+| `bookingId` · `settleBookingId` | The unpaid ride, and her next confirmed ride with this driver it is added to (or `null`). |
+| `amountPiastres` | The ride price. |
+| `status` | `OPEN` (on her next ride) · `ON_HOLD` (she said she paid, staff check) · `COLLECTED` · `OVERTURNED` · `MOVED_TO_DEBT`. |
+| `settleBy` | With no ride with this driver by then (`debt.unpaid_ride_settle_days`, 14), it becomes her debt to YuGo and the driver is credited. |
+| `disputedAt` · `answerBy` · `decision` · `decidedAt` | Her "I paid" and the staff decision (`upheld` · `overturned`). |
+
+She gets `unpaid_reported`. The amount goes on her next ride with him as **`owedRidesPiastres`** — never in
+`feeLinePiastres`: it is the driver's money. The YuGo fee for that ride was already counted on its own drive.
+
+#### `POST` / `DELETE /bookings/{booking}/live-activity` — active, profile complete, passenger only
+
+Registers her iOS Live Activity or Android ongoing notification (A-05). **Request:** `{ "pushToken", "platform": "ios" | "android" }`
+(Android: the FCM token of the ongoing-notification channel). `201` with `{id, bookingId, tripId, platform, endedAt}`;
+a second registration replaces the first. `DELETE` ends it. The server sends updates only when the phase changes or
+the ETA moves by `trip.live_activity_min_eta_change_minutes` (1), at most one per `trip.live_activity_min_interval_seconds`
+(15), and ends it on drop-off, cancel, end early or no-show. Content: `{ phase, driverFirstName, etaMinutes,
+pickupLocal, pickupLabel, walkMinutes, vehicle {make, model, colour, plateNumber} }`.
 
 #### `PATCH /bookings/{booking}/cancel` — active, profile complete
 
@@ -3721,7 +3789,8 @@ notification, `removed_from_commute` ("Omar removed you from this commute (12 da
 
 #### `POST /bookings/{booking}/dispute` — active, profile complete
 
-**Request:** `reason` (10–255 characters, free text).
+**Request:** `reason`: `i_was_at_pickup` · `driver_not_at_point` · `something_else` (P-29), and `note` (5–255 characters;
+required with `something_else`). The answer's `noShow.dispute` has `reason` (the code) and `passengerNote`.
 
 "That's not right" on the trip receipt. See 4.9 — this is the safeguard that makes the driver's
 attendance decision acceptable, and it is the passenger's only move.
@@ -3746,11 +3815,16 @@ stays once the booking is `NO_SHOW`.
 
 ```json
 "noShow": {
+  "driverArrivedAt": "2026-11-15T05:06:00+00:00",
+  "driverArrivedAtLocal": "2026-11-15 07:06:00",
+  "waitedMinutes": 5,
+  "ordinal": 1,
   "confirmedAt": "2026-11-15T05:12:00+00:00",
   "disputableUntil": "2026-11-16T05:12:00+00:00",
   "dispute": {
     "status": "OPEN",
-    "reason": "I was at the gate from 7:00. The car never came to Gate 2.",
+    "reason": "i_was_at_pickup",
+    "passengerNote": "I was at the gate from 7:00.",
     "disputedAt": "2026-11-15T06:01:00+00:00",
     "resolution": null,
     "resolvedAt": null,
@@ -3761,11 +3835,14 @@ stays once the booking is `NO_SHOW`.
 
 | Field | |
 |---|---|
+| `driverArrivedAt` · `driverArrivedAtLocal` | When the driver said he arrived at her pickup (P-29). |
+| `waitedMinutes` | How long he waited before marking her. |
+| `ordinal` | Her missed-ride count on the no-show ladder (1 = first, "only a warning"). |
 | `confirmedAt` | When the driver marked her. |
 | `disputableUntil` | Show **Dispute** while this is set. `null` once the window has passed or she already disputed. The window is the server's setting; don't compute it. |
 | `dispute` | `null` until she disputes. |
 | `dispute.status` | `OPEN` · `DECIDED`. |
-| `dispute.reason` · `dispute.disputedAt` | Her words, and when she sent them. |
+| `dispute.reason` · `dispute.passengerNote` · `dispute.disputedAt` | Her reason code, her note, and when she sent them. |
 | `dispute.resolution` | `upheld` (the no-show stays) · `overturned` (removed) · `refunded` (removed, and the seat is marked refunded). `null` while open. |
 | `dispute.resolvedAt` | When staff decided. |
 | `dispute.note` | Up to 255 characters from staff to her, or `null`. Show it as a message from the team, `dir="auto"`. |
@@ -3836,7 +3913,14 @@ What a decision moves:
 |---|---|
 | `id`, `tripId`, `commuteGroupId` | |
 | `tripDate` | `YYYY-MM-DD`, the Cairo date of the day this seat is on. On every booking, including `bookings[]` from approve. Use it to find today's seat. |
-| `vehicle` | `{make, model, colour, seats, plateNumber}` — the car to look for, the same shape as on `nextJourney`. On `GET /bookings/{booking}`, and `null` until the seat is `CONFIRMED` (BOOK-12). |
+| `vehicle` | `{make, model, colour, seats, plateNumber, plateShownFrom}` — the car to look for, the same shape as on `nextJourney`. On `GET /bookings/{booking}`, and `null` until the seat is `CONFIRMED` (BOOK-12). 🔒 **`plateNumber` is sent only from 00:00 Cairo on the ride's date, on a confirmed booking** (BC-16), otherwise `null`; `plateShownFrom` says when ("plate shown on the day"). |
+| `attendanceAnswer` | Her evening answer: `coming` · `away` (she skipped) · `null` (P-22). |
+| `owedRidesPiastres` | Unpaid rides owed **to this driver**, collected on this ride (P-41). Never part of `feeLinePiastres`. |
+| `amountToPayPiastres` | What she hands over in cash: seat price + `feeLinePiastres` + `owedRidesPiastres` (P-24). "Have EGP 85 cash ready". |
+| `cashStatus` | The driver's tick: `unknown` · `paid` · `unpaid` (D-27). |
+| `runningLate` | `{minutes, newPickupLocal, newArrivalLocal}` once the driver said he is running late (P-27), else `null`. |
+| `arrivedAt` · `arrivedAtLocal` · `arrivalDeltaMinutes` | When she was dropped off and how far from the promised arrival (negative is early): "7:53 AM · 2 min early" (P-26). `null` before arrival. |
+| `keepRiding` | On `GET /bookings/{booking}` after a **one ride**: `{commuteId, daysMask, pickupLocal, days[] {weekday, date, state: open\|full}}` for "Keep riding every week" (P-26). `null` when she already has a weekly request or seat with this driver. |
 | `commuteId` | The commute the booking belongs to — for "Ride again" and `GET /commutes/{commute}/reviews`. On `GET /my-bookings` and `GET /bookings/{booking}` (HISTORY-1). |
 | `originLabel` · `destinationLabel` | The commute's start and end, as on `nextJourney` (`Rehab Gate 2` → `Smart Village B6`) — the History card's title. Same two endpoints. |
 | `driver` | The driver as a `person` (5.1) — **`publicFirstName`**, badges, `rating`, `completedTrips`. 🔒 **Never a full name, phone or user id**; Block uses `otherPartyUserId`. `null` if the driver's account is gone. Same two endpoints. |
@@ -4072,6 +4156,61 @@ Normally from `IN_PROGRESS`. Also from `EN_ROUTE` or `AT_PICKUP` when **nobody i
 every passenger is a no-show or already dropped off (an all-no-show run). Otherwise
 `409 TRIP_INVALID_TRANSITION` with `currentStatus` and `allowed`.
 
+🔴 **End drive leaves a rider still on board open** (D-25, "Their drop-off stays open"): her booking stays
+`CONFIRMED` until she ends her trip early, or until `trip.open_dropoff_close_hours` (2) later, when the server drops
+her off and completes it. Riders are dropped off automatically by GPS: when the car stays within
+`trip.dropoff_geofence_meters` (150) of her drop-off for `trip.dropoff_dwell_seconds` (30) while she is on board,
+the server records her drop-off as if the driver had tapped it.
+
+#### `GET /driver/trips/{trip}/plan` — active, profile complete, driver only
+
+Today's drive (D-21, D4.1): one read model the plan screen, the live sheet, the lock screen and the pushes share.
+Cached by `planVersion`, which moves on any change (a booking, a skip, running late, an answer, a cash tick).
+
+```json
+{ "tripId": "…", "leg": "going", "leaveAt": "…", "leaveAtLocal": "2026-10-25 07:05:00", "leaveInMinutes": 15,
+  "runningLateMinutes": 0, "traffic": "normal",
+  "stops": [ { "kind": "start", "label": "Rehab Gate 10", "lat": 30.06, "lng": 31.49, "plannedAt": "…", "plannedLocal": "2026-10-25 07:05:00", "done": false, "riders": [] },
+             { "kind": "pickup", "label": "Rehab Gate 2", "plannedLocal": "2026-10-25 07:15:00", "done": false,
+               "riders": [ { "bookingId": "…", "firstName": "Sara", "commitment": "every_week", "attendance": "coming",
+                             "seatsReserved": 1, "collectPiastres": 8500, "owedPiastres": 0, "owedFromDate": null } ] },
+             { "kind": "end", "label": "Smart Village B6", "plannedLocal": "2026-10-25 07:55:00", "done": false, "riders": [] } ],
+  "arriveByLocal": "2026-10-25 08:00:00",
+  "collectPiastres": 34000, "seatsCollectPiastres": 25500, "keepPiastres": 28900, "feePiastres": 5100, "owedPiastres": 8500,
+  "next": { "tripId": "…", "leg": "return", "leaveAtLocal": "2026-10-25 17:10:00", "riders": ["Laila"] },
+  "googleMapsUrl": "https://www.google.com/maps/dir/?api=1&…&waypoints=…", "planVersion": 3 }
+```
+
+- `kind`: `start` · `pickup` · `dropoff` · `end`; stops at the same point are merged. `riders` only on pickups.
+  `attendance` is `coming` or `no_answer`. A rider who can't come today is not in the plan, her seat leaves
+  `collectPiastres`, and the times after her stop are recomputed (D-24).
+- `collectPiastres` = seats + fee lines + owed rides; `keepPiastres` = his share of the seats + owed rides (the
+  YuGo fee on an owed ride was counted on its own drive). Times include `runningLateMinutes`.
+- `googleMapsUrl` is built from the stops in order. `traffic` is `normal` or `heavy`.
+
+#### `GET /trips/{trip}/running-late-preview?minutes=5|10|15` · `POST /trips/{trip}/running-late` — driver only
+
+Running late (D-23, P-27). The preview answers `{riders[] {bookingId, firstName, stopLabel, newPickupAt, newPickupLocal},
+newArrivalAt, newArrivalLocal, lateByMinutes, countsAsLateDrive: true}` for the total after this call. `POST {minutes}`
+(`Idempotency-Key`) adds the minutes, tells each rider not yet picked up (`driver_running_late`) and answers the same
+shape. Calls add up to `trip.running_late_max_minutes` (30): past it `422 RUNNING_LATE_CAP` (`fields.maxMinutes`,
+`fields.currentMinutes`). Allowed before start and until the last pickup, else `409 RUNNING_LATE_TOO_LATE`. However
+many calls, it is **one** late drive on his record (`driver_late`, cause `late_declared`), replacing the automatic
+one. Each rider may then cancel today for free; that cancel counts against him and charges the driver-late fee.
+
+#### `POST /trips/{trip}/cash` — driver only
+
+`{ "bookingId", "paid": true|false }` sets one cash tick (D-27); repeating it changes nothing. Answers the drive's
+cash summary: `{tripId, collectedPiastres, expectedPiastres, keepPiastres, feePiastres, next, riders[] {bookingId,
+firstName, expectedPiastres, owedPiastres, owedFromDate, cashStatus}}` ("EGP 170 of 255 · You keep EGP 204"). Ticking
+paid on a ride that carried owed rides marks them collected. Rider who did not pay: `POST /bookings/{booking}/unpaid-report` (4.7).
+One-tap rating after the drive is `POST /bookings/{booking}/rating` with stars only (4.13).
+
+#### `POST` / `DELETE /trips/{trip}/live-activity` — driver only
+
+The driver's lock screen (A-05, D4.5), as for the passenger's (4.7). Content: `{ phase, nextStop {label, etaMinutes,
+plannedLocal}, nextRiderFirstName, onBoard[], stops[] {label, plannedLocal, done} }`. Ends when the drive completes.
+
 #### `GET /trips/{trip}/cancel-preview` — driver only
 
 What "Cancel today" would cost him, before he confirms (C-9): `affectedSeats`, `feePiastres`,
@@ -4151,6 +4290,10 @@ stopping the journey rather than cancelling a booking, and never behind the same
 
 The trip session (4.9). `TRIP_NOT_STARTED` (409) if the run has not begun — a real answer rather
 than an empty session.
+
+This read also has the drive (D-22): `stops[] {id, kind, bookingId, label, plannedLocal, etaLocal, done}`,
+`nextStop {id, label, kind, etaMinutes, etaLocal}` and `graceEndsAt` · `graceEndsAtLocal` (the running wait timer's
+end, "you can mark it at 7:20 AM"; `null` with none running).
 
 #### `GET /trips/{trip}/attendance` — active, profile complete, **driver only**
 
@@ -4258,6 +4401,13 @@ mid-journey request reaching a driver who had already refused them in an earlier
 Occurrences are `/trips/{trip}` throughout this API, as `start`, `complete` and `still-driving`
 already are.
 
+#### `GET /bookings/{booking}/end-early-preview` — active, profile complete, **passenger only**
+
+Before "End the trip early" (P-25): `{ nextSafeStop {label, lat, lng, etaMinutes}, pricePiastres, amountToPayPiastres }`.
+`nextSafeStop` is the nearest staff-curated safe stop within `trip.safe_stop_max_meters` (1500) ahead of the car on the
+route, else the next trip stop; `null` when nothing is known. "Get off near Ring Road · Exit 12 · You pay Nour EGP 85
+cash". `409 BOOKING_NOT_CANCELLABLE` on a booking that is not `CONFIRMED`.
+
 #### `POST /bookings/{booking}/end-early` — active, profile complete, **passenger only**
 
 🔴 **The safety exit.** She is in the car and wants out before her drop-off.
@@ -4272,7 +4422,7 @@ car is not somebody to put a form in front of.
 | **Full fare** | She chose to get out, so she pays the whole seat (PAY-27) and the booking is `PAID` at once; `cancellationFeePiastres` is `0`. |
 | **Location access ends at once** | `GET /trips/{trip}/location` answers `404` for her from that moment, and any live-share link she sent a friend is revoked. For most commutes where the car goes next is the driver's street. |
 | **She can still rate it** | She travelled part of the way, and this is the review it matters most to allow. |
-| **The driver is told** | `passenger_ended_early` — **without the reason.** It may be about her. |
+| **The driver is told** | `passenger_ended_early` — **without the reason.** It may be about her. It carries the next safe stop and the price (D-26). |
 
 Before she has been picked up this is the wrong call and answers
 `409 ATTENDANCE_NOT_CONFIRMABLE`: use `PATCH /bookings/{booking}/cancel`. v5 is explicit —
@@ -4488,6 +4638,13 @@ no-show & depart" is the no-show; both close it in the same call.
 leaving after ninety seconds of a five-minute grace is a different morning from leaving after the
 grace ran out. **The outcome is decided by the clock, not by anything the app sends.**
 
+#### `POST /trips/{trip}/wait-timers/{booking}/extend` — active, profile complete, driver only
+
+"Wait 2 more min" (D-22): adds `trip.wait_extend_seconds` (120) to the running wait, **once per rider per pickup**;
+a second try gives `409 WAIT_ALREADY_EXTENDED` (`fields.expiresAt`). The no-show stays refused until the extended wait
+ends. Answers the timer, which now carries `extendedSeconds` and `canExtend`. `409 NO_ARRIVAL_MARKED` with no running
+wait.
+
 #### `POST /trips/{trip}/location` — active, profile complete, driver only
 
 **Request:** `points[]` (1–60), each `{lat, lng, recordedAt, accuracyMeters, speedKmh, heading}`.
@@ -4613,34 +4770,6 @@ Gives notice. The member stays until the notice period completes — a driver wh
 around four passengers should not discover on Sunday night that one is gone. A **driver cannot
 leave her own group** (`GROUP_DRIVER_CANNOT_LEAVE`, 403); she pauses or archives the commute.
 
-#### `GET` / `POST /groups/{group}/attendance` — active, profile complete, paginated
-
-Each row has **`isMe`** (TRIPS-23): `true` on the caller's own row, so her chip reads "You".
-
-🔴 **With `?tripId=`** the list has one row for **every member seated that day**: the answer she gave,
-or `status: "NO_RESPONSE"` with `id: null` and `markedAt: null` for somebody who has not answered.
-So the first person to answer sees her own `NO_RESPONSE` row and the **Coming** / **Away** buttons.
-Without `tripId` it lists only the answers given, as before.
-
-**This is screen 36.** The **declared** intention — "I'm coming tomorrow" — which is a different
-table from the boarding confirmation in 4.9, on purpose: only the check-in decides money.
-
-**POST request:** `tripId`, `status` (`coming` / `away` / `no_response`). Returns `201`.
-
-| Field | Meaning |
-|---|---|
-| `tripId` | Which day. |
-| `status` | `coming` · `away` · `no_response`. |
-| `markedAt` | When they answered. |
-| `person` | See 5.1. |
-
-`GROUP_ATTENDANCE_NOT_DECLARABLE` (409) once it is too close to departure — after that the driver
-is already planning around the answer she was given.
-
-🔴 **`away` cancels her seat that day** (TRIP-26) under the ordinary cancel rules: free more than 12
-hours ahead, a late cancel within 12 (see the warnings under `GET /account/warnings`), nothing if the seat is refilled. Say so
-on the button before she taps it.
-
 #### `GET` / `POST` / `DELETE /groups/{group}/absences/{absence}` — active, profile complete, paginated
 
 Planned absence — "I'm away next week".
@@ -4701,13 +4830,16 @@ they explain.
 | `nextJourney.dropoff` | `{label, lat, lng, isExact, promisedArrivalAt, promisedArrivalLocal, estimatedArrivalAt, estimatedArrivalLocal}`. The promise is the day's; `null` when the driver promised no arrival (always on a Return). The estimate is when the run is expected at her drop-off. |
 | `nextJourney.live` | `{pickupEtaAt, arrivalEtaAt, progressPercent, driverArrivedAt, graceStartsAt, graceEndsAt, boardedAt, stopsBeforeYou}` (`graceStartsAt` / `graceEndsAt`: her 5-minute grace on arrived, as on `GET /trips/{trip}/location`; `null` in other phases. `stopsBeforeYou`: stops before her pickup on en-route, `0` on arrived, `null` on board), **only** while `phase` is `driver_en_route` / `driver_arrived` / `on_board`, or `driver_delayed` on a run that has started (filled as en route); `null` otherwise. `pickupEtaAt` + `progressPercent` (to her pickup) on en-route; `driverArrivedAt` and `progressPercent: 100` on arrived; `arrivalEtaAt` + `progressPercent` (to her drop-off) + `boardedAt` on board. `pickupEtaAt` is the same live time as `navigation-route` (routed from the car's latest position, 4.9); otherwise ETAs are counted from the last stop the car reached plus the itinerary's measured leg times, never in the past; `null` when no itinerary was built. `progressPercent` stops at 99 until the car is recorded there. **Poll `/home` every 30 s while `live` is not null**, and not otherwise. |
 | `nextJourney.canLeaveWithoutFee` | Show **Leave Without Fee** only when `true`. It calls `POST /bookings/{booking}/exit-without-fee` (4.9) — the same server finding, so it is never refused when this is `true`. Also `true` mid-run when the driver has not arrived 5 min after her pickup time, or the car has passed her stop. |
-| `nextJourney.checkIn` | `{groupId, answer, cutoffAt, canAnswer}` (TRIP-26). `answer` is `coming` or `null` (no answer = coming; "I can't make it" cancels the day, so it never shows here). `cutoffAt` is 2 h before departure; show the two buttons only while `canAnswer`. Answer with `POST /groups/{group}/attendance` `{tripId, status: "coming" \| "away"}`. |
+| `nextJourney.checkIn` | `{answer, canAnswer, freeUntil, freeUntilLocal}` (P-22). `answer` is `coming` or `null`. Show **Yes, I'm coming** (`POST /bookings/{booking}/attendance {answer: "coming"}`) and **Skip tomorrow** (`POST /bookings/{booking}/skip`) while `canAnswer`. Skipping before `freeUntil` (12 h before departure) is free; after it, it is a late cancel. |
+| `nextJourney.driverStartLocal` | The driver's planned leave time, plus any running-late minutes (P-21): "Nour starts about 7:05 AM". |
+| `nextJourney.pickup.walkMinutes` | Walk from her request origin to the pickup, from the walk estimate (P-21). `0` when unknown. |
+| `nextJourney.live.comingFromLabel` | The last stop the driver passed, or his start label (P-24): "Nour is coming from Rehab Gate 10". `null` once she is on board. |
 | `nextJourney.endedAt` | When it was cancelled / expired / she exited; `null` otherwise. With `cancellationFeePiastres` (`0` → "no fee to you" / "no penalty"). |
 | `nextJourney.alternatives[]` | Up to 2, **only** on `cancelled_by_driver` / `expired` / `exited`, else `[]`: `{commuteId, tripId, departureAt, departureLocal, originLabel, destinationLabel, seatsAvailable, driver{publicFirstName}}`. The first two of `GET /bookings/{booking}/alternatives` (refreshed every 5 min); suggestions, nothing booked. "Find Alternative" opens that endpoint for the full list. |
 | `nextJourney.sameCancellation` | `null`, or `{count, firstDate, lastDate}` when the driver cancelled **several of her days in one action** (for example, deleted the commute). The card is the **first** of those days and stands for all of them: show one notice ("Omar cancelled 12 days, 13 Nov – 2 Dec"); one `seen` clears them all. Dates are `YYYY-MM-DD`. |
 | `nextJourney.isSeen` | `false` until you call `POST /bookings/{booking}/seen`. **Call it once the ended or completed card has actually been on screen**, not when `/home` merely loads; the next `/home` then moves on. |
 | `nextJourney.completedAt` · `canRate` | F3P-11: when she was set down, and whether **Rate** shows (`false` once she rated or the window closed). Rating is `POST /bookings/{booking}/rating` (4.13). |
-| `nextJourney.attendance` | `{coming, away, awaiting, total}` — **four counts, not "2 of 3"**. Somebody who said they are away and somebody who has not answered are not the same person to a driver deciding whether to wait, so the server does not collapse them. `total` includes the driver. |
+| `nextJourney.attendance` | `{coming, away, awaiting, total}` over that day's riders: `coming` answered yes, `away` skipped the day, `awaiting` booked with no answer. The driver is not counted. |
 | `nextJourney.vehicle` | `make`, `model`, `colour`, `seats`, and `plateNumber` **only when the booking is confirmed**. |
 | `nextJourney.meetingPoint` | `null` means the standard point — which is the run's own origin, already in `originLabel`. A non-null value is a specifically agreed pickup. |
 | `demandAlert` | "**3** new commutes match your demand" — `{demandId, newMatchesCount, originLabel, destinationLabel, daysMask, arrivalTimeLocal, arrivalWindowEndLocal}` for the active demand with the most **unopened** matches, or `null` (no card). Opened = `POST /matches/{match}/opened`. Hide it on F3P-01 yourself if the design says so; the server sends it whenever there is news. |
@@ -4756,7 +4888,7 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `nextRun.keepPiastres` | **What is hers** once the platform's fee is settled. Two figures because with cash they are different numbers and she needs both. Both sum what was frozen per booking, so a price change tomorrow moves neither. |
 | `nextRun.passengers[]` | `bookingId`, `person` (5.1), `commitment`, `requestedDaysMask`, `seatsReserved`, `pickup`, `attendanceStatus`. |
 | `nextRun.passengers[].pickup` | `{lat, lng}` exactly — she has to drive there, and she approved it. **`null` means the standard meeting point**, i.e. the run's origin. |
-| `nextRun.passengers[].attendanceStatus` | The **declared** answer (`coming`/`away`), or `null` when they have not answered. Null is not "away". |
+| `nextRun.passengers[].attendanceStatus` | Her evening answer (`coming`), or `null` when she has not answered. A rider who skipped is no longer in the list. |
 | `laterThisWeek[]` | Up to 7 of her runs in the next 7 days after `nextRun` (TRIP-02): `{commuteId, tripId, originLabel, destinationLabel, departureAt, departureLocal, seatsTotal, seatsTaken, seatsOpen, waitlistCount}`. Labels are the full label, as on the card: ellipsise on one line. |
 | `notices[]` | Up to 5, newest first, from the last 24 h, on runs that have not left: `{kind, rejoinedWaitlist, bookingId, tripId, commuteId, person, seatsReleased, seatsOpen, departureAt, departureLocal, at}`. `kind` is `seat_opened` (a passenger cancelled or left without a fee) or `passenger_switched` (she moved to another commute). **One event, one notice:** a switch also opened a seat, offered to the waiting list automatically, and has no second `seat_opened` notice. `rejoinedWaitlist` says she is on this commute's list for that day now; always `false` on `seat_opened`. |
 | `pendingRequests.count` | **Every** waiting request, not the length of the list. A driver with eleven should see 11. |
@@ -5469,15 +5601,23 @@ hold must still be able to read the notice that says so.
 | `waitlist_cleared_by_change` | passenger | the commute; **Reapply** fills the form from `GET /seat-requests/{seatRequest}` with the `seatRequestId` (status `TERMS_CHANGED`) and `GET /commutes/{commute}/public` | `commuteId`, `seatRequestId`, `changeProposalId` |
 | `departure_time_changed` | driver | that day | `scheduledTripId`, `commuteId` |
 | `match_found` | passenger | the match | `commuteId`, `demandId` |
-| `trip_starts_in_hour` · `trip_starts_soon` | driver and each confirmed passenger | the trip | `tripId` + `bookingId` (passenger) or `commuteId` (driver) |
+| `trip_starts_in_hour` · `trip_starts_soon` | `trip_starts_in_hour`: driver and each confirmed passenger; `trip_starts_soon`: passengers only | the trip | `tripId` + `bookingId` (passenger) or `commuteId` (driver) |
 | `trip_started` · `driver_heading_to_you` · `driver_arrived` | passenger | the live trip | `tripId` (+ `bookingId`). `trip_started` goes to everybody when the run starts. `driver_heading_to_you` goes once to the **next** passenger in route order when the driver finishes the pickup before hers (checks that passenger in, or marks her a no-show); the first passenger of the run never gets it. `driver_arrived` follows "I've arrived" at her pickup. |
+| `evening_check` | passenger, 21:00 the evening before | Yes, I'm coming · Skip tomorrow | `bookingId`, `tripId`, `pickupLocal`, `freeUntilLocal`, `skipIsFree` (`1`/`0`). Wording says whether skipping is still free (P-22). |
+| `leave_now` | passenger, at pickup − walk − 2 min | Open the live map | `bookingId`, `tripId`, `walkMinutes`, `pickupEtaAt`, `pickupLocal` (P-23). Once per booking. |
+| `drive_tomorrow` | driver, 22:00 the evening before | the plan | `tripId`, `commuteId`, `coming`, `away`, `noAnswer`, `leaveAtLocal`, `collectPiastres` (D-20). |
+| `leave_now_driver` | driver, leave time − 15 min | Start drive · Running late | `tripId`, `commuteId`, `leaveAtLocal` (D-20). **Replaces `trip_starts_soon` for the driver.** |
+| `driver_running_late` | passenger | the booking | `bookingId`, `tripId`, `minutes`, `newPickupLocal`, `newArrivalLocal` (P-27). |
+| `rider_cant_come_today` | driver | the plan | `bookingId`, `tripId` (D-24). Instead of `booking_cancelled` when she cancels on the ride day. |
+| `unpaid_reported` | passenger | the unpaid ride | `unpaidRideId`, `bookingId`, `settleBookingId`, `amountPiastres` (P-41). |
+| `unpaid_dispute_decided` | passenger | the unpaid ride | `unpaidRideId`, `decision` (`upheld` · `overturned`) (P-41). |
 | `rider_auto_booked` | driver | the request | `seatRequestId`, `kind`, `fits` (+ `requestGroupId`). A rider who fits was booked at once (D-17). |
 | `seat_counteroffer_answered` | driver | the request | `seatRequestId`, `commuteId`, `choice` (`accepted` · `kept` · `declined`), `stopLabel` (+ `requestGroupId`). Replaces `seat_counteroffer_accepted` and `seat_counteroffer_declined` (D-16). |
 | `commute_not_started_reminder` | driver, departure **+1 min** | Start | `tripId`, `commuteId` |
 | ⭐ `commute_not_started_warning` | each passenger, **+5 min** — "driver late" | her booking (`driverDelay`) | `bookingId`, `tripId` |
 | ⭐ `commute_still_not_started` | each passenger, **+10 min** | her booking | `bookingId` |
 | `commute_day_expired` | each passenger, +20 min | her booking | `bookingId`, `tripId` |
-| `passenger_ended_early` · `passenger_exited_driver_delay` | driver | the trip | `bookingId`, `tripId` |
+| `passenger_ended_early` · `passenger_exited_driver_delay` | driver | the trip | `bookingId`, `tripId`. `passenger_ended_early` also carries `pricePiastres`, `nextSafeStopLabel`, `nextSafeStopEtaMinutes`, `nextSafeStopLat`, `nextSafeStopLng` and `navigateUrl` (D-26), never her reason. |
 | `active_trip_cancelled` · `active_trip_cancelled_aboard` | passenger | alternatives (4.9) | `bookingId`, `tripId` |
 | `early_drop_check` | passenger | "Did you ask to get off here?" (4.9) | `bookingId` |
 | `late_boarding_warning` · `missed_commitment_warning` | passenger | warnings (4.2) | `warningId`, `bookingId` |
@@ -5590,7 +5730,18 @@ A value the app doesn't know: skip it. More may be added.
 
 New messages and read receipts also arrive live: see **6.3**.
 
+#### `GET /chat/quick-replies?context=passenger_live|driver_live|driver_hello&bookingId=` — on a booking you are part of
+
+One-tap replies (A-06): `[{ key, text }]`, `text` in **your** language with the stop, pickup time, rider name and
+wait minutes filled in. `passenger_live`: `at_gate` · `on_my_way` · `two_min_late` · `thank_you`; `driver_live`:
+`two_min_away` · `at_stop` · `running_five_late` · `be_at_gate`; `driver_hello`: `welcome` · `see_you_at` · `i_wait`.
+Keys come back prefixed (`passenger_live.at_gate`).
+
 #### `POST /bookings/{booking}/messages` — `{ "body": "..." }`, 1–500 characters
+
+Or `{ "quickReplyKey": "passenger_live.at_gate" }` instead of `body`: the server renders the text **in the
+recipient's language** and stores the key (the message carries `quickReplyKey`). A key that is not hers to send
+(a driver key from the passenger) gives `422` with `error.fields.quickReplyKey: UNKNOWN_QUICK_REPLY`.
 
 `201` with the message. `CHAT_NOT_OPEN` (409, `error.fields.opensAt` / `closesAt`) outside the window.
 **`CHAT_CONTACT_INFO_NOT_ALLOWED` (422, `error.fields.body`)** when the message contains a phone number
@@ -5767,6 +5918,13 @@ of type `fee` on his **driver** side. Once per fee, within **48 hours** of it ap
 `error.fields.appeal`: `ALREADY_APPEALED` or `APPEAL_WINDOW_CLOSED`. Staff decide; overturned →
 the whole fee is credited back (PAY-10). While it waits he cannot be suspended for debt. A
 passenger appeals hers on its warning (`POST /account/warnings/{warning}/dispute`).
+
+🧾 **The passenger's "I paid" (P-41)** uses this same endpoint with an **unpaid ride**'s id (from
+`unpaid_reported` or the unpaid-report answer). It answers `201` with the unpaid ride (4.7) in `ON_HOLD`: it is taken
+off her next ride while staff check, within `fees.unpaid_dispute_answer_days` (2). She gets `unpaid_dispute_decided`:
+upheld puts it back on her next ride; overturned removes it, puts a `driver_false_unpaid_report` event on the
+driver's record (he can appeal it) and charges him the payment-lie fee. With no ride with that driver within 14 days
+the entry becomes her debt to YuGo (ledger type `unpaid_ride`), and the driver is credited.
 
 Driver fees (each told once per act with the total and the 48 hours): cancelling before the trip
 by notice `driver_cancel_fee` (PAY-23) · ending a run that set off, 100 % per seat
@@ -6021,6 +6179,27 @@ No body. Ends a swap's head start now (P-19): the chosen rider's rows of that of
 everyone waiting on that day is offered the seat, exactly as the `swaps:widen-offers` sweep does after 60 min.
 The caller is the rider who holds the offer or the driver of the trip. Answers the offer as
 `GET /seat-offers/{offer}` (`firstToTake: true`). `404` for anybody else's.
+
+#### `POST /testing/attendance/evening-check/run`
+
+No body. Sends the evening check now for the caller's confirmed rides in the next 3 days (as if it were 21:00), and
+the driver's `drive_tomorrow` summary for the caller's own trips in that window. Answers `{riders, drivers}`.
+The real sweep is `attendance:evening-check` (every 15 min).
+
+#### `POST /testing/trips/{trip}/leave-reminders/run`
+
+No body. Sends `leave_now` now: to the caller's booking on that trip, or, for its driver, to every rider and
+`leave_now_driver` to himself. Answers `{riders, driver}`. `404` for a trip the caller is not on.
+
+#### `POST /testing/clock/plate-day`
+
+`{ "bookingId" }`. Treats that booking's ride date as today for the plate (BC-16) for 24 h. The caller's own booking
+(as rider or driver). Answers `{bookingId, plateDay: true}`.
+
+#### `POST /testing/debt/entries/{entry}/appeal/decide`
+
+`{ "decision": "upheld" | "overturned" }`. Decides an unpaid ride's "I paid" as staff would (P-41). The caller is its
+passenger or driver. Answers the unpaid ride. `409 CONFLICT` when it is not on hold.
 
 #### `POST /testing/swaps/{swap}/age`
 
@@ -6626,6 +6805,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | 🚗 **Backend brief, step 3 (ride day and cash). Breaking.** 🔴 **The group attendance calls (`/groups/{group}/attendance`) are removed** (BC-17): the evening answer is **`POST /bookings/{booking}/attendance`** `{answer: "coming"}` and **`POST /bookings/{booking}/skip`** (P-22), and `nextJourney.checkIn` is `{answer, canAnswer, freeUntil, freeUntilLocal}`; `attendance` counts are over the day's riders (the driver is not counted); `GROUP_ATTENDANCE_NOT_DECLARABLE` is gone. 🔒 **The plate is sent only from 00:00 Cairo on the ride's date** (BC-16), with `vehicle.plateShownFrom`. Pushes `evening_check` (21:00), `drive_tomorrow` (22:00), `leave_now`, `leave_now_driver` (replaces the driver's `trip_starts_soon`), `driver_running_late`, `rider_cant_come_today`, `unpaid_reported`, `unpaid_dispute_decided`. Home: `driverStartLocal`, `pickup.walkMinutes`, `live.comingFromLabel` (P-21, P-24). Booking: `attendanceAnswer`, `owedRidesPiastres`, `amountToPayPiastres`, `cashStatus`, `runningLate`, `arrivedAt`/`arrivedAtLocal`/`arrivalDeltaMinutes`, `keepRiding` (P-24, P-26, P-27). Cancel preview: `freeUntil`, `percent`, `next`, and `reason: driver_running_late` (P-27, P-28). No-show: `driverArrivedAt(Local)`, `waitedMinutes`, `ordinal`; the dispute `reason` is now a code (`i_was_at_pickup` · `driver_not_at_point` · `something_else`) with `note` (P-29). New `GET /bookings/{booking}/end-early-preview` (P-25), `GET /driver/trips/{trip}/plan` (D-21), `GET /trips/{trip}/running-late-preview` and `POST /trips/{trip}/running-late` (D-23, `422 RUNNING_LATE_CAP`, `409 RUNNING_LATE_TOO_LATE`), `POST /trips/{trip}/wait-timers/{booking}/extend` (D-22, `409 WAIT_ALREADY_EXTENDED`), `GET /trips/{trip}` adds `stops`, `nextStop`, `graceEndsAt(Local)`, `POST /trips/{trip}/cash` and `POST /bookings/{booking}/unpaid-report` (D-27, `409 UNPAID_REPORT_NOT_ALLOWED`); the passenger's "I paid" is the existing debt-entry appeal (P-41). End drive leaves a rider on board open; GPS drops riders off (D-25). Live Activity `POST`/`DELETE /bookings/{booking}/live-activity` and `/trips/{trip}/live-activity` (A-05). Quick replies `GET /chat/quick-replies` and `quickReplyKey` on messages (A-06). Testing: `/testing/attendance/evening-check/run`, `/testing/trips/{trip}/leave-reminders/run`, `/testing/clock/plate-day`, `/testing/debt/entries/{entry}/appeal/decide`. |
 | 2026-11-29 | 🙋 **Backend brief, step 2 (setup and asking). Breaking.** D-03 the fee comes out of the seat price (`keepPiastres`, `feePiastres`). D-05 one setup creates both directions; the separate way-back call is gone; publishing waits for verification (`AWAITING_VERIFICATION`). D-31 ride rules. 🔴 **Every request has `answerBy`** (P-14, `422 REQUEST_TOO_LATE`, `EXPIRED`, `seat_request_expired`; `expiresAt` is gone). Both ways in one request (`withReturn`, `requestGroupId`, `returnLeg`, `/driver/seat-request-groups/{group}/approve|reject`, `409 SEAT_REQUEST_GROUPED`, `422 RETURN_NOT_LINKED`). `POST /seat-requests/{seatRequest}/seen`. Decline needs `reasonCode`. Suggest a pickup with `allowKeep`, Undo and `POST .../counteroffer/keep` (`409 KEEP_NOT_ALLOWED`); `seat_counteroffer_answered` replaces the accepted/declined pushes; `seat_counteroffered` is `pickup_suggested`. Accept has Undo and `firstRide`. Driver card `fit`, `rider`, `days`, `suggestedStop`, `?sort=best`, `meta.counts`, `meta.autoBookSuggestion`; `PATCH /commutes/{commute}/auto-book` and `rider_auto_booked`. Trip page (P-09) `driver.fullName`, `rules` as chips, `days`, `instantBook`, `linkedReturn`, `pickup`, `reviews`, `price`. `returnOptions` (P-11), pickup preview `driverStops` (P-13), Home `stack` (P-20). Testing: `POST /testing/seat-requests/{seatRequest}/expire-now`. |
 | 2026-11-29 | 🪑 **Waiting list by day, seat offers and swaps (P-19, D-18, BC-6). Breaking.** The waiting list is kept **per weekday** (a rider can wait on Tuesdays only) and has **no position**: `waitlistPosition` is removed everywhere; the seat-request shape gains **`waitingWeekdays`**. New **`DELETE /seat-requests/{seatRequest}/waitlist/{weekday}`** leaves one weekday's list; her booked days are untouched. **Seat offers (P-19):** a freed seat goes to everyone waiting on that weekday at once, first to take it wins; new offer fields `scope` (`one_date` · `every_weekday`), `weekday`, `fromDate`, `firstToTake`, `headStartUntil` and the A-01 `card`; `offerGroupId` is set on every offer and the group accept/decline work for weekly offers too. Taking a weekly offer books every future date of that weekday. A swap's chosen rider gets a head start, widened by the new `swaps:widen-offers` sweep (every minute) or `POST /testing/seat-offers/{offer}/widen-now`. **Driver waiting list (D-18):** new `GET /driver/commutes/{commute}/waitlist/by-day` (booked and waiting riders per weekday, in join order, with `offer.firstToTake`) and `DELETE /driver/waitlist/{seatRequest}` (push `removed_from_waitlist`, Undo). Removed (BC-17): the driver's all-commutes waiting list, the per-commute waiting list and the manual offers to chosen riders (`/driver/waitlist`, `/driver/commutes/{commute}/waitlist`, `/driver/commutes/{commute}/waitlist/offers`). `DELETE /driver/seat-offers/{offer}` on a swap head start offers the seat to everyone. **Swaps (D-18, BC-6):** new `GET /driver/commutes/{commute}/swaps/preview` and `POST /driver/commutes/{commute}/swaps` (`scope` `every_weekday` · `one_date`, `reason` required and never returned; ≥ 16 h before the first ride it touches, else `409 SWAP_TOO_LATE` with `hoursAway` and `nextPossibleDate`; `409 SWAP_RIDER_NOT_BOOKED`; no fee or record for anybody; Undo). It applies 16 h before through the new `swaps:apply-due` sweep (or `POST /testing/swaps/{swap}/age`): her bookings become **`REMOVED_BY_SWAP`** (`cancelCode` `swapped_out`), and the chosen rider gets the seat first. Removed: the replacement offer on a booking (`/driver/bookings/{booking}/replacement-offer`), the booking's `replacementOffer`, offer `source: replacement`, `closedReason: replaced_booking_cancelled`, cancel code `replaced`, the pushes `seat_replacement_accepted` / `seat_replacement_declined` and the `REPLACEMENT_*` errors. |
 | 2026-11-29 | ⭐ **Ratings show first names, both ways, with tag counts (A-09, BC-8).** Review items on `GET /commutes/{commute}/reviews`, `GET /ratings/about-me` and a public profile gain `reviewerFirstName`, `createdAt`, `relativeDate` (`this_week` · `last_week` · `YYYY-MM`, Cairo) and `canReport`; 🛑 `month` is removed. Both lists add `meta.summary { average, count, tags: [{ key, label, count }] }`. `GET /ratings/about-me` takes `?subject=driver\|passenger`. **1 new endpoint:** `GET /ratings/tags?subject=driver\|passenger`. 🛑 Tags are now `on_time` · `safe_driving` · `clean_car` · `friendly` · `quiet` about a driver and `on_time` · `ready_at_pickup` · `friendly` · `quiet` about a passenger; `great_company`, `comfortable` and `would_ride_again` are gone and a tag for the other side answers `422`. New push `rating_received` to the driver when a rating about him is revealed. The Terms and Privacy texts say reviews show the reviewer's first name and when it was written. |

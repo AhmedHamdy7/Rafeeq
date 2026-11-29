@@ -215,3 +215,80 @@ and left D-05 uncommitted; both commits were reviewed against the brief and kept
 - P-09 caching and the query budget (step 5, with `/home` and `/driver/home`).
 - BC-8 on servers: if `terms`/`privacy` pages don't exist yet, staff must add the reviews paragraph when writing them.
   `Rafeeq-business` `CURRENT_STATE.md` still says ratings are anonymous.
+
+## Phase 3 · Ride day and cash
+
+Branch `feat/new-design`. Built 2026-11-29. One migration (`2026_11_30_100000_add_ride_day_fields`, reversible).
+
+### Status per item
+
+| Item | Status | Where | Proof (tests) |
+|---|---|---|---|
+| P-21 Home ride-day fields | **Done** | `HomeJourney::driverStartLocal`, `pickup.walkMinutes` (walk estimate from her request origin), `live.comingFromLabel` | `LiveRideTest` |
+| P-22 evening check | **Done** | `bookings.attendance_answer` · `evening_check_sent_at`, `EveningCheckAction`, `attendance:evening-check` (every 15 min), `POST /bookings/{id}/attendance`, `POST /bookings/{id}/skip` (both `idempotent`) | `EveningCheckTest` |
+| P-23 leave now | **Done** | `LeaveNowReminders::riders` in `trips:send-reminders`, `leave_now_sent_at` | `DriveDayTest` |
+| P-24 live screens | **Done** | `amountToPayPiastres` (price + fee line + owed), `owedRidesPiastres`, `live.comingFromLabel` | `CashAndUnpaidRidesTest`, `LiveRideTest` |
+| P-25 / D-26 end early | **Done**; dashboard curation of safe stops left (see below) | `safe_stops` (Geo), `NextSafeStop`, `GET /bookings/{id}/end-early-preview`, `passenger_ended_early` carries the safe stop, price, `navigateUrl`, no reason | `LiveRideTest` |
+| P-26 arrived | **Done** | `arrivedAt(Local)`, `arrivalDeltaMinutes`, `KeepRiding` (detail only) | `LiveRideTest` |
+| P-27 / D-23 running late | **Done** | `scheduled_trips.running_late_minutes`, `DeclareRunningLateAction`, `RunningLate`, preview + post, `runningLate` on the booking, free cancel → `EXITED_DUE_TO_DRIVER_DELAY` (`driver_running_late`) with the driver-late fee and no per-rider event | `DriveDayTest` |
+| P-28 cancel preview | **Done** | `PassengerFees::cancelTerms` (`freeUntil(Local)`, `percent`, `next`) | `LiveRideTest` |
+| P-29 missed pickup | **Done** | `noShow.driverArrivedAt(Local)`, `waitedMinutes`, `ordinal`; `NoShowDisputeReason` + `note` (`attendance.dispute_passenger_note`); decision push exists | `LiveRideTest`, `AttendanceTest`, `NoShowDisputeAndReportCallsTest` |
+| P-41 unpaid ride | **Done** | `unpaid_rides`, `UnpaidRideStatus`, `OwedRides`, `ReportUnpaidRideAction`, `DisputeUnpaidRideAction` (via the existing debt-entry appeal), `DecideUnpaidRideAction` (dashboard Payments + testing call), `MoveDueUnpaidRidesAction` (in `payments:sweep-debts`), ledger type `unpaid_ride`, reliability kind `driver_false_unpaid_report` | `CashAndUnpaidRidesTest` |
+| D-20 evening summary + leave reminder | **Done** | `drive_tomorrow` at 22:00 (`drive_tomorrow_sent_at`), `leave_now_driver` (`leave_reminder_sent_at`); `trip_starts_soon` no longer goes to the driver | `EveningCheckTest`, `DriveDayTest` |
+| D-21 plan | **Done** | `TripPlan` (cached `trip-plan:{id}:{plan_version}:{itinerary_version}`), `TripPlanResource`, `GET /driver/trips/{trip}/plan` | `DriveDayTest` |
+| D-22 live/pickup | **Done** | `POST /trips/{trip}/wait-timers/{booking}/extend`, `GET /trips/{trip}` adds `stops[].done`, `nextStop.etaMinutes`, `graceEndsAt(Local)` (`DriveView`) | `WaitTimerTest` |
+| D-24 can't come | **Done** | skip / cancel bumps the itinerary and the plan; `rider_cant_come_today` on the ride day | `DriveDayTest`, `EveningCheckTest` |
+| D-25 GPS drop-off, one End drive | **Done** | `DropoffGeofence` inside `RecordTripLocationAction` (one query per batch), End drive leaves on-board riders open, `CloseOpenDropOffsAction` in `trips:auto-finish` | `LiveRideTest` |
+| D-27 cash and unpaid | **Done** | `bookings.cash_status`, `TickCashAction`, `CashSummary`, `POST /trips/{trip}/cash`, `POST /bookings/{booking}/unpaid-report`; one-tap rating exists | `CashAndUnpaidRidesTest` |
+| A-05 Live Activity | **Done** | `live_activities`, `LiveActivitySender` (FCM `apns.live_activity_token` / Android data, log in dev), `LiveActivities` throttle, `RefreshLiveActivities` job; register/end endpoints; ends on drop-off, cancel, no-show, end early, exit, completion | `LiveRideTest` |
+| A-06 quick replies | **Done** | `QuickReplies`, `lang/*/quick_replies.php`, `GET /chat/quick-replies`, `quickReplyKey` on messages | `LiveRideTest` |
+| BC-16 plate on the ride day | **Done** | `PlateDay` (also `/testing/clock/plate-day`), `vehicle.plateShownFrom` | `HomeScreenTest`, `LiveRideTest` |
+| BC-17 (this step's rows) | **Done** | group attendance routes, model, table and `GROUP_ATTENDANCE_NOT_DECLARABLE` removed; driver `trip_starts_soon` removed | `OpenApiDocumentTest`, `MobileApiGuideTest` |
+| Settings, errors, testing calls | **Done** | the step-3 keys of the README list; errors `WAIT_ALREADY_EXTENDED`, `RUNNING_LATE_CAP`, `RUNNING_LATE_TOO_LATE`, `UNPAID_REPORT_NOT_ALLOWED`; `/testing/attendance/evening-check/run`, `/testing/trips/{trip}/leave-reminders/run`, `/testing/clock/plate-day`, `/testing/debt/entries/{entry}/appeal/decide` | `SettingsTest`, `OpenApiDocumentTest` |
+
+### Decisions taken where the brief was unclear
+
+1. **The evening answer lives on the booking** (`attendance_answer`: `coming` · `away`), not in a group table: one-ride
+   bookings have no group, and the answer is about that day's seat. `away` is only set by Skip, which cancels the day.
+2. **Running late adds up.** "A second call replaces the first" is read as: riders get the new time and it stays one
+   late drive. The minutes add to a total capped at 30 (otherwise the cap could never be reached with 5/10/15). The one
+   `driver_late` event gets cause `late_declared`; an automatic one already recorded for the drive is relabelled, and
+   the sweep records none after a declaration. A rider's free cancel records no extra event but charges the existing
+   driver-late fee (25 %).
+3. **Unpaid rides are their own table**, not ledger rows: ledger entries are append-only and a report has a dispute
+   state. They enter the ledger (`unpaid_ride`) only when they become a debt to YuGo after 14 days with no ride with
+   that driver; the driver is credited at that moment (YuGo carries the collection risk). Commission is never charged
+   again: it accrued at drop-off.
+4. **Owed rides attach to her next confirmed ride with that driver departing before `settle_by`**; `OwedRides::refresh`
+   runs on report, appeal, decision, cash tick, booking creation and cancel. An unpaid tick on the ride that carried
+   them puts them back to open.
+5. **`plateNumber` needs a confirmed booking and 00:00 Cairo on `trip_date`**; a completed booking no longer shows it.
+6. **End drive leaves on-board riders open**; since location ingest stops with the session, a sweep closes them after
+   `trip.open_dropoff_close_hours` (2, a new setting not in the README list) as if dropped at the end.
+7. **Leave-now walk** uses the request origin (P-04 saved Home is step 5). Leave-now for the driver uses the cached
+   traffic leave-by when present, else the departure plus running late; the sweep never calls a provider.
+8. **`*Local` fields keep the guide's `Y-m-d H:i:s` format** (the brief's examples show `07:05`).
+9. **Plan money:** `keepPiastres` = his share of the seats + owed rides (the brief's 27 200 example does not add up
+   either way). `traffic` is `heavy` only when the cached leave-by is earlier than the departure.
+10. **Quick replies** are rendered in the recipient's language when sent and stored as text with the key; the sender
+    sees the same stored text.
+11. **Live Activity throttle** applies the 15 s minimum to every update except the end; the first update after
+    registering is always sent (phase changes from nothing).
+12. **`trip.driver_starting_soon_minutes` default is now 15** (the brief's list), which also moves the driver home's
+    `starting_soon` phase to 15 minutes.
+13. **Dispute reason** is a code; the note is required with `something_else` and 5–255 characters.
+
+### Deviations
+
+- `/home` query ratchet unchanged at 39 (the trip's bookings for attendance counts cost one query, recovered by reusing
+  the loaded attendance row).
+- Commits are coarser than one per item: the items share the migration, the plan read model and the routes file.
+
+### Left for later steps
+
+- **Dashboard page to curate `safe_stops`** (P-25 says staff curate them). The table, model and finder exist; rows can
+  be added by a seeder or tinker until the page exists.
+- Saved Home as the leave-now walk origin (P-04, step 5).
+- A-07 `target.card` for the new push types (step 5); A-08 groups for them (`evening_before`, `ride_day`, `drive_day`
+  are listed in the README; categories are set today).
+- Pause/delete interplay with running late and owed rides (step 4).
