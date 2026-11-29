@@ -41,6 +41,12 @@ Schedule::command('commutes:generate-trips')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('pricing:reprice-future-trips')
+    ->dailyAt('03:15')
+    ->timezone('Africa/Cairo')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('commutes:refresh-roads')
     ->dailyAt('02:30')
     ->timezone('Africa/Cairo')

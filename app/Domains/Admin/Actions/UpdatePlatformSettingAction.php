@@ -7,6 +7,7 @@ use App\Domains\Admin\Models\PlatformSetting;
 use App\Domains\Admin\Support\AdminActionLog;
 use App\Domains\Admin\Support\SettingsCatalogue;
 use App\Domains\Admin\Support\SettingsLadders;
+use App\Domains\Commute\Jobs\RepriceFutureTrips;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,8 @@ final readonly class UpdatePlatformSettingAction
         ['profile.full_name_min_length', 'profile.full_name_max_length'],
     ];
 
+    private const array REPRICING_KEYS = ['pricing.commission_rate_percent', 'pricing.min_commission_piastres'];
+
     public function update(string $key, int $value, AdminUser $admin, string $reason): void
     {
         $entry = $this->editable($key);
@@ -64,6 +67,15 @@ final readonly class UpdatePlatformSettingAction
                 reason: $reason,
             );
         });
+
+        $this->repriceIfCommission($key);
+    }
+
+    private function repriceIfCommission(string $key): void
+    {
+        if (in_array($key, self::REPRICING_KEYS, true)) {
+            RepriceFutureTrips::dispatch()->afterCommit();
+        }
     }
 
     /**
@@ -126,6 +138,8 @@ final readonly class UpdatePlatformSettingAction
                 reason: $reason,
             );
         });
+
+        $this->repriceIfCommission($key);
     }
 
     /**

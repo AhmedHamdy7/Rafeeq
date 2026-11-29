@@ -6825,6 +6825,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 💱 **Backend brief, step 4: re-pricing on the commission start date (BC-15).** No new endpoint. 🔴 **When staff change the commission rate or minimum on the dashboard, every future drive is re-priced with the new split** (`GET /commutes/{commute}/price`, `keepPiastres` / `feePiastres` and the plan follow); **a rider already booked keeps her seat price**, only the YuGo fee and what the driver keeps on her seat move. A nightly sweep (`pricing:reprice-future-trips`) catches any drive missed. |
 | 2026-11-30 | 🚗 **Backend brief, step 4: the Drives tab (D-28).** **3 new endpoints:** `GET /driver/drives` (requests, today, draft, trips, week, fee, ridersNeedTrip; at most 3 rows per section with `total`; ETag/304) and the See all lists `GET /driver/drives/today` and `GET /driver/drives/week?from=` (4.11). |
 | 2026-11-30 | 💵 **Backend brief, step 4: earnings (D-32).** **1 new endpoint:** `GET /driver/earnings?month=YYYY-MM` → `keptPiastres`, `rides`, `weeks[]` and cursor-paged `pastDrives` (4.16); no fee anywhere in it. |
 | 2026-11-30 | 🧾 **Backend brief, step 4: the passenger's payments (P-40).** The passenger side of `GET /account/debt` gains `owedOn`, `thisMonth[]` (rides, fees and unpaid rides with `paid_cash` · `added_to_next` · `disputable` · `on_hold` · `dropped`) and `limits` (`maxDays`, `maxPiastres` from settings); `owedNowPiastres` includes unpaid rides owed to a driver. |
