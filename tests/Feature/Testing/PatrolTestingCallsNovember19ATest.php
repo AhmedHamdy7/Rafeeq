@@ -220,16 +220,16 @@ it('hides the InstaPay account from the caller only, and puts it back', function
     $mine = verifiedPassenger('01020001001');
     $theirs = verifiedPassenger('01020001002', device: 'pax-2');
 
-    test()->flushHeaders()->withToken($mine)->getJson('/api/v1/account/debt')->assertOk()->assertJsonPath('data.instapay.handle', fn ($v) => $v !== null);
+    test()->flushHeaders()->withToken($mine)->getJson('/api/v1/account/debt')->assertOk()->assertJsonPath('data.paymentMethods.0.id', 'instapay');
 
     test()->flushHeaders()->withToken($mine)->postJson('/api/v1/testing/payments/instapay', ['enabled' => false])
         ->assertOk()->assertJsonPath('data.enabled', false);
 
-    test()->flushHeaders()->withToken($mine)->getJson('/api/v1/account/debt')->assertOk()->assertJsonPath('data.instapay', null);
-    test()->flushHeaders()->withToken($theirs)->getJson('/api/v1/account/debt')->assertOk()->assertJsonPath('data.instapay.handle', fn ($v) => $v !== null);
+    test()->flushHeaders()->withToken($mine)->getJson('/api/v1/account/debt')->assertOk()->assertJsonPath('data.paymentMethods', []);
+    test()->flushHeaders()->withToken($theirs)->getJson('/api/v1/account/debt')->assertOk()->assertJsonPath('data.paymentMethods.0.id', 'instapay');
 
     test()->flushHeaders()->withToken($mine)->postJson('/api/v1/testing/payments/instapay', ['enabled' => true])->assertOk();
-    test()->flushHeaders()->withToken($mine)->getJson('/api/v1/account/debt')->assertJsonPath('data.instapay.handle', fn ($v) => $v !== null);
+    test()->flushHeaders()->withToken($mine)->getJson('/api/v1/account/debt')->assertJsonPath('data.paymentMethods.0.id', 'instapay');
 
     config(['rafeeq.testing.api' => false]);
     test()->flushHeaders()->withToken($mine)->postJson('/api/v1/testing/payments/instapay', ['enabled' => false])->assertStatus(404);

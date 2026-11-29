@@ -30,7 +30,7 @@ class AuditLog extends Component
 {
     use WithPagination;
 
-    public const array AREAS = ['admin', 'verification', 'driver', 'sos', 'incident', 'account', 'settings', 'system', 'app_version', 'safe_stop'];
+    public const array AREAS = ['admin', 'verification', 'driver', 'sos', 'incident', 'account', 'settings', 'system', 'app_version', 'safe_stop', 'payment_method'];
 
     #[Url(as: 'area')]
     public string $area = '';

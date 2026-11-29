@@ -20,11 +20,16 @@ final class DebtPaymentResource extends JsonResource
             'id' => $this->id,
             // `driver` (commission) or `passenger` (fees).
             'side' => $this->side->value,
+            'paymentMethodId' => $this->payment_method_id,
             'amountPiastres' => $this->amount_piastres,
-            'instapayReference' => $this->instapay_reference,
+            'reference' => $this->reference,
+            'owedPiastres' => $this->owed_piastres,
             // `pending_confirmation`, `confirmed` or `rejected`.
             'status' => $this->status->value,
             'hasReceipt' => $this->receipt_path !== null,
+            'reasonCode' => $this->reason_code,
+            'receivedPiastres' => $this->received_piastres,
+            'stillOwedPiastres' => $this->still_owed_piastres,
             // Why staff refused it, to show her ("no transfer with this reference").
             'decisionNote' => $this->decision_note,
             'createdAt' => $this->created_at->toIso8601String(),

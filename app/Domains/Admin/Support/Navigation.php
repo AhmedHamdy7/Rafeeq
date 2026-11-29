@@ -94,6 +94,7 @@ final class Navigation
             'money' => [
                 ['key' => 'settlements', 'route' => 'admin.settlements', 'icon' => 'scale', 'can' => AdminPermission::PaymentView],
                 ['key' => 'ledger', 'route' => 'admin.ledger', 'icon' => 'book', 'can' => AdminPermission::PaymentView],
+                ['key' => 'payment_methods', 'route' => 'admin.payment-methods', 'icon' => 'receipt', 'can' => AdminPermission::DebtManage],
             ],
             'communication' => [
                 ['key' => 'announcements', 'route' => 'admin.announcements', 'icon' => 'megaphone', 'can' => [AdminPermission::SettingsManage, AdminPermission::TicketView]],

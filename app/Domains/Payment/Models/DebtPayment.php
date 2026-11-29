@@ -33,6 +33,9 @@ class DebtPayment extends Model
             'side' => DebtSide::class,
             'status' => DebtPaymentStatus::class,
             'amount_piastres' => 'integer',
+            'owed_piastres' => 'integer',
+            'received_piastres' => 'integer',
+            'still_owed_piastres' => 'integer',
             'decided_at' => 'datetime',
         ];
     }

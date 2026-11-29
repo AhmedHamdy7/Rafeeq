@@ -376,8 +376,8 @@ return [
         'body' => 'EGP :amount has been taken off what you owe. Thank you.',
     ],
     'debt_payment_rejected' => [
-        'title' => 'We could not find your payment',
-        'body' => 'We could not find your InstaPay payment. Check the reference and send it again, or contact support.',
+        'title' => 'We could not confirm your payment',
+        'body' => 'We could not confirm your last payment. Open YuGo fee to see why and what is still owed.',
     ],
     'coupon_issued' => [
         'title' => 'You have a coupon',

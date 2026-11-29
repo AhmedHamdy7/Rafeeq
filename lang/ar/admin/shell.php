@@ -52,6 +52,7 @@ return [
         'content' => 'المحتوى',
         'app_versions' => 'إصدارات التطبيق',
         'safe_stops' => 'نقط النزول الآمنة',
+        'payment_methods' => 'طرق الدفع',
         'system' => 'النظام',
         'queues' => 'الطوابير (Horizon)',
         'monitoring' => 'المراقبة (Pulse)',

@@ -127,7 +127,7 @@ final class StatisticsInsights
             ->where('resolved_at', '>=', $period->fromUtc())->where('resolved_at', '<', $period->untilUtc())
             ->latest('resolved_at')->limit(self::SAMPLE)->get(['created_at', 'resolved_at', 'sla_due_at']);
 
-        $payments = DebtPayment::query()->whereIn('status', [DebtPaymentStatus::Confirmed->value, DebtPaymentStatus::Rejected->value])
+        $payments = DebtPayment::query()->whereIn('status', [DebtPaymentStatus::Confirmed->value, DebtPaymentStatus::Rejected->value, DebtPaymentStatus::PartPaid->value])
             ->whereNotNull('decided_at')
             ->where('decided_at', '>=', $period->fromUtc())->where('decided_at', '<', $period->untilUtc())
             ->latest('decided_at')->limit(self::SAMPLE)->get(['created_at', 'decided_at']);

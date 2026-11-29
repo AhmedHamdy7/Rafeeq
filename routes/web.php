@@ -36,6 +36,7 @@ use App\Livewire\Admin\LiveTrips;
 use App\Livewire\Admin\Login;
 use App\Livewire\Admin\MemberProfile;
 use App\Livewire\Admin\Members;
+use App\Livewire\Admin\PaymentMethods;
 use App\Livewire\Admin\Payments;
 use App\Livewire\Admin\ReplacementCars;
 use App\Livewire\Admin\ReportDetail;
@@ -163,6 +164,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('change-proposals', ChangeProposals::class)->name('change-proposals');
         Route::get('demands', Demands::class)->name('demands');
         Route::get('payments', Payments::class)->name('payments');
+        Route::get('payment-methods', PaymentMethods::class)->name('payment-methods');
         Route::get('settlements', Settlements::class)->name('settlements');
         Route::get('ledger', Ledger::class)->name('ledger');
         Route::get('coupons', Coupons::class)->name('coupons');

@@ -16,6 +16,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Payment\Enums\DebtEntryType;
+use App\Domains\Payment\Enums\DebtPaymentRejectReason;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtAccount;
 use App\Domains\Payment\Models\DebtEntry;
@@ -201,7 +202,7 @@ it('takes nothing off when staff refuse a payment, and tells her why', function 
     owe($this->driver->id, 1_800, weeksAgo: 0);
     $payment = DebtPayment::factory()->create(['user_id' => $this->driver->id, 'side' => DebtSide::Driver]);
 
-    app(ManageDebtAction::class)->rejectPayment($payment, AdminUser::factory()->create(), 'No transfer with this reference.');
+    app(ManageDebtAction::class)->rejectPayment($payment, AdminUser::factory()->create(), DebtPaymentRejectReason::NotFound, 'No transfer with this reference.');
 
     $mine = $this->withToken($this->driverToken)->getJson('/api/v1/account/debt')->json('data');
 
@@ -300,7 +301,7 @@ it('tells her when staff confirm or reject an "I paid"', function () {
     app(ManageDebtAction::class)->confirmPayment($found, $admin);
 
     $missing = DebtPayment::factory()->create(['user_id' => $this->driver->id, 'side' => DebtSide::Driver, 'amount_piastres' => 500]);
-    app(ManageDebtAction::class)->rejectPayment($missing, $admin, 'Not in the account.');
+    app(ManageDebtAction::class)->rejectPayment($missing, $admin, DebtPaymentRejectReason::NotFound, 'Not in the account.');
 
     expect(noticesOf($this->driver, 'debt_payment_confirmed'))->toHaveCount(1)
         ->and(noticesOf($this->driver, 'debt_payment_rejected'))->toHaveCount(1);

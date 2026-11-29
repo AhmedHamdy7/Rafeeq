@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Payment;
 
-use App\Domains\Admin\Support\SettingsCatalogue;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Payment\Actions\AppealFeeAction;
 use App\Domains\Payment\Actions\DisputeUnpaidRideAction;
@@ -14,10 +13,11 @@ use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Payment\Models\DebtPayment;
 use App\Domains\Payment\Models\UnpaidRide;
 use App\Domains\Payment\Support\DebtStanding;
+use App\Domains\Payment\Support\DebtStatements;
+use App\Domains\Payment\Support\FeePaymentMethods;
+use App\Domains\Payment\Support\PaymentReference;
 use App\Domains\Payment\Support\SettlementWeek;
 use App\Domains\Shared\Support\ErrorCode;
-use App\Domains\Shared\Support\TestAccounts;
-use App\Domains\Shared\Testing\HiddenInstapay;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Payment\AppealFeeRequest;
@@ -57,9 +57,13 @@ final class DebtController extends Controller
         $hasDriverSide = DriverProfile::query()->whereKey($user->id)->exists()
             || DebtAccount::query()->where('user_id', $user->id)->where('side', DebtSide::Driver->value)->exists();
 
+        $driverStanding = $hasDriverSide ? DebtStanding::of($user, DebtSide::Driver) : null;
+        $passengerStanding = DebtStanding::of($user, DebtSide::Passenger);
+        $reference = PaymentReference::for($user);
+
         return ApiResponse::success([
-            'driver' => $hasDriverSide ? new DebtSideResource(DebtStanding::of($user, DebtSide::Driver)) : null,
-            'passenger' => new DebtSideResource(DebtStanding::of($user, DebtSide::Passenger)),
+            'driver' => $driverStanding === null ? null : new DebtSideResource($driverStanding),
+            'passenger' => new DebtSideResource($passengerStanding),
             // The last ten "I paid"s, newest first, with what staff decided.
             'payments' => DebtPaymentResource::collection(
                 DebtPayment::query()->where('user_id', $user->id)->latest()->limit(10)->get(),
@@ -68,39 +72,9 @@ final class DebtController extends Controller
             'coupons' => CouponResource::collection(
                 Coupon::query()->where('user_id', $user->id)->latest('created_at')->limit(10)->get(),
             ),
-            'instapay' => HiddenInstapay::isHiddenFor($user->id) ? null : $this->instapayPayee(),
+            'reference' => $reference,
+            'paymentMethods' => FeePaymentMethods::forDebt($user->id, $driverStanding?->owedPiastres() ?? $passengerStanding->owedPiastres(), $reference),
         ]);
-    }
-
-    /**
-     * @return array{link: string|null, handle: string|null, displayName: string|null}|null
-     */
-    private function instapayPayee(): ?array
-    {
-        $payee = [
-            'link' => SettingsCatalogue::text('debt.instapay_link') ?? self::configured('debt.instapay_link'),
-            'handle' => SettingsCatalogue::text('debt.instapay_handle') ?? self::configured('debt.instapay_handle'),
-            'displayName' => SettingsCatalogue::text('debt.instapay_name') ?? self::configured('debt.instapay_name'),
-        ];
-
-        if ($payee['link'] === null && $payee['handle'] === null && TestAccounts::apiEnabled()) {
-            $test = (array) config('rafeeq.testing.instapay');
-
-            return [
-                'link' => (string) $test['link'],
-                'handle' => (string) $test['handle'],
-                'displayName' => $payee['displayName'] ?? (string) $test['displayName'],
-            ];
-        }
-
-        return $payee['link'] === null && $payee['handle'] === null ? null : $payee;
-    }
-
-    private static function configured(string $key): ?string
-    {
-        $value = config("rafeeq.{$key}");
-
-        return is_string($value) && trim($value) !== '' ? $value : null;
     }
 
     /**
@@ -136,6 +110,7 @@ final class DebtController extends Controller
             // Everything that week took off it (payments, credits, coupons), as a positive number.
             'takenOffPiastres' => (int) -$lines->where('amount_piastres', '<', 0)->sum('amount_piastres'),
             'lines' => DebtEntryResource::collection($lines),
+            'weeks' => DebtStatements::weeks($user->id, $side, $weekOf),
         ]);
     }
 
@@ -187,7 +162,8 @@ final class DebtController extends Controller
             $request->user(),
             $request->side(),
             (int) $request->validated('amountPiastres'),
-            (string) $request->validated('instapayReference'),
+            (string) $request->validated('paymentMethodId'),
+            $request->validated('reference'),
             $request->file('receiptImage'),
         );
 

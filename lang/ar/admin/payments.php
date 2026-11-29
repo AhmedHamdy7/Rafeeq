@@ -14,6 +14,7 @@ return [
     'results' => [
         'confirmed' => 'اتأكدت',
         'rejected' => 'اترفضت',
+        'part_paid' => 'وصل جزء',
     ],
     'decided_by' => 'قرر',
     'decided_at' => 'وقت القرار',

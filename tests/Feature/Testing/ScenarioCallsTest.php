@@ -13,6 +13,7 @@ use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Payment\Support\DebtLedger;
 use App\Domains\Trip\Enums\WarningKind;
 use App\Domains\Trip\Models\MemberWarning;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -49,7 +50,8 @@ it('confirms and rejects the caller own payment as staff would', function () {
     owe(driverId(), 1_800);
 
     $pay = fn () => test()->withToken($driverToken)->postJson('/api/v1/account/debt/payments', [
-        'side' => 'driver', 'amountPiastres' => 900, 'instapayReference' => 'IP'.random_int(100000, 999999),
+        'side' => 'driver', 'amountPiastres' => 900, 'paymentMethodId' => 'instapay', 'reference' => 'IP'.random_int(100000, 999999),
+        'receiptImage' => UploadedFile::fake()->image('receipt.jpg', 600, 900),
     ])->assertStatus(201)->json('data.id');
 
     $first = $pay();

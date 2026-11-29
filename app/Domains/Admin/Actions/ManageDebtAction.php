@@ -11,6 +11,7 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Payment\Enums\DebtEntryType;
+use App\Domains\Payment\Enums\DebtPaymentRejectReason;
 use App\Domains\Payment\Enums\DebtPaymentStatus;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\Coupon;
@@ -61,6 +62,8 @@ final readonly class ManageDebtAction
                 'status' => DebtPaymentStatus::Confirmed,
                 'decided_by_admin_id' => $admin->id,
                 'decided_at' => now(),
+                'received_piastres' => $payment->amount_piastres,
+                'still_owed_piastres' => DebtLedger::owedBy($payment->user_id, $payment->side),
             ])->save();
 
             AdminActionLog::record($admin, 'debt.payment_confirm', $payment,
@@ -72,6 +75,7 @@ final readonly class ManageDebtAction
         });
 
         DebtNotices::send($payment->user_id, NotificationType::DebtPaymentConfirmed, ['amount' => $payment->amount_piastres], $payment->side, array_filter([
+            'paymentId' => (string) $payment->id,
             'commuteIds' => $payment->side === DebtSide::Passenger ? null : implode(',', CommuteOffer::query()
                 ->where('driver_profile_id', $payment->user_id)
                 ->where('operation', CommuteOperation::Stopped->value)
@@ -84,28 +88,54 @@ final readonly class ManageDebtAction
         return $payment;
     }
 
-    public function rejectPayment(DebtPayment $payment, AdminUser $admin, string $note): DebtPayment
+    public function rejectPayment(DebtPayment $payment, AdminUser $admin, DebtPaymentRejectReason $reason, ?string $note = null, ?int $receivedPiastres = null): DebtPayment
     {
-        $payment = DB::transaction(function () use ($payment, $admin, $note): DebtPayment {
+        $received = $reason === DebtPaymentRejectReason::AmountShort ? max(0, (int) $receivedPiastres) : 0;
+        $note = $note === null || trim($note) === '' ? null : trim($note);
+
+        $payment = DB::transaction(function () use ($payment, $admin, $reason, $note, $received): DebtPayment {
             $payment = $this->pending($payment);
+            $status = $received > 0 ? DebtPaymentStatus::PartPaid : DebtPaymentStatus::Rejected;
+
+            if ($received > 0) {
+                DebtLedger::record(
+                    $payment->user_id,
+                    $payment->side,
+                    DebtEntryType::Payment,
+                    -min($received, $payment->amount_piastres),
+                    'instapay_payment',
+                    debtPaymentId: $payment->id,
+                    adminId: $admin->id,
+                    meta: ['partial' => true],
+                    idempotencyKey: "debt_payment:{$payment->id}",
+                );
+            }
 
             $payment->forceFill([
-                'status' => DebtPaymentStatus::Rejected,
+                'status' => $status,
                 'decided_by_admin_id' => $admin->id,
                 'decided_at' => now(),
                 'decision_note' => $note,
+                'reason_code' => $reason->value,
+                'received_piastres' => $reason === DebtPaymentRejectReason::AmountShort ? min($received, $payment->amount_piastres) : null,
+                'still_owed_piastres' => DebtLedger::owedBy($payment->user_id, $payment->side),
             ])->save();
 
             AdminActionLog::record($admin, 'debt.payment_reject', $payment,
                 before: ['status' => DebtPaymentStatus::PendingConfirmation->value],
-                after: ['status' => DebtPaymentStatus::Rejected->value],
-                reason: $note,
+                after: ['status' => $status->value, 'reason_code' => $reason->value, 'received_piastres' => $received],
+                reason: $note ?? $reason->value,
             );
 
             return $payment;
         });
 
-        DebtNotices::send($payment->user_id, NotificationType::DebtPaymentRejected, side: $payment->side);
+        DebtNotices::send($payment->user_id, NotificationType::DebtPaymentRejected, side: $payment->side, data: array_filter([
+            'paymentId' => (string) $payment->id,
+            'reasonCode' => (string) $payment->reason_code,
+            'receivedPiastres' => $payment->received_piastres === null ? null : (string) $payment->received_piastres,
+            'stillOwedPiastres' => (string) $payment->still_owed_piastres,
+        ], fn ($v) => $v !== null));
 
         return $payment;
     }

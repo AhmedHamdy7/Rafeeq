@@ -10,9 +10,10 @@ use App\Domains\Driver\Enums\VehicleTier;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
+use App\Domains\Payment\Models\FeePaymentMethod;
 use App\Domains\Safety\Models\LiveShare;
 use App\Domains\Trip\Models\TripSession;
-use App\Livewire\Admin\Settings;
+use App\Livewire\Admin\PaymentMethods;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -89,36 +90,33 @@ it('edits the points of a pending seat request', function () {
     ])->assertStatus(409)->assertJsonPath('error.code', 'SEAT_REQUEST_NOT_PENDING');
 });
 
-it('returns the InstaPay payee on the debt screen', function () {
+it('returns the payment methods staff switch on, in their order', function () {
     $token = verifiedPassenger('01112223344');
 
-    expect(test()->withToken($token)->getJson('/api/v1/account/debt')->assertOk()->json('data.instapay'))->toBeNull();
+    expect(test()->withToken($token)->getJson('/api/v1/account/debt')->assertOk()->json('data.paymentMethods'))->toBe([]);
 
-    actingAsAdmin(adminWithRole(AdminRole::SuperAdmin));
+    actingAsAdmin(adminWithRole(AdminRole::Finance));
 
-    foreach (['debt.instapay_link' => 'https://ipn.eg/S/rafeeq/instapay/abc', 'debt.instapay_handle' => 'rafeeq@instapay', 'debt.instapay_name' => 'Rafeeq'] as $key => $value) {
-        Livewire::test(Settings::class)
-            ->call('edit', $key)
-            ->set('value', $value)
-            ->set('reason', 'Finance opened the InstaPay account.')
-            ->call('save')
-            ->assertHasNoErrors();
-    }
+    $instapay = FeePaymentMethod::query()->where('key', 'instapay')->sole();
 
-    Livewire::test(Settings::class)
-        ->call('edit', 'debt.instapay_link')
-        ->set('value', 'not a link')
-        ->set('reason', 'Finance opened the InstaPay account.')
+    Livewire::test(PaymentMethods::class)
+        ->call('edit', $instapay->id)
+        ->set('payTo', 'rafeeq@instapay')
+        ->set('active', true)
+        ->set('openUrl', 'https://evil.example/S/x')
         ->call('save')
-        ->assertHasErrors('value');
+        ->assertHasErrors('openUrl')
+        ->set('openUrl', 'https://ipn.eg/S/rafeeq/instapay/abc')
+        ->call('save')
+        ->assertHasNoErrors();
 
     test()->withToken($token)->getJson('/api/v1/account/debt')
         ->assertOk()
-        ->assertJsonPath('data.instapay.handle', 'rafeeq@instapay')
-        ->assertJsonPath('data.instapay.displayName', 'Rafeeq')
-        ->assertJsonPath('data.instapay.link', 'https://ipn.eg/S/rafeeq/instapay/abc');
+        ->assertJsonPath('data.paymentMethods.0.id', 'instapay')
+        ->assertJsonPath('data.paymentMethods.0.payTo', 'rafeeq@instapay')
+        ->assertJsonPath('data.paymentMethods.0.openUrl', 'https://ipn.eg/S/rafeeq/instapay/abc');
 
-    expect(AdminAction::query()->where('entity_id', 'debt.instapay_handle')->sole()->new_value)->toBe(['value' => 'rafeeq@instapay']);
+    expect(AdminAction::query()->where('action', 'payment_method.update')->exists())->toBeTrue();
 });
 
 it('filters live shares by run', function () {

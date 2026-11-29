@@ -273,9 +273,6 @@ return [
 
     'debt' => [
         'unpaid_ride_settle_days' => 14,
-        'instapay_link' => env('RAFEEQ_INSTAPAY_LINK'),
-        'instapay_handle' => env('RAFEEQ_INSTAPAY_HANDLE'),
-        'instapay_name' => env('RAFEEQ_INSTAPAY_NAME'),
 
         // Paying a week's commission after its Friday adds this much, once (PAY-13: 180 → 198).
         'late_fee_percent' => 10,
@@ -1481,6 +1478,7 @@ return [
         'instapay' => [
             'link' => 'https://ipn.eg/S/rafeeq.test/instapay/0',
             'handle' => 'rafeeq.test@instapay',
+            'wallet' => '01000000000',
             'displayName' => 'Rafeeq (test)',
         ],
         'cast' => [

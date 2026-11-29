@@ -229,9 +229,6 @@ final class SettingsCatalogue
      * @return array{group: string, min: int, max: int, unit: string, locked?: string}|null
      */
     public const array TEXT_ENTRIES = [
-        'debt.instapay_link' => ['group' => 'debt', 'max' => 500, 'format' => 'url'],
-        'debt.instapay_handle' => ['group' => 'debt', 'max' => 100, 'required' => true],
-        'debt.instapay_name' => ['group' => 'debt', 'max' => 100, 'required' => true],
         'support.email' => ['group' => 'support', 'max' => 191, 'format' => 'email'],
         'support.working_hours_en' => ['group' => 'support', 'max' => 200],
         'support.working_hours_ar' => ['group' => 'support', 'max' => 200],

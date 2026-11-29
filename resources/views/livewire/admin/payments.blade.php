@@ -36,7 +36,7 @@
                         <tr wire:key="ph-{{ $payment->id }}">
                             <td data-label="{{ __('admin.payments.member') }}"><bdi>{{ $payment->user?->full_name ?? '—' }}</bdi> <span class="ad-chip ad-chip--plain">{{ __('admin.payments.side_'.$payment->side->value) }}</span></td>
                             <td data-label="{{ __('admin.payments.amount') }}" class="ad-end ad-num">EGP {{ number_format($payment->amount_piastres / 100, 2) }}</td>
-                            <td data-label="{{ __('admin.payments.reference') }}"><span class="ad-mono">{{ $payment->instapay_reference }}</span></td>
+                            <td data-label="{{ __('admin.payments.reference') }}"><span class="ad-mono">{{ $payment->payment_method_id }} · {{ $payment->reference ?? '—' }}</span></td>
                             <td data-label="{{ __('admin/payments.result') }}">
                                 <span @class(['ad-chip', 'ad-chip--ok' => $payment->status->value === 'confirmed', 'ad-chip--bad' => $payment->status->value === 'rejected'])>{{ __('admin/payments.results.'.$payment->status->value) }}</span>
                                 @if ($payment->decision_note)<div class="ad-muted" style="font-size:12px" dir="auto">{{ \Illuminate\Support\Str::limit($payment->decision_note, 80) }}</div>@endif
@@ -81,7 +81,7 @@
                             <td data-label="{{ __('admin.payments.amount') }}" class="ad-end ad-num" style="font-weight:700">
                                 {{ __('admin.payments.sent', ['amount' => number_format($payment->amount_piastres / 100, 2)]) }}
                             </td>
-                            <td data-label="{{ __('admin.payments.reference') }}"><span class="ad-mono"><bdi>{{ $payment->instapay_reference }}</bdi></span></td>
+                            <td data-label="{{ __('admin.payments.reference') }}"><span class="ad-mono"><bdi>{{ $payment->payment_method_id }} · {{ $payment->reference ?? '—' }}</bdi></span></td>
                             <td data-label="{{ __('admin/payments.owes') }}" class="ad-end ad-num ad-muted">
                                 {{ __('admin.payments.owes', ['amount' => number_format(($owed[$payment->id] ?? 0) / 100, 2)]) }}
                             </td>
@@ -99,8 +99,28 @@
                             <tr class="ad-row-detail" wire:key="payment-refuse-{{ $payment->id }}">
                                 <td colspan="6">
                                     <form wire:submit="refuse('{{ $payment->id }}')">
+                                        <div class="ad-grid ad-grid--2">
+                                            <div class="ad-field">
+                                                <label class="ad-label" for="refuse-reason">{{ __('admin.payments.reason') }}</label>
+                                                <select id="refuse-reason" class="ad-input" wire:model.live="reasonCode" required>
+                                                    <option value="">—</option>
+                                                    @foreach (\App\Domains\Payment\Enums\DebtPaymentRejectReason::cases() as $reason)
+                                                        <option value="{{ $reason->value }}">{{ __('admin.payments.reasons.'.$reason->value) }}</option>
+                                                    @endforeach
+                                                </select>
+                                                @error('reasonCode') <span class="ad-error">{{ $message }}</span> @enderror
+                                            </div>
+                                            @if ($reasonCode === 'amount_short')
+                                                <div class="ad-field">
+                                                    <label class="ad-label" for="refuse-received">{{ __('admin.payments.received') }}</label>
+                                                    <input id="refuse-received" class="ad-input ad-num" dir="ltr" inputmode="decimal" wire:model="receivedEgp">
+                                                    <span class="ad-hint">{{ __('admin.payments.received_hint') }}</span>
+                                                    @error('receivedEgp') <span class="ad-error">{{ $message }}</span> @enderror
+                                                </div>
+                                            @endif
+                                        </div>
                                         <div class="ad-field">
-                                            <textarea class="ad-textarea" wire:model="note" rows="2" required
+                                            <textarea class="ad-textarea" wire:model="note" rows="2"
                                                       aria-label="{{ __('admin.payments.note_placeholder') }}"
                                                       placeholder="{{ __('admin.payments.note_placeholder') }}"></textarea>
                                             @error('note') <span class="ad-error">{{ $message }}</span> @enderror

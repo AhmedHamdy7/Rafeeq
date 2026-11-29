@@ -52,6 +52,7 @@ return [
         'content' => 'Content',
         'app_versions' => 'App versions',
         'safe_stops' => 'Safe stops',
+        'payment_methods' => 'Payment methods',
         'system' => 'System',
         'queues' => 'Queues (Horizon)',
         'monitoring' => 'Monitoring (Pulse)',

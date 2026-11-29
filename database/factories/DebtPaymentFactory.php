@@ -24,7 +24,9 @@ class DebtPaymentFactory extends Factory
             'user_id' => User::factory(),
             'side' => DebtSide::Driver,
             'amount_piastres' => 18_000,
-            'instapay_reference' => fake()->unique()->numerify('IP##########'),
+            'payment_method_id' => 'instapay',
+            'reference' => fake()->unique()->numerify('IP##########'),
+            'owed_piastres' => 18_000,
             'status' => DebtPaymentStatus::PendingConfirmation,
         ];
     }

@@ -13,9 +13,11 @@ use App\Domains\Payment\Enums\PaymentTransactionStatus;
 use App\Domains\Payment\Models\DebtAccount;
 use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Payment\Models\DebtPayment;
+use App\Domains\Payment\Models\FeePaymentMethod;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Support\DebtLedger;
 use App\Domains\Trip\Models\Attendance;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -125,10 +127,14 @@ it('stops a driver with last week unpaid from publishing, and lets her once staf
         ->assertJsonPath('error.code', 'DRIVER_COMMISSION_OVERDUE')
         ->assertJsonPath('error.fields.amountOwedPiastres.0', '1800');
 
+    FeePaymentMethod::query()->where('key', 'instapay')->update(['pay_to' => 'yugo@instapay', 'active' => true]);
+
     $paymentId = $this->withToken($this->driverToken)->postJson('/api/v1/account/debt/payments', [
         'side' => 'driver',
         'amountPiastres' => 1_800,
-        'instapayReference' => 'IP12345678',
+        'paymentMethodId' => 'instapay',
+        'reference' => 'IP12345678',
+        'receiptImage' => UploadedFile::fake()->image('receipt.jpg', 600, 900),
     ])->assertStatus(201)
         ->assertJsonPath('data.status', 'pending_confirmation')
         ->json('data.id');
@@ -157,7 +163,8 @@ it('refuses a payment when that side owes nothing', function () {
     $this->withToken($this->paxToken)->postJson('/api/v1/account/debt/payments', [
         'side' => 'passenger',
         'amountPiastres' => 1_000,
-        'instapayReference' => 'IP12345678',
+        'paymentMethodId' => 'instapay',
+        'receiptImage' => UploadedFile::fake()->image('receipt.jpg', 600, 900),
     ])->assertStatus(409)->assertJsonPath('error.code', 'DEBT_NOTHING_OWED');
 });
 

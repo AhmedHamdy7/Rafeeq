@@ -16,7 +16,6 @@ use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Safety\Enums\LiveShareSource;
 use App\Domains\Safety\Models\EmergencyContact;
 use App\Domains\Safety\Models\LiveShare;
-use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Trip\Enums\WarningFeeStatus;
 use App\Domains\Trip\Models\MemberWarning;
 use Illuminate\Support\Facades\DB;
@@ -256,14 +255,6 @@ it('D10: sends the live link at once when auto-share is switched on mid-trip, to
         ->and($shares->first()->shared_with_contact_id)->toBe($chosen);
 
     od16As($paxToken)->getJson('/api/v1/safety/live-shares')->assertOk();
-});
-
-it('D11: refuses to empty or reset the InstaPay handle and name', function () {
-    $admin = AdminUser::factory()->create();
-    $action = app(UpdatePlatformSettingAction::class);
-
-    expect(fn () => $action->updateText('debt.instapay_handle', '  ', $admin, 'Clearing it for the test.'))->toThrow(DomainException::class)
-        ->and(fn () => $action->reset('debt.instapay_name', $admin, 'Clearing it for the test.'))->toThrow(DomainException::class);
 });
 
 it('D12: answers the support contact from the dashboard settings, also to a banned member', function () {

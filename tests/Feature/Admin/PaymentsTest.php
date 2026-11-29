@@ -29,7 +29,7 @@ it('lets finance confirm a transfer, which takes it off the debt', function () {
     actingAsAdmin(adminWithRole(AdminRole::Finance));
 
     Livewire::test(Payments::class)
-        ->assertSee($this->payment->instapay_reference)
+        ->assertSee($this->payment->reference)
         ->call('confirm', $this->payment->id)
         ->assertHasNoErrors();
 
@@ -44,7 +44,11 @@ it('refuses a transfer only with a reason, and takes nothing off', function () {
     Livewire::test(Payments::class)
         ->call('openRefuse', $this->payment->id)
         ->call('refuse', $this->payment->id)
+        ->assertHasErrors('reasonCode')
+        ->set('reasonCode', 'other')
+        ->call('refuse', $this->payment->id)
         ->assertHasErrors('note')
+        ->set('reasonCode', 'not_found')
         ->set('note', 'No transfer with this reference.')
         ->call('refuse', $this->payment->id)
         ->assertHasNoErrors();

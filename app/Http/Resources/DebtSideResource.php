@@ -4,7 +4,9 @@ namespace App\Http\Resources;
 
 use App\Domains\Payment\Actions\SuspendForDebtAction;
 use App\Domains\Payment\Enums\DebtSide;
+use App\Domains\Payment\Models\DebtPayment;
 use App\Domains\Payment\Support\DebtStanding;
+use App\Domains\Payment\Support\DriverFeeWeek;
 use App\Domains\Payment\Support\OpenDisputes;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -24,6 +26,7 @@ final class DebtSideResource extends JsonResource
         $driver = $this->side === DebtSide::Driver;
         $disputes = OpenDisputes::listFor($this->userId, $this->side);
         $due = $driver ? $this->severePiastres > 0 : SuspendForDebtAction::passengerIsDue($this->resource);
+        $extra = $this->driverFields($driver);
 
         return [
             // What she owes now, never below zero.
@@ -48,6 +51,66 @@ final class DebtSideResource extends JsonResource
             'oldestUnpaidAt' => $this->oldestUnpaidAt?->utc()->toIso8601String(),
             'openDisputes' => $disputes,
             'suspensionOnHold' => $this->suspendedAt === null && $disputes !== [] && $due,
+            'owedNowPiastres' => $extra['owedNowPiastres'],
+            'projectedByFridayPiastres' => $extra['projectedByFridayPiastres'],
+            'rate' => $extra['rate'],
+            'commissionPercent' => $extra['commissionPercent'],
+            'commissionMinPiastres' => $extra['commissionMinPiastres'],
+            'lastPayment' => $extra['lastPayment'],
+            'week' => $extra['week'],
+            'stopsDrivingAt' => $extra['stopsDrivingAt'],
+        ];
+    }
+
+    /**
+     * @return array{owedNowPiastres: int, projectedByFridayPiastres: int|null, rate: array{percent: int, minPiastres: int, perRiderPiastres: int|null}|null, commissionPercent: int|null, commissionMinPiastres: int|null, lastPayment: array{amountPiastres: int, at: string, status: string}|null, week: array{from: string, to: string, drives: list<array{tripId: string, date: string, leg: string, riders: list<string>, feePiastres: int, owed: bool}>}|null, stopsDrivingAt: string|null}
+     */
+    private function driverFields(bool $driver): array
+    {
+        if (! $driver) {
+            return [
+                'owedNowPiastres' => $this->owedPiastres(),
+                'projectedByFridayPiastres' => null,
+                'rate' => null,
+                'commissionPercent' => null,
+                'commissionMinPiastres' => null,
+                'lastPayment' => self::lastPayment($this->userId, $this->side),
+                'week' => null,
+                'stopsDrivingAt' => null,
+            ];
+        }
+
+        $week = DriverFeeWeek::of($this->userId);
+        $rate = DriverFeeWeek::rate($this->userId);
+
+        return [
+            'owedNowPiastres' => $this->owedPiastres(),
+            'projectedByFridayPiastres' => $this->owedPiastres() + $week->upcomingPiastres,
+            'rate' => $rate,
+            'commissionPercent' => $rate['percent'],
+            'commissionMinPiastres' => $rate['minPiastres'],
+            'lastPayment' => self::lastPayment($this->userId, $this->side),
+            'week' => ['from' => $week->from, 'to' => $week->to, 'drives' => $week->drives],
+            'stopsDrivingAt' => DriverFeeWeek::stopsDrivingAt($this->resource)?->utc()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array{amountPiastres: int, at: string, status: string}|null
+     */
+    private static function lastPayment(string $userId, DebtSide $side): ?array
+    {
+        $payment = DebtPayment::query()
+            ->where('user_id', $userId)
+            ->where('side', $side->value)
+            ->latest()
+            ->orderByDesc('id')
+            ->first(['amount_piastres', 'created_at', 'status']);
+
+        return $payment === null ? null : [
+            'amountPiastres' => (int) $payment->amount_piastres,
+            'at' => $payment->created_at->utc()->toIso8601String(),
+            'status' => $payment->status->value,
         ];
     }
 }

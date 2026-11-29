@@ -14,6 +14,7 @@ return [
     'results' => [
         'confirmed' => 'Confirmed',
         'rejected' => 'Refused',
+        'part_paid' => 'Part received',
     ],
     'decided_by' => 'Decided by',
     'decided_at' => 'Decided',

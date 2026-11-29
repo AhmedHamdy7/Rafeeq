@@ -6,6 +6,7 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
+use App\Domains\Payment\Models\FeePaymentMethod;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\TripSession;
 use Illuminate\Support\Facades\DB;
@@ -28,25 +29,27 @@ function nov16As(string $token)
     return test()->flushHeaders()->withToken($token);
 }
 
-it('B1: answers a test payee on staging when no InstaPay payee is set', function () {
+it('B1: answers test payment methods on staging when staff switched none on', function () {
     $token = verifiedPassenger('01112223344');
 
     nov16As($token)->getJson('/api/v1/account/debt')
         ->assertOk()
-        ->assertJsonPath('data.instapay.handle', 'rafeeq.test@instapay')
-        ->assertJsonPath('data.instapay.link', 'https://ipn.eg/S/rafeeq.test/instapay/0')
-        ->assertJsonPath('data.instapay.displayName', 'Rafeeq (test)');
+        ->assertJsonPath('data.paymentMethods.0.id', 'instapay')
+        ->assertJsonPath('data.paymentMethods.0.payTo', 'rafeeq.test@instapay')
+        ->assertJsonPath('data.paymentMethods.0.openUrl', 'https://ipn.eg/S/rafeeq.test/instapay/0')
+        ->assertJsonPath('data.paymentMethods.1.id', 'vodafone_cash');
 
-    config(['rafeeq.debt.instapay_handle' => 'rafeeq@instapay', 'rafeeq.debt.instapay_link' => 'https://ipn.eg/S/rafeeq/instapay/x', 'rafeeq.debt.instapay_name' => 'Rafeeq']);
+    FeePaymentMethod::query()->where('key', 'instapay')->update(['pay_to' => 'rafeeq@instapay', 'active' => true]);
 
     nov16As($token)->getJson('/api/v1/account/debt')
         ->assertOk()
-        ->assertJsonPath('data.instapay.handle', 'rafeeq@instapay')
-        ->assertJsonPath('data.instapay.displayName', 'Rafeeq');
+        ->assertJsonCount(1, 'data.paymentMethods')
+        ->assertJsonPath('data.paymentMethods.0.payTo', 'rafeeq@instapay');
 
-    config(['rafeeq.testing.api' => false, 'rafeeq.debt.instapay_handle' => null, 'rafeeq.debt.instapay_link' => null]);
+    FeePaymentMethod::query()->update(['active' => false]);
+    config(['rafeeq.testing.api' => false]);
 
-    expect(nov16As($token)->getJson('/api/v1/account/debt')->assertOk()->json('data.instapay'))->toBeNull();
+    expect(nov16As($token)->getJson('/api/v1/account/debt')->assertOk()->json('data.paymentMethods'))->toBe([]);
 });
 
 it('B2: returns a full commute in search, marked full, so she can join its waiting list', function () {

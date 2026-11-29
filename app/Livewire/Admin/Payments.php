@@ -10,6 +10,7 @@ use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Identity\Models\User;
 use App\Domains\Payment\Actions\DecideUnpaidRideAction;
+use App\Domains\Payment\Enums\DebtPaymentRejectReason;
 use App\Domains\Payment\Enums\DebtPaymentStatus;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Enums\UnpaidRideStatus;
@@ -52,6 +53,10 @@ class Payments extends Component
     public ?string $refusing = null;
 
     public string $note = '';
+
+    public string $reasonCode = '';
+
+    public string $receivedEgp = '';
 
     public string $couponFeeLine = '';
 
@@ -97,25 +102,41 @@ class Payments extends Component
         $this->resetValidation();
         $this->refusing = $paymentId;
         $this->note = '';
+        $this->reasonCode = '';
+        $this->receivedEgp = '';
     }
 
     public function refuse(string $paymentId, ManageDebtAction $action): void
     {
         $this->authorizeTo(AdminPermission::DebtManage);
 
-        $this->validate(['note' => ['required', 'string', 'min:5', 'max:255']], attributes: [
+        $short = $this->reasonCode === DebtPaymentRejectReason::AmountShort->value;
+
+        $this->validate([
+            'reasonCode' => ['required', Rule::enum(DebtPaymentRejectReason::class)],
+            'receivedEgp' => [$short ? 'required' : 'nullable', 'numeric', 'min:0.01', 'max:100000'],
+            'note' => [$this->reasonCode === DebtPaymentRejectReason::Other->value ? 'required' : 'nullable', 'string', 'min:5', 'max:255'],
+        ], attributes: [
+            'reasonCode' => __('admin.payments.reason'),
+            'receivedEgp' => __('admin.payments.received'),
             'note' => __('admin.payments.note'),
         ]);
 
         try {
-            $action->rejectPayment($this->payment($paymentId), $this->admin(), $this->note);
+            $action->rejectPayment(
+                $this->payment($paymentId),
+                $this->admin(),
+                DebtPaymentRejectReason::from($this->reasonCode),
+                $this->note,
+                $short ? (int) round((float) $this->receivedEgp * 100) : null,
+            );
         } catch (DomainException $e) {
             $this->addError('note', __('errors.'.$e->errorCode->value));
 
             return;
         }
 
-        $this->reset('refusing', 'note');
+        $this->reset('refusing', 'note', 'reasonCode', 'receivedEgp');
         session()->flash('status', __('admin.payments.refused'));
     }
 
@@ -347,7 +368,7 @@ class Payments extends Component
 
         $history = $this->view === 'history'
             ? DebtPayment::query()
-                ->whereIn('status', [DebtPaymentStatus::Confirmed->value, DebtPaymentStatus::Rejected->value])
+                ->whereIn('status', [DebtPaymentStatus::Confirmed->value, DebtPaymentStatus::Rejected->value, DebtPaymentStatus::PartPaid->value])
                 ->with(['user', 'decidedBy'])
                 ->latest('decided_at')
                 ->latest('id')

@@ -7,6 +7,7 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -129,11 +130,31 @@ final readonly class SuspendForDebtAction
      * Takes the mark off once the money that put it there is paid. Called after anything comes off
      * a debt (a confirmed payment, a credit, a coupon).
      */
+    public function closeIntakeIfOverdue(string $userId): int
+    {
+        if (! DebtStanding::of($userId, DebtSide::Driver)->isBlocked()) {
+            return 0;
+        }
+
+        return CommuteOffer::query()
+            ->where('driver_profile_id', $userId)
+            ->where('intake', CommuteIntake::Open->value)
+            ->update(['intake' => CommuteIntake::PausedForFee->value]);
+    }
+
     public function liftIfPaid(string $userId, DebtSide $side): bool
     {
         $account = DebtAccount::query()->where('user_id', $userId)->where('side', $side->value)->first();
 
         if ($account?->suspended_at === null) {
+            if ($side === DebtSide::Driver && ! DebtStanding::of($userId, DebtSide::Driver)->isBlocked()) {
+                CommuteOffer::query()
+                    ->where('driver_profile_id', $userId)
+                    ->where('intake', CommuteIntake::PausedForFee->value)
+                    ->where('operation', '!=', CommuteOperation::Stopped->value)
+                    ->update(['intake' => CommuteIntake::Open->value]);
+            }
+
             return false;
         }
 

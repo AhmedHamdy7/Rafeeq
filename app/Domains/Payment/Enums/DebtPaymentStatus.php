@@ -13,4 +13,10 @@ enum DebtPaymentStatus: string
     case PendingConfirmation = 'pending_confirmation';
     case Confirmed = 'confirmed';
     case Rejected = 'rejected';
+    case PartPaid = 'part_paid';
+
+    public function canTransitionTo(self $to): bool
+    {
+        return $this === self::PendingConfirmation && $to !== self::PendingConfirmation;
+    }
 }

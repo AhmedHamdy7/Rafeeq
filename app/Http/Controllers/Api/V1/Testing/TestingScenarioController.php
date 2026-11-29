@@ -18,6 +18,7 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Payment\Actions\SuspendForDebtAction;
 use App\Domains\Payment\Actions\SweepDebtsAction;
 use App\Domains\Payment\Enums\DebtEntryType;
+use App\Domains\Payment\Enums\DebtPaymentRejectReason;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtPayment;
 use App\Domains\Payment\Support\DebtStanding;
@@ -92,7 +93,9 @@ final class TestingScenarioController extends Controller
         return ApiResponse::success(new DebtPaymentResource($action->rejectPayment(
             $this->paymentOf($user, $payment),
             $this->reviewer(),
+            DebtPaymentRejectReason::from((string) ($request->validated('reasonCode') ?? DebtPaymentRejectReason::NotFound->value)),
             (string) ($request->validated('note') ?? 'Rejected by the test run.'),
+            $request->validated('receivedPiastres') === null ? null : (int) $request->validated('receivedPiastres'),
         )));
     }
 

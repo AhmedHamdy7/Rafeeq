@@ -39,11 +39,11 @@ final readonly class SweepDebtsAction
     ) {}
 
     /**
-     * @return array{lateFees: int, suspended: int, reminded: int}
+     * @return array{lateFees: int, suspended: int, reminded: int, intakeClosed: int}
      */
     public function execute(): array
     {
-        $done = ['lateFees' => 0, 'suspended' => 0, 'reminded' => 0];
+        $done = ['lateFees' => 0, 'suspended' => 0, 'reminded' => 0, 'intakeClosed' => 0];
 
         // First: the late-cancel fees whose day has departed (PAY-21, R-8), so what they add is
         // in the balances below.
@@ -65,7 +65,7 @@ final readonly class SweepDebtsAction
     }
 
     /**
-     * @param  array{lateFees: int, suspended: int, reminded: int}  $done
+     * @param  array{lateFees: int, suspended: int, reminded: int, intakeClosed: int}  $done
      */
     private function driver(DebtAccount $account, array &$done): void
     {
@@ -80,6 +80,10 @@ final readonly class SweepDebtsAction
             $done['suspended']++;
 
             return;
+        }
+
+        if ($account->suspended_at === null && $this->suspend->closeIntakeIfOverdue($userId) > 0) {
+            $done['intakeClosed']++;
         }
 
         $account->refresh();
@@ -107,7 +111,7 @@ final readonly class SweepDebtsAction
     }
 
     /**
-     * @param  array{lateFees: int, suspended: int, reminded: int}  $done
+     * @param  array{lateFees: int, suspended: int, reminded: int, intakeClosed: int}  $done
      */
     private function passenger(DebtAccount $account, array &$done): void
     {
