@@ -12,17 +12,20 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\BookingEventLog;
 use App\Domains\Booking\Support\SeatOfferClosure;
+use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Enums\TripCancelledBy;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Support\Notifier;
+use App\Domains\Outbox\Effects\ChargeDriverFeeEffect;
+use App\Domains\Outbox\Effects\RecordReliabilityEventEffect;
 use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Payment\Support\FeeLines;
 use App\Domains\Reliability\Enums\ReliabilityEventCause;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
-use App\Domains\Reliability\Support\ReliabilityLedger;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +71,7 @@ final readonly class CancelTripDayAction
     private function cancel(ScheduledTrip $trip, ?User $driver, string $reason): ScheduledTrip
     {
         return DB::transaction(function () use ($trip, $driver, $reason): ScheduledTrip {
-            $trip = ScheduledTrip::query()->whereKey($trip->id)->lockForUpdate()->firstOrFail();
+            $trip = ScheduledTrip::query()->whereKey($trip->id)->with('commuteOffer')->lockForUpdate()->firstOrFail();
 
             if ($trip->status !== ScheduledTripStatus::Scheduled) {
                 throw DomainException::of(ErrorCode::TripNotCancellable, fields: [
@@ -138,15 +141,16 @@ final readonly class CancelTripDayAction
                 }
 
                 if ($wasConfirmed) {
-                    DriverFees::chargeCancellation($booking->setRelation('scheduledTrip', $trip));
+                    ChargeDriverFeeEffect::later($booking, DriverFees::CANCEL, DriverFees::cancelPercent($trip->departure_at), 'PAY-23');
                 }
 
-                ReliabilityLedger::record(
-                    $trip->commuteOffer->driver_profile_id,
+                RecordReliabilityEventEffect::later(
+                    (string) $trip->commuteOffer->driver_profile_id,
                     ReliabilityEventKind::DriverCancelledDay,
+                    "driver_cancelled_day:{$booking->getKey()}",
                     booking: $booking,
-                    scheduledTripId: $trip->id,
-                    commuteOfferId: $trip->commute_offer_id,
+                    scheduledTripId: (string) $trip->id,
+                    commuteOfferId: (string) $trip->commute_offer_id,
                     cause: ReliabilityEventCause::CancelledDay,
                     groupId: (string) $trip->id,
                 );
@@ -155,7 +159,7 @@ final readonly class CancelTripDayAction
                     Notifier::send($booking->passenger, NotificationType::TripDayCancelled, [
                         'name' => $driver->public_first_name,
                         'date' => $trip->trip_date->format('j/n'),
-                    ], ['tripId' => $trip->id, 'bookingId' => $booking->id]);
+                    ], ['tripId' => $trip->id, 'bookingId' => $booking->id], dedupeKey: "trip_day_cancelled:{$booking->getKey()}");
                 }
             }
 
@@ -164,6 +168,14 @@ final readonly class CancelTripDayAction
                 ->where('scheduled_trip_id', $trip->id)
                 ->whereIn('status', [SeatRequestStatus::Pending->value, SeatRequestStatus::Waitlisted->value])
                 ->update(['status' => SeatRequestStatus::Expired->value]);
+
+            $changes = CardChanges::of((string) $trip->commuteOffer->driver_profile_id, CardKind::Drive, (string) $trip->getKey());
+
+            foreach ($bookings as $booking) {
+                $changes->add((string) $booking->passenger_user_id, CardKind::Booking, (string) $booking->getKey());
+            }
+
+            $changes->flush();
 
             return $trip;
         });

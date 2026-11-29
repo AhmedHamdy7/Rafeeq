@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\Booking\WaitlistController;
 use App\Http\Controllers\Api\V1\Commute\ChangeProposalController;
 use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\Driver\CommuteController;
+use App\Http\Controllers\Api\V1\Driver\CommuteDayController;
 use App\Http\Controllers\Api\V1\Driver\DriverApplicationController;
 use App\Http\Controllers\Api\V1\Driver\VehicleController;
 use App\Http\Controllers\Api\V1\Group\GroupAbsenceController;
@@ -441,8 +442,11 @@ Route::prefix('v1')->group(function (): void {
     Route::prefix('commutes')
         ->middleware(['auth:sanctum', 'account.active', 'profile.complete', 'verified:government_id'])
         ->group(function (): void {
-            // C-9: the fee pausing, deleting or replacing the car would cost, before she confirms.
-            Route::get('{commute}/cancel-preview', [CommuteController::class, 'cancelPreview']);
+            Route::get('{commute}/upcoming-days', [CommuteDayController::class, 'upcoming']);
+            Route::get('{commute}/days/{date}/cancel-preview', [CommuteDayController::class, 'cancelPreview']);
+            Route::post('{commute}/days/{date}/cancel', [CommuteDayController::class, 'cancel']);
+            Route::get('{commute}/pause-preview', [CommuteController::class, 'pausePreview']);
+            Route::get('{commute}/delete-preview', [CommuteController::class, 'deletePreview']);
 
             Route::post('{commute}/publish', [CommuteController::class, 'publish']);
             Route::post('{commute}/pause', [CommuteController::class, 'pause']);
@@ -984,8 +988,6 @@ Route::prefix('v1')->group(function (): void {
 
         // "Cancel today" — one day off, before it starts; the commute stands (screen 23).
         // C-9: what "Cancel today" would cost him, before he confirms.
-        Route::get('trips/{trip}/cancel-preview', [TripController::class, 'cancelPreview']);
-        Route::post('trips/{trip}/cancel', [TripController::class, 'cancel']);
 
         /*
          * "Cancel Active Trip" — she stops a run that has already set off (Feature 03 v5 §123–125).

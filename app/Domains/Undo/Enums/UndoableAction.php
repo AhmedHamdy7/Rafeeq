@@ -2,6 +2,7 @@
 
 namespace App\Domains\Undo\Enums;
 
+use App\Domains\Undo\Actions\RevertCommuteDayCancelAction;
 use App\Domains\Undo\Actions\RevertCommuteSwapAction;
 use App\Domains\Undo\Actions\RevertSeatRequestApproveAction;
 use App\Domains\Undo\Actions\RevertSeatRequestCounterofferAction;
@@ -19,6 +20,8 @@ enum UndoableAction: string
 
     case SeatRequestCounteroffer = 'seat_request.counteroffer';
 
+    case CommuteDayCancel = 'commute.day_cancel';
+
     /**
      * @return class-string<RevertsAction>
      */
@@ -30,6 +33,7 @@ enum UndoableAction: string
             self::SeatRequestCounteroffer => RevertSeatRequestCounterofferAction::class,
             self::WaitlistRemove => RevertWaitlistRemoveAction::class,
             self::CommuteSwap => RevertCommuteSwapAction::class,
+            self::CommuteDayCancel => RevertCommuteDayCancelAction::class,
         };
     }
 }

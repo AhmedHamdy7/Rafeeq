@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Driver;
 
-use App\Domains\Booking\Actions\DisplaceConfirmedBookingsAction;
 use App\Domains\Commute\Actions\ChangeCommuteSeatsAction;
 use App\Domains\Commute\Actions\ChangeCommuteStatusAction;
 use App\Domains\Commute\Actions\CommuteState;
@@ -34,7 +33,6 @@ use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\DrawableRoad;
 use App\Domains\Geo\ValueObjects\Route;
 use App\Domains\Identity\Enums\Capability;
-use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -42,7 +40,6 @@ use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Support\VerificationCentre;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
-use App\Http\Requests\Commute\CancelPreviewRequest;
 use App\Http\Requests\Commute\ChangeCommuteSeatsRequest;
 use App\Http\Requests\Commute\ListCommutesRequest;
 use App\Http\Requests\Commute\ReviseCommuteRequest;
@@ -575,37 +572,6 @@ final class CommuteController extends Controller
     {
         return DriverProfile::query()->whereKey($request->user()->id)->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
-    }
-
-    /**
-     * Scoped to the caller's own commutes, answering 404 for anyone else's — a
-     * 403 would confirm the id exists (Bible §6, IDOR).
-     */
-    /**
-     * GET /v1/commutes/{commute}/cancel-preview?action=pause|delete|replace_vehicle — what it would
-     * cost before she confirms (C-9, PAY-23). Every confirmed seat on an upcoming day is cancelled,
-     * inside the 16-hour lock too, and each costs the driver-cancel fee by the notice she gives
-     * now. `replace_vehicle` counts every commute of hers, because one car serves them all.
-     *
-     * Answers `{ affectedSeats, feePiastres, reason, perTrip[] }`: `reason` is `none`, `mid_notice`
-     * (10–16h) or `short_notice` (< 10h); `perTrip[]` is each day's `tripId`, `departureAt`,
-     * `seats`, `percent` and `feePiastres`. Show the amount on the second confirmation.
-     */
-    #[ApiErrors(ErrorCode::NotFound)]
-    public function cancelPreview(CancelPreviewRequest $request, string $commute): JsonResponse
-    {
-        $offer = $this->owned($request, $commute);
-
-        $offers = $request->validated('action') === 'replace_vehicle'
-            ? CommuteOffer::query()
-                ->where('driver_profile_id', $request->user()->id)
-                ->whereNot('status', CommuteOfferStatus::Archived->value)
-                ->get()
-            : collect([$offer]);
-
-        $bookings = $offers->flatMap(fn (CommuteOffer $one) => DisplaceConfirmedBookingsAction::futureConfirmedBookings($one));
-
-        return ApiResponse::success(DriverFees::preview($bookings));
     }
 
     private function owned(Request $request, string $commuteId): CommuteOffer
