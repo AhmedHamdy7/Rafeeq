@@ -38,22 +38,15 @@ beforeEach(function () {
     $this->pax = User::query()->where('phone_e164', '+201223339999')->sole();
 });
 
-function cancelDay(string $token, string $tripId, array $payload = [])
-{
-    return test()->withToken($token)->postJson("/api/v1/trips/{$tripId}/cancel", $payload);
-}
-
 it('cancels the day, ends every booking on it, and frees the seats', function () {
-    cancelDay($this->driverToken, $this->tripId, ['reason' => 'Car in the garage'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'CANCELLED')
-        ->assertJsonPath('data.seatsTaken', 0);
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $booking = Booking::query()->findOrFail($this->bookingId);
 
     expect($booking->status)->toBe(BookingStatus::CancelledByDriver)
         ->and($booking->cancellation_fee_piastres)->toBe(0)
-        ->and(ScheduledTrip::query()->findOrFail($this->tripId)->status)->toBe(ScheduledTripStatus::Cancelled);
+        ->and(ScheduledTrip::query()->findOrFail($this->tripId)->status)->toBe(ScheduledTripStatus::Cancelled)
+        ->and(ScheduledTrip::query()->findOrFail($this->tripId)->seats_taken)->toBe(0);
 });
 
 it('leaves every other day of the commute alone', function () {
@@ -61,26 +54,22 @@ it('leaves every other day of the commute alone', function () {
         verifiedPassenger('01555556666', device: 'pax-3'), $this->commuteId, ['scheduledTripId' => $this->otherDayId],
     )->json('data.id'));
 
-    cancelDay($this->driverToken, $this->tripId)->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(ScheduledTrip::query()->findOrFail($this->otherDayId)->status)->toBe(ScheduledTripStatus::Scheduled)
         ->and(Booking::query()->findOrFail($otherBooking)->status)->toBe(BookingStatus::Confirmed);
 });
 
-/**
- * 🔒 Told by name and date — never the reason, which may be personal and shows on a lock screen.
- */
-it('tells every passenger on the day, without the reason', function () {
-    cancelDay($this->driverToken, $this->tripId, ['reason' => 'Hospital appointment'])->assertOk();
+it('tells every passenger on the day once the undo window has passed', function () {
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $note = Notification::query()->where('user_id', $this->pax->id)->where('type', 'trip_day_cancelled')->where('channel', 'in_app')->sole();
 
-    expect($note->title.$note->body)->not->toContain('Hospital')
-        ->and($note->data)->toBe(['tripId' => $this->tripId, 'bookingId' => $this->bookingId, 'direction' => 'going']);
+    expect($note->data)->toMatchArray(['tripId' => $this->tripId, 'bookingId' => $this->bookingId]);
 });
 
 it('records the driver as the one who cancelled — the record reliability will count', function () {
-    cancelDay($this->driverToken, $this->tripId)->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $event = BookingEvent::query()->where('booking_id', $this->bookingId)->where('event_type', 'cancelled')->sole();
 
@@ -91,30 +80,30 @@ it('records the driver as the one who cancelled — the record reliability will 
 it('expires a one-day request for that date that nobody answered', function () {
     $requestId = requestSeat(verifiedPassenger('01555556666', device: 'pax-3'), $this->commuteId, ['scheduledTripId' => $this->tripId])->json('data.id');
 
-    cancelDay($this->driverToken, $this->tripId)->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(SeatRequest::query()->findOrFail($requestId)->status)->toBe(SeatRequestStatus::Expired);
 });
 
 it('cannot be cancelled twice, or once the run has started', function () {
-    cancelDay($this->driverToken, $this->tripId)->assertOk();
-    cancelDay($this->driverToken, $this->tripId)->assertStatus(409)->assertJsonPath('error.code', 'TRIP_NOT_CANCELLABLE');
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertStatus(409)->assertJsonPath('error.code', 'TRIP_NOT_CANCELLABLE');
 
     runLeavingIn($this->otherDayId, 10, dayOffset: 60);
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->otherDayId}/start")->assertStatus(201);
 
-    cancelDay($this->driverToken, $this->otherDayId)->assertStatus(409)->assertJsonPath('error.code', 'TRIP_NOT_CANCELLABLE');
+    cancelTripDay($this->driverToken, $this->otherDayId)->assertStatus(409)->assertJsonPath('error.code', 'TRIP_NOT_CANCELLABLE');
 });
 
 it('is the driver’s alone — anybody else gets a 404', function () {
-    cancelDay($this->paxToken, $this->tripId)->assertNotFound();
-    cancelDay(approvedDriver(phone: '01099998888', devicePublicId: 'driver-2', seed: 2), $this->tripId)->assertNotFound();
+    cancelTripDay($this->paxToken, $this->tripId)->assertNotFound();
+    cancelTripDay(approvedDriver(phone: '01099998888', devicePublicId: 'driver-2', seed: 2), $this->tripId)->assertNotFound();
 
     expect(ScheduledTrip::query()->findOrFail($this->tripId)->status)->toBe(ScheduledTripStatus::Scheduled);
 });
 
 it('stays cancelled: it cannot be booked, started, or regenerated', function () {
-    cancelDay($this->driverToken, $this->tripId)->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     requestSeat(verifiedPassenger('01555556666', device: 'pax-3'), $this->commuteId, ['scheduledTripId' => $this->tripId])
         ->assertStatus(409);

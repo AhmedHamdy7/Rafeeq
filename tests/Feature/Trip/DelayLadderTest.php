@@ -314,9 +314,7 @@ it('leaves a run that set off late alone, and keeps the violation it earned', fu
 });
 
 it('ignores a day the driver cancelled herself', function () {
-    test()->withToken($this->driverToken)
-        ->postJson("/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car trouble'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(sweepAt($this->tripId, 25)['expired'])->toBe(0);
 

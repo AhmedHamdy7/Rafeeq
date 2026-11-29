@@ -4,7 +4,6 @@ use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteWeekdaySchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
-use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Trip\Models\TripSession;
 
 beforeEach(function () {
@@ -59,7 +58,7 @@ it('lists the driver’s coming days oldest first, with route and seats', functi
 });
 
 it('leaves a paused commute’s days out of the coming days', function () {
-    dcPost($this->driverToken, "/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->driverToken, $this->commuteId)->assertOk();
 
     expect(dcGet($this->driverToken, '/api/v1/driver/trips?scope=upcoming')->assertOk()->json('data'))->toBe([]);
 });
@@ -84,7 +83,7 @@ it('lists past days newest first with each result', function () {
     $session->completed_at = now()->subDays(2)->addHour();
     $session->save();
 
-    dcPost($this->driverToken, "/api/v1/trips/{$days[2]->id}/cancel")->assertOk();
+    cancelTripDay($this->driverToken, $days[2]->id)->assertOk();
 
     $rows = collect(dcGet($this->driverToken, '/api/v1/driver/trips?scope=past')->assertOk()->json('data'))->keyBy('status');
 
@@ -98,7 +97,7 @@ it('filters a driver’s bookings by commute, day and status, and names the pass
     $otherDay = ScheduledTrip::query()->orderBy('trip_date')->skip(1)->firstOrFail();
     dcRider($this->driverToken, $this->commuteId, $otherDay->id, '01155667788');
 
-    dcPost($this->driverToken, "/api/v1/driver/bookings/{$first['bookingId']}/cancel", ['reason' => 'Changed my plans']);
+    driverCancelsBooking($first['bookingId'], 'Changed my plans');
 
     expect(dcGet($this->driverToken, "/api/v1/driver/bookings?commuteId={$this->commuteId}")->assertOk()->json('data'))->toHaveCount(2);
 
@@ -111,25 +110,6 @@ it('filters a driver’s bookings by commute, day and status, and names the pass
         ->and($day[0])->toHaveKeys(['meetingPoint', 'dropoffPoint', 'pickupEtaLocal']);
 
     dcGet($this->driverToken, '/api/v1/driver/bookings?status=nonsense')->assertStatus(422);
-});
-
-it('previews the fee for removing one passenger, from the same rule the cancel runs', function () {
-    $rider = dcRider($this->driverToken, $this->commuteId, $this->tripId, '01112223344');
-
-    $this->trip->forceFill(['departure_at' => now()->addHours(5)])->save();
-
-    $preview = dcGet($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/cancel-preview")->assertOk()->json('data');
-
-    expect($preview['reason'])->toBe('short_notice')
-        ->and($preview['affectedSeats'])->toBe(1)
-        ->and($preview['feePiastres'])->toBeGreaterThan(0);
-
-    dcPost($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/cancel", ['reason' => 'Changed my plans'])->assertOk();
-
-    expect((int) DebtEntry::query()->where('idempotency_key', "driver_cancel:{$rider['bookingId']}")->value('amount_piastres'))->toBe($preview['feePiastres']);
-
-    dcGet($this->driverToken, "/api/v1/driver/bookings/{$rider['bookingId']}/cancel-preview")->assertStatus(409)->assertJsonPath('error.code', 'BOOKING_NOT_CANCELLABLE');
-    dcGet(verifiedPassenger('01100000002', device: 'dc-x'), "/api/v1/driver/bookings/{$rider['bookingId']}/cancel-preview")->assertNotFound();
 });
 
 it('applies a change at once when nobody is booked', function () {

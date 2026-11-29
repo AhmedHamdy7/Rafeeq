@@ -281,8 +281,7 @@ it('keeps showing a journey she left because the driver was late, with no fee an
 it('shows a day the driver cancelled until she has seen it', function () {
     runLeavingIn($this->tripId, 120);
 
-    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car in the garage'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $card = homeCard($this->paxToken);
 
@@ -307,8 +306,7 @@ it('shows a day the driver cancelled until she has seen it', function () {
 it('shows a day the driver cancelled days ahead until she has seen it', function () {
     runLeavingIn($this->tripId, 60 * 24 * 5, dayOffset: 60);
 
-    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car in the garage'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(homeCard($this->paxToken)['phase'])->toBe('cancelled_by_driver');
 
@@ -320,8 +318,7 @@ it('shows a day the driver cancelled days ahead until she has seen it', function
 it('drops an ended journey she never saw after seven days', function () {
     runLeavingIn($this->tripId, 120);
 
-    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car in the garage'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $eightDaysAgo = now()->subDays(8);
     ScheduledTrip::query()->whereKey($this->tripId)->update(['departure_at' => $eightDaysAgo, 'departure_local' => $eightDaysAgo]);
@@ -332,8 +329,7 @@ it('drops an ended journey she never saw after seven days', function () {
 it('stamps a day the driver cancelled more than a day ago as seen and moves on', function () {
     runLeavingIn($this->tripId, 120);
 
-    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car in the garage'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     Booking::query()->whereKey($this->bookingId)->update(['cancelled_at' => now()->subHours(30)]);
 
@@ -348,8 +344,7 @@ it('stamps a day the driver cancelled more than a day ago as seen and moves on',
 it('returns only the newest ended journey and stamps the older one', function () {
     runLeavingIn($this->tripId, 120);
 
-    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car in the garage'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $otherTrip = ScheduledTrip::query()->whereKeyNot($this->tripId)->orderBy('trip_date')->firstOrFail();
     $older = Booking::query()->whereKey($this->bookingId)->sole()->replicate();
@@ -389,8 +384,7 @@ it('marks only her own ended journey as seen', function () {
         ->assertJsonPath('error.code', 'BOOKING_NOT_ENDED');
 
     runLeavingIn($this->tripId, 120);
-    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car in the garage'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     asHomeDriver($this->driverToken, 'POST', "/api/v1/bookings/{$this->bookingId}/seen")->assertNotFound();
 
@@ -717,6 +711,7 @@ it('shows one card for a commute the driver deleted, and seeing it clears every 
     expect($days)->toBeGreaterThan(2);
 
     asHomeDriver($this->driverToken, 'DELETE', "/api/v1/commutes/{$this->commuteId}")->assertOk();
+    passUndoWindow();
 
     $card = homeCard($recurringToken);
     $first = Booking::query()

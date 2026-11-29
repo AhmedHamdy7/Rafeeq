@@ -51,80 +51,42 @@ function driverFees(): int
 |--------------------------------------------------------------------------
 */
 
-it('charges nothing for removing a passenger 16 hours or more ahead', function () {
+it('charges nothing for cancelling a day 16 hours or more ahead', function () {
     runLeavingIn($this->tripId, 20 * 60);
 
-    $this->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/bookings/{$this->bookingId}/cancel", ['reason' => 'She refused the new route.'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'CANCELLED_BY_DRIVER');
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
-    expect(driverFees())->toBe(0);
+    expect(Booking::query()->findOrFail($this->bookingId)->status->value)->toBe('cancelled_by_driver')
+        ->and(driverFees())->toBe(0);
 });
 
 it('charges 10% between 10 and 16 hours, and 25% under 10', function (int $hours, int $percent) {
     runLeavingIn($this->tripId, $hours * 60);
 
-    $this->withToken($this->driverToken)
-        ->postJson("/api/v1/driver/bookings/{$this->bookingId}/cancel", ['reason' => 'Changed my plans.'])
-        ->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(driverFees())->toBe(intdiv($this->price * $percent, 100))
         ->and(Notification::query()->where('user_id', $this->driver->id)->where('type', 'driver_cancel_fee')->count())->toBe(1);
 })->with([[12, 10], [5, 25]]);
 
-it('lets only the driver remove a passenger through the driver route', function () {
-    $this->withToken($this->paxToken)
-        ->postJson("/api/v1/driver/bookings/{$this->bookingId}/cancel", ['reason' => 'not mine'])
-        ->assertNotFound();
-});
-
-/**
- * C-9: the preview is the same arithmetic as the act.
- */
-it('previews "Cancel today" with the fee it then charges', function () {
-    runLeavingIn($this->tripId, 5 * 60);
-
-    $preview = $this->withToken($this->driverToken)->getJson("/api/v1/trips/{$this->tripId}/cancel-preview")
-        ->assertOk()->json('data');
-
-    expect($preview['affectedSeats'])->toBe(1)
-        ->and($preview['reason'])->toBe('short_notice')
-        ->and($preview['perTrip'][0]['percent'])->toBe(25)
-        ->and($preview['feePiastres'])->toBe(intdiv($this->price * 25, 100));
-
-    $this->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/cancel")->assertOk();
-
-    expect(driverFees())->toBe($preview['feePiastres']);
-});
-
-it('previews and charges a pause by notice, and nothing for an automatic one', function () {
+it('charges a pause by notice at the tap', function () {
     runLeavingIn($this->tripId, 12 * 60);
 
-    $preview = $this->withToken($this->driverToken)
-        ->getJson("/api/v1/commutes/{$this->commuteId}/cancel-preview?action=pause")
-        ->assertOk()->json('data');
+    pauseToday($this->driverToken, $this->commuteId)->assertOk();
 
-    expect($preview['reason'])->toBe('mid_notice')
-        ->and($preview['feePiastres'])->toBe(intdiv($this->price * 10, 100));
-
-    $this->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
-
-    expect(driverFees())->toBe($preview['feePiastres']);
+    expect(driverFees())->toBe(intdiv($this->price * 10, 100));
 });
 
-it('charges a delete by notice', function () {
+it('charges a delete by notice once the undo window has passed', function () {
     runLeavingIn($this->tripId, 5 * 60);
 
     $this->withToken($this->driverToken)->deleteJson("/api/v1/commutes/{$this->commuteId}")->assertOk();
 
-    expect(driverFees())->toBe(intdiv($this->price * 25, 100));
-});
+    expect(driverFees())->toBe(0);
 
-it('refuses a preview for an unknown act', function () {
-    $this->withToken($this->driverToken)
-        ->getJson("/api/v1/commutes/{$this->commuteId}/cancel-preview?action=explode")
-        ->assertStatus(422);
+    passUndoWindow();
+
+    expect(driverFees())->toBe(intdiv($this->price * 25, 100));
 });
 
 /*
@@ -187,7 +149,7 @@ it('charges half of every seat when the run expires, voiding the lateness fee', 
 
 it('credits the fee back when staff overturn his appeal', function () {
     runLeavingIn($this->tripId, 5 * 60);
-    $this->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/cancel")->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $fee = DebtEntry::query()->where('reason_code', 'driver_cancel')->sole();
 
@@ -209,7 +171,7 @@ it('credits the fee back when staff overturn his appeal', function () {
 
 it('closes the appeal after 48 hours', function () {
     runLeavingIn($this->tripId, 5 * 60);
-    $this->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/cancel")->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $fee = DebtEntry::query()->where('reason_code', 'driver_cancel')->sole();
     DebtEntry::query()->whereKey($fee->id)->update(['created_at' => now()->subHours(49)]);

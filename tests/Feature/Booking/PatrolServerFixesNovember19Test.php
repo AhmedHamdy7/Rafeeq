@@ -29,6 +29,7 @@ it('says when a seat request ended without an answer, and the age call moves it'
     expect($pending['endedAt'])->toBeNull()->and($pending['updatedAt'])->not->toBeNull();
 
     test()->flushHeaders()->withToken($driver)->deleteJson("/api/v1/commutes/{$commuteId}")->assertOk();
+    passUndoWindow();
 
     $ended = collect(test()->flushHeaders()->withToken($passenger)->getJson('/api/v1/seat-requests')->assertOk()->json('data'))
         ->firstWhere('id', $requestId);

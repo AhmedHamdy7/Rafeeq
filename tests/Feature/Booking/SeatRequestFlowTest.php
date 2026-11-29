@@ -451,12 +451,7 @@ it('hides a booking from everyone except its passenger and its driver', function
     expect(Booking::sole()->status)->toBe(BookingStatus::Confirmed);
 });
 
-/**
- * Which side cancelled is read from who the caller IS, never from the request:
- * otherwise a passenger could record their own cancellation as the driver's, moving
- * the blame for a missed ride.
- */
-it('attributes a cancellation to the side that actually made it', function () {
+it('keeps the booking cancel to the passenger, so the driver gets a 404', function () {
     $requestId = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
         ->assertStatus(201)->json('data.id');
 
@@ -464,8 +459,9 @@ it('attributes a cancellation to the side that actually made it', function () {
 
     test()->withToken($this->driverToken)
         ->patchJson("/api/v1/bookings/{$bookingId}/cancel")
-        ->assertOk()
-        ->assertJsonPath('data.status', 'CANCELLED_BY_DRIVER');
+        ->assertStatus(404);
+
+    expect(Booking::query()->findOrFail($bookingId)->status)->toBe(BookingStatus::Confirmed);
 });
 
 it('charges nothing to cancel, because the policy does not exist yet', function () {

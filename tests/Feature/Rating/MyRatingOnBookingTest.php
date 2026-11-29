@@ -128,8 +128,7 @@ it('shows no Edit once a completed-ride rating has been revealed', function () {
  * it, so `editableUntil` must say so, or the app hides an Edit that would work.
  */
 it('keeps Edit on cancelled-seat feedback while its window is open', function () {
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
+    driverCancelsBooking($this->bookingId);
 
     rateBooking($this->paxToken, $this->bookingId, ['stars' => 2])->assertStatus(201)
         ->assertJsonPath('data.isVisible', true);

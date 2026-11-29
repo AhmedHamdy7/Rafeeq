@@ -93,8 +93,7 @@ it('marks a driver who cancels one passenger’s seat', function () {
 
     departsInHours($this->tripId, 5);
 
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$her['bookingId']}/cancel")->assertOk();
+    driverCancelsBooking($her['bookingId']);
 
     $event = ReliabilityEvent::sole();
 
@@ -118,8 +117,7 @@ it('weighs a driver’s cancellation by the notice she gave', function (float $h
 
     departsInHours($this->tripId, $hours);
 
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$her['bookingId']}/cancel")->assertOk();
+    driverCancelsBooking($her['bookingId']);
 
     expect(ReliabilityEvent::sole()->weight)->toBe($weight);
 })->with([
@@ -144,35 +142,25 @@ it('records nothing for an event whose weight is set to zero', function () {
 
     departsInHours($this->tripId, 40);
 
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$her['bookingId']}/cancel")->assertOk();
+    driverCancelsBooking($her['bookingId']);
 
     expect(ReliabilityEvent::query()->count())->toBe(0);
 });
 
-/**
- * 🔴 v5: a displacement counts too — "Cancellation/displacement reduces Reliability Score" — and it
- * is recorded PER PASSENGER, because five women rearranging their mornings is five times the harm
- * of one. X-3 has one "driver cancels" row, so it takes the same notice ladder.
- */
-it('marks a pause once for every passenger it displaces', function () {
+it('marks a pause once for the whole pause, not once per passenger', function () {
     rider($this->driverToken, $this->commuteId, $this->tripId, '01112223344', 'pax-1');
     rider($this->driverToken, $this->commuteId, $this->tripId, '01155667788', 'pax-2');
 
-    departsInHours($this->tripId, 12);
+    runLeavingIn($this->tripId, 12 * 60);
 
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->driverToken, $this->commuteId)->assertOk();
 
     $events = ReliabilityEvent::query()
         ->where('kind', ReliabilityEventKind::DriverDisplacedPassenger->value)
         ->get();
 
-    expect($events)->toHaveCount(2)
-        // 10–16 hours' notice: −3 each.
-        ->and($events->pluck('weight')->all())->toBe([3, 3]);
-
-    expect(ReliabilityLedger::scoreFor($this->driver->id, ReliabilityRole::Driver))->toBe(94);
+    expect($events)->toHaveCount(1)
+        ->and($events->sole()->cause?->value)->toBe('pause');
 });
 
 it('marks a driver who calls off a whole day, once per passenger on it', function () {
@@ -181,8 +169,7 @@ it('marks a driver who calls off a whole day, once per passenger on it', functio
 
     runLeavingIn($this->tripId, 120);
 
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Car trouble'])->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(ReliabilityEvent::query()
         ->where('kind', ReliabilityEventKind::DriverCancelledDay->value)

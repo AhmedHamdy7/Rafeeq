@@ -234,7 +234,7 @@ it('never notifies about the same commute twice', function () {
     test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
 
     // Pausing and resuming publishes again; the passenger must not be told twice.
-    test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/pause")->assertOk();
+    pauseToday($driverToken, $commuteId)->assertOk();
     test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/resume")->assertOk();
 
     expect(MatchNotification::count())->toBe(1);

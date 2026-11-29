@@ -2,17 +2,11 @@
 
 use App\Domains\Admin\Actions\ManageDebtAction;
 use App\Domains\Admin\Models\AdminUser;
-use App\Domains\Booking\Enums\BookingStatus;
-use App\Domains\Booking\Enums\SeatRequestStatus;
-use App\Domains\Booking\Models\Booking;
-use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperationReason;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
-use App\Domains\Group\Enums\GroupMemberStatus;
-use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Notification;
@@ -153,65 +147,6 @@ it('42: sends the commutes paused for unpaid commission with the payment confirm
         ->and($data['commuteIds'])->toBe($this->commuteId);
 });
 
-it('56: previews and removes her from every upcoming day, ends her seat and tells her once', function () {
-    $bookingId = recurringMember($this->driverToken, $this->paxToken, $this->commuteId);
-    $upcoming = Booking::query()->where('passenger_user_id', $this->pax->id)->where('status', BookingStatus::Confirmed->value)->count();
-
-    expect($upcoming)->toBeGreaterThan(1);
-
-    items59As($this->driverToken)->getJson("/api/v1/driver/bookings/{$bookingId}/cancel-preview")
-        ->assertOk()
-        ->assertJsonPath('data.scope', 'day')
-        ->assertJsonPath('data.daysCount', 1);
-
-    $preview = items59As($this->driverToken)->getJson("/api/v1/driver/bookings/{$bookingId}/cancel-preview?scope=all")
-        ->assertOk()
-        ->assertJsonPath('data.scope', 'all')
-        ->assertJsonPath('data.daysCount', $upcoming)
-        ->json('data');
-
-    expect($preview['feePiastres'])->toBe(array_sum(array_column($preview['perTrip'], 'feePiastres')));
-
-    Notification::query()->where('user_id', $this->pax->id)->delete();
-
-    items59As($this->driverToken)->postJson("/api/v1/driver/bookings/{$bookingId}/cancel", ['reason' => 'moving house', 'scope' => 'all'])
-        ->assertOk()
-        ->assertJsonPath('meta.scope', 'all')
-        ->assertJsonPath('meta.daysCount', $upcoming);
-
-    expect(Booking::query()->where('passenger_user_id', $this->pax->id)->where('status', BookingStatus::Confirmed->value)->count())->toBe(0)
-        ->and(SeatRequest::query()->where('passenger_user_id', $this->pax->id)->sole()->status)->toBe(SeatRequestStatus::Ended)
-        ->and(GroupMember::query()->where('user_id', $this->pax->id)->sole()->status)->toBe(GroupMemberStatus::Removed);
-
-    $notes = Notification::query()->where('user_id', $this->pax->id)->where('channel', 'in_app')->get();
-
-    expect($notes)->toHaveCount(1)
-        ->and($notes->first()->type)->toBe('removed_from_commute')
-        ->and($notes->first()->data['scope'])->toBe('all')
-        ->and($notes->first()->data['commuteId'])->toBe($this->commuteId);
-});
-
-it('56: removes her from one day only with scope day', function () {
-    $bookingId = recurringMember($this->driverToken, $this->paxToken, $this->commuteId);
-    $upcoming = Booking::query()->where('passenger_user_id', $this->pax->id)->where('status', BookingStatus::Confirmed->value)->count();
-
-    Notification::query()->where('user_id', $this->pax->id)->delete();
-
-    items59As($this->driverToken)->postJson("/api/v1/driver/bookings/{$bookingId}/cancel", ['reason' => 'not this day'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'CANCELLED_BY_DRIVER')
-        ->assertJsonPath('meta.scope', 'day');
-
-    expect(Booking::query()->where('passenger_user_id', $this->pax->id)->where('status', BookingStatus::Confirmed->value)->count())->toBe($upcoming - 1)
-        ->and(SeatRequest::query()->where('passenger_user_id', $this->pax->id)->sole()->status)->toBe(SeatRequestStatus::Approved);
-
-    $note = Notification::query()->where('user_id', $this->pax->id)->where('channel', 'in_app')->sole();
-
-    expect($note->type)->toBe('booking_cancelled')
-        ->and($note->data['scope'])->toBe('day')
-        ->and($note->body)->toContain('removed you from');
-});
-
 it('47: gives the added distance with her on board in the route preview', function () {
     $requestId = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id');
 
@@ -251,10 +186,10 @@ it('59: fills the promised arrival on every upcoming day of the public commute, 
 });
 
 it('48: puts the side and the debt line on a driver fee notice', function () {
-    $bookingId = approveSeat($this->driverToken, requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id'));
+    approveSeat($this->driverToken, requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->trip->id])->assertStatus(201)->json('data.id'));
     runLeavingIn($this->trip->id, 120);
 
-    items59As($this->driverToken)->postJson("/api/v1/driver/bookings/{$bookingId}/cancel", ['reason' => 'car trouble'])->assertOk();
+    cancelTripDay($this->driverToken, $this->trip->id)->assertOk();
 
     $note = Notification::query()->where('user_id', $this->driver->id)->where('type', 'driver_cancel_fee')->where('channel', 'in_app')->sole();
 

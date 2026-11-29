@@ -34,9 +34,7 @@ function cancelledByDriver(): array
 
     runLeavingIn($tripId, 5 * 60);
 
-    test()->withToken($driverToken)
-        ->postJson("/api/v1/driver/bookings/{$bookingId}/cancel", ['reason' => 'Changed my plans.'])
-        ->assertOk();
+    driverCancelsBooking($bookingId, 'Changed my plans.');
 
     return [$driverToken, ReliabilityEvent::query()->sole()->id, $bookingId, $commuteId];
 }
@@ -379,7 +377,7 @@ it('deletes a car that only archived commutes name, and refuses while one is not
         ->and(CommuteOffer::query()->whereKey([$archivedId, $pausedId])->whereNull('vehicle_id')->count())->toBe(2);
 });
 
-it('says in the replace preview when the switch would be refused for seats', function () {
+it('refuses to switch to a car with fewer approved seats than a paused commute needs', function () {
     $token = approvedDriver();
     $smallId = Vehicle::sole()->id;
     $bigId = replacementCar($token, seats: 5);
@@ -388,23 +386,10 @@ it('says in the replace preview when the switch would be refused for seats', fun
 
     $commuteId = readyCommute($token, $bigId, ['seatsTotal' => 4]);
     test()->withToken($token)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
-    test()->withToken($token)->postJson("/api/v1/commutes/{$commuteId}/pause")->assertSuccessful();
-
-    test()->withToken($token)->getJson("/api/v1/driver/vehicles/replace-preview?vehicle={$smallId}")
-        ->assertOk()
-        ->assertJsonPath('data.blocked.code', 'COMMUTE_SEATS_EXCEED_APPROVED')
-        ->assertJsonPath('data.blocked.commuteIds', [$commuteId])
-        ->assertJsonPath('data.blocked.approvedSeats', 3);
+    pauseToday($token, $commuteId)->assertSuccessful();
 
     test()->withToken($token)->postJson("/api/v1/driver/vehicles/{$smallId}/activate")
         ->assertStatus(422)->assertJsonPath('error.code', 'COMMUTE_SEATS_EXCEED_APPROVED');
-
-    $spareId = replacementCar($token, plate: 'XYZ 8888');
-    test()->withToken($token)->getJson("/api/v1/driver/vehicles/replace-preview?vehicle={$spareId}")
-        ->assertJsonPath('data.blocked.code', 'VEHICLE_NOT_ALLOWED');
-
-    test()->withToken($token)->getJson('/api/v1/driver/vehicles/replace-preview')
-        ->assertJsonPath('data.blocked', null);
 });
 
 it('sets a car\'s approval date through the registration expiry call', function () {

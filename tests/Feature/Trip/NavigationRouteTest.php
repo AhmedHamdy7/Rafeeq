@@ -194,8 +194,7 @@ it('removes a cancelled passenger’s stops and keeps the booking’s own snapsh
 
     $bookingId = Booking::query()->where('seat_request_id', $requestId)->sole()->getKey();
 
-    test()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$bookingId}/cancel")->assertOk();
+    driverCancelsBooking((string) $bookingId);
 
     expect(navigationRoute($this->driverToken, $this->tripId)['pointCount'])->toBe(2)
         // 🔴 The audit snapshot survives on the booking, which is the whole reason the agreed

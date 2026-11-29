@@ -49,8 +49,7 @@ function pausedWithFee(): ReliabilityEvent
     repriceBooking(test()->bookingId, 10000);
     runLeavingIn(test()->tripId, 120);
 
-    test()->flushHeaders()->withToken(test()->driverToken)
-        ->postJson('/api/v1/commutes/'.test()->commuteId.'/pause')->assertOk();
+    pauseToday(test()->driverToken, test()->commuteId)->assertOk();
 
     return ReliabilityEvent::query()->where('user_id', test()->driver->id)->sole();
 }
@@ -77,7 +76,6 @@ it('describes a pause as one act, with its cause, the passenger and the fee', fu
 
     expect($row['id'])->toBe($event->id)
         ->and($row['cause'])->toBe('pause')
-        ->and($row['groupId'])->not->toBeNull()
         ->and($row['person']['publicFirstName'])->not->toBeNull()
         ->and($row['fee']['amountPiastres'])->toBeGreaterThan(0)
         ->and($row['fee']['reversed'])->toBeFalse()
@@ -106,7 +104,7 @@ it('reverses the fee together with the event when the appeal is approved', funct
 
 it('reverses the event when the fee appeal is overturned', function () {
     $event = pausedWithFee();
-    $entry = DebtEntry::query()->where('idempotency_key', "driver_cancel:{$this->bookingId}")->sole();
+    $entry = DebtEntry::query()->where('idempotency_key', 'like', "driver_pause:{$this->bookingId}:%")->sole();
 
     test()->flushHeaders()->withToken($this->driverToken)
         ->postJson("/api/v1/account/debt/entries/{$entry->id}/appeal", ['reason' => 'The car broke down on the ring road.'])
@@ -209,7 +207,7 @@ it('splits what was said about her by kind and remembers what she reported', fun
     expect($rides[0]['reportedByMe'])->toBeTrue();
 });
 
-it('lets an approved driver finish a replacement car and previews what activating it cancels', function () {
+it('lets an approved driver finish a replacement car', function () {
     $created = test()->flushHeaders()->withToken($this->driverToken)->postJson('/api/v1/driver/vehicles', [
         'make' => 'Kia', 'model' => 'Cerato', 'year' => 2021, 'colour' => 'white',
         'plateNumber' => 'ق ن ر 7788', 'seats' => 5, 'hasAc' => true,
@@ -239,18 +237,6 @@ it('lets an approved driver finish a replacement car and previews what activatin
 
     test()->withToken($this->driverToken)->patchJson("/api/v1/driver/vehicles/{$newId}", ['colour' => 'black'])
         ->assertStatus(409);
-
-    repriceBooking($this->bookingId, 10000);
-    runLeavingIn($this->tripId, 120);
-
-    $preview = test()->withToken($this->driverToken)
-        ->getJson("/api/v1/driver/vehicles/replace-preview?vehicle={$newId}")->assertOk()->json('data');
-
-    expect($preview['affectedBookings'])->toBe(1)
-        ->and($preview['affectedCommutes'])->toBe(1)
-        ->and($preview['affectedSeats'])->toBe(1)
-        ->and($preview['feePiastres'])->toBeGreaterThan(0)
-        ->and($preview['perTrip'])->toHaveCount(1);
 });
 
 it('records biometric consent when asked for it', function () {

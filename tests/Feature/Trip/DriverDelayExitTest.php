@@ -343,13 +343,7 @@ it('refuses a booking that has already ended', function () {
 it('charges nothing when the driver cancels her seat', function () {
     config(['rafeeq.booking.cancellation_fee_piastres' => 2_500]);
 
-    /*
-     * The same endpoint the passenger uses — which side is cancelling is read from who the caller
-     * IS, never from the request.
-     */
-    test()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel", ['reason' => 'Car trouble'])
-        ->assertOk();
+    driverCancelsBooking($this->bookingId, 'Car trouble');
 
     $booking = Booking::query()->whereKey($this->bookingId)->sole();
 

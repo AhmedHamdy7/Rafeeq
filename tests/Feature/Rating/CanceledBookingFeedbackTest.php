@@ -46,9 +46,7 @@ beforeEach(function () {
  */
 function cancelledByHer(string $driverToken, string $bookingId): void
 {
-    test()->flushHeaders()->withToken($driverToken)
-        ->patchJson("/api/v1/bookings/{$bookingId}/cancel")
-        ->assertOk();
+    driverCancelsBooking($bookingId);
 }
 
 it('lets the passenger rate a seat the driver cancelled', function () {
@@ -143,8 +141,7 @@ it('refuses to let the driver rate the passenger she cancelled', function () {
  * cancellation fees may apply — it is her decision and it lands on them.
  */
 it('lets a passenger displaced by a pause leave feedback', function () {
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->driverToken, $this->commuteId)->assertOk();
 
     expect(Booking::findOrFail($this->bookingId)->status->value)->toBe('cancelled_by_driver');
 

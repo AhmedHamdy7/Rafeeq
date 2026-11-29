@@ -108,8 +108,7 @@ it('still refuses a comment longer than a thousand characters on an edit', funct
 */
 
 it('accepts stars alone on a seat the driver cancelled, published at once', function () {
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
+    driverCancelsBooking($this->bookingId);
 
     rateBooking($this->paxToken, $this->bookingId, ['stars' => 2])
         ->assertStatus(201)
@@ -119,8 +118,7 @@ it('accepts stars alone on a seat the driver cancelled, published at once', func
 });
 
 it('refuses a comment or tags on that feedback with VALIDATION_FAILED on the field', function () {
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
+    driverCancelsBooking($this->bookingId);
 
     rateBooking($this->paxToken, $this->bookingId, ['stars' => 2, 'comment' => 'Cancelled at 6am.'])
         ->assertStatus(422)
@@ -187,8 +185,7 @@ it('lets the passenger rate a journey she ended early, as a completed ride', fun
 });
 
 it('refuses the driver on a seat he cancelled', function () {
-    test()->flushHeaders()->withToken($this->driverToken)
-        ->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
+    driverCancelsBooking($this->bookingId);
 
     rateBooking($this->driverToken, $this->bookingId)
         ->assertStatus(422)

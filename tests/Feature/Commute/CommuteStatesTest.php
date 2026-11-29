@@ -76,16 +76,16 @@ it('counts only trips taking requests in demand matching', function () {
 });
 
 it('pauses by the driver as operation paused from today, then resumes to running', function () {
-    test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/pause")
+    pauseToday($this->driverToken, $this->commuteId)
         ->assertOk()
         ->assertJsonPath('data.status', 'ACTIVE')
         ->assertJsonPath('data.operation', 'PAUSED')
         ->assertJsonPath('data.operationReason', null)
         ->assertJsonPath('data.pausedFrom', now('Africa/Cairo')->toDateString());
 
-    test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/pause")
+    pauseToday($this->driverToken, $this->commuteId)
         ->assertStatus(409)
-        ->assertJsonPath('error.code', 'COMMUTE_INVALID_TRANSITION');
+        ->assertJsonPath('error.code', 'COMMUTE_NOT_PAUSABLE');
 
     test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/resume")
         ->assertOk()

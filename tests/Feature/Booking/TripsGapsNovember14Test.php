@@ -42,9 +42,7 @@ function asUser(string $token)
 }
 
 it('never sends the driver’s typed reason to the passenger', function () {
-    asUser($this->driverToken)
-        ->postJson("/api/v1/driver/bookings/{$this->bookingId}/cancel", ['reason' => 'E13: the car is in service'])
-        ->assertOk();
+    driverCancelsBooking($this->bookingId, 'E13: the car is in service');
 
     $hers = asUser($this->riderToken)->getJson("/api/v1/bookings/{$this->bookingId}")->assertOk();
 
@@ -60,7 +58,7 @@ it('never sends the driver’s typed reason to the passenger', function () {
 });
 
 it('gives a pause its code and tells the passenger nothing is aboard', function () {
-    asUser($this->driverToken)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->driverToken, $this->commuteId)->assertOk();
 
     $hers = asUser($this->riderToken)->getJson("/api/v1/bookings/{$this->bookingId}")->assertOk();
 
@@ -71,7 +69,7 @@ it('gives a pause its code and tells the passenger nothing is aboard', function 
 });
 
 it('codes a cancelled day', function () {
-    asUser($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/cancel", ['reason' => 'Family matter'])->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     expect(asUser($this->riderToken)->getJson("/api/v1/bookings/{$this->bookingId}")->json('data.cancelledReason'))
         ->toBe('day_cancelled');
@@ -135,7 +133,7 @@ it('closes an open offer when she leaves the waiting list', function () {
 });
 
 it('asks for a seat from alternatives without the points', function () {
-    asUser($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/cancel")->assertOk();
+    cancelTripDay($this->driverToken, $this->tripId)->assertOk();
 
     $nextTrip = ScheduledTrip::query()->whereKeyNot($this->tripId)->orderBy('trip_date')->firstOrFail()->id;
 

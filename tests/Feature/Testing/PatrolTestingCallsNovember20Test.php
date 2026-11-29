@@ -1,9 +1,6 @@
 <?php
 
 use App\Domains\Booking\Models\SeatRequest;
-use App\Domains\Commute\Enums\CommuteOfferStatus;
-use App\Domains\Commute\Enums\CommuteOperationReason;
-use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\Device;
@@ -73,40 +70,6 @@ it('clears her gender so a women-only commute asks for it', function () {
 
     test()->flushHeaders()->withToken($rider)->patchJson('/api/v1/testing/account/fields', ['gender' => 'prefer_not_to_say'])
         ->assertStatus(422);
-});
-
-it('pauses a women-only commute for the gender check and resumes it', function () {
-    $driver = approvedDriver();
-    [$commuteId] = p20Published($driver, ['rules' => ['whoCanRide' => 'women_only']]);
-
-    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/testing/commutes/{$commuteId}/pause", ['reason' => 'women_only_check'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'ACTIVE')
-        ->assertJsonPath('data.operation', 'STOPPED')
-        ->assertJsonPath('data.operationReason', 'gender_review');
-
-    expect(CommuteOffer::findOrFail($commuteId)->operation_reason)->toBe(CommuteOperationReason::GenderReview);
-
-    test()->flushHeaders()->withToken($driver)->deleteJson("/api/v1/testing/commutes/{$commuteId}/pause")
-        ->assertOk()
-        ->assertJsonPath('data.status', 'ACTIVE')
-        ->assertJsonPath('data.operation', 'RUNNING')
-        ->assertJsonPath('data.operationReason', null);
-
-    expect(CommuteOffer::findOrFail($commuteId)->status)->toBe(CommuteOfferStatus::Active);
-});
-
-it('refuses the gender pause on a commute open to everyone or someone else’s', function () {
-    $driver = approvedDriver();
-    [$commuteId] = p20Published($driver, ['rules' => ['whoCanRide' => 'everyone']]);
-
-    test()->flushHeaders()->withToken($driver)->postJson("/api/v1/testing/commutes/{$commuteId}/pause", ['reason' => 'women_only_check'])
-        ->assertStatus(422);
-
-    $other = verifiedPassenger('01112223344', device: 'pax-1');
-
-    test()->flushHeaders()->withToken($other)->postJson("/api/v1/testing/commutes/{$commuteId}/pause", ['reason' => 'women_only_check'])
-        ->assertStatus(404);
 });
 
 it('says where a test notification went', function () {

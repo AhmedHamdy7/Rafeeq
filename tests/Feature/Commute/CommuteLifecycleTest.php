@@ -38,7 +38,7 @@ beforeEach(function () {
 it('pauses without touching the days already generated', function () {
     $before = ScheduledTrip::count();
 
-    $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")
+    pauseToday($this->token, $this->commuteId)
         ->assertOk()
         ->assertJsonPath('data.status', 'ACTIVE')
         ->assertJsonPath('data.operation', 'PAUSED')
@@ -49,7 +49,7 @@ it('pauses without touching the days already generated', function () {
 });
 
 it('stops generating new days while paused', function () {
-    $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->token, $this->commuteId)->assertOk();
 
     $before = ScheduledTrip::count();
 
@@ -60,7 +60,7 @@ it('stops generating new days while paused', function () {
 });
 
 it('catches up on the missed days when resumed', function () {
-    $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->token, $this->commuteId)->assertOk();
 
     $before = ScheduledTrip::count();
 
@@ -85,7 +85,7 @@ it('catches up on the missed days when resumed', function () {
  * because the driver asked.
  */
 it('refuses to resume while the vehicle is still unusable', function () {
-    $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertOk();
+    pauseToday($this->token, $this->commuteId)->assertOk();
 
     Vehicle::sole()->forceFill([
         'verification_status' => VehicleVerificationStatus::Suspended->value,
@@ -106,6 +106,8 @@ it('archives and cancels every future day', function () {
         ->assertOk()
         ->assertJsonPath('data.status', 'ARCHIVED');
 
+    passUndoWindow();
+
     $future = ScheduledTrip::where('departure_at', '>', now())->get();
 
     expect($future)->not->toBeEmpty();
@@ -123,6 +125,7 @@ it('cancels a day with seats taken when archiving, too', function () {
     $booked->forceFill(['seats_taken' => 1])->save();
 
     $this->withToken($this->token)->deleteJson("/api/v1/commutes/{$this->commuteId}")->assertOk();
+    passUndoWindow();
 
     expect($booked->refresh()->status)->toBe(ScheduledTripStatus::Cancelled);
 });
@@ -130,7 +133,7 @@ it('cancels a day with seats taken when archiving, too', function () {
 it('allows nothing once archived', function () {
     $this->withToken($this->token)->deleteJson("/api/v1/commutes/{$this->commuteId}")->assertOk();
 
-    $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/pause")->assertStatus(409);
+    pauseToday($this->token, $this->commuteId)->assertStatus(409);
     $this->withToken($this->token)->postJson("/api/v1/commutes/{$this->commuteId}/resume")->assertStatus(409);
     $this->withToken($this->token)->patchJson("/api/v1/commutes/{$this->commuteId}", [
         'rules' => ['whoCanRide' => 'everyone'],
