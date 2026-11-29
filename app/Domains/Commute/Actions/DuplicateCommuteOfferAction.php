@@ -70,15 +70,6 @@ final readonly class DuplicateCommuteOfferAction
         });
     }
 
-    /**
-     * A new draft carrying the source's terms.
-     *
-     * 🔴 Guarded exactly like a commute created from scratch, because that is what this is. A
-     * driver suspended since she published the original, a licence that lapsed, a vehicle replaced
-     * or withdrawn — each has to stop the shortcut rather than produce a draft tied to a car nobody
-     * has approved. The seat count is re-checked against that vehicle for the same reason: the
-     * replacement may be smaller than the car the original was sized for.
-     */
     public function linkedReturnDraft(CommuteOffer $going): CommuteOffer
     {
         $draft = new CommuteOffer;
@@ -113,6 +104,15 @@ final readonly class DuplicateCommuteOfferAction
         $return->unsetRelation('locations');
     }
 
+    /**
+     * A new draft carrying the source's terms.
+     *
+     * 🔴 Guarded exactly like a commute created from scratch, because that is what this is. A
+     * driver suspended since she published the original, a licence that lapsed, a vehicle replaced
+     * or withdrawn — each has to stop the shortcut rather than produce a draft tied to a car nobody
+     * has approved. The seat count is re-checked against that vehicle for the same reason: the
+     * replacement may be smaller than the car the original was sized for.
+     */
     private function draftFrom(DriverProfile $profile, CommuteOffer $source, CommuteDirection $direction): CommuteOffer
     {
         CreateCommuteOfferAction::assertDriverMayPublish($profile);

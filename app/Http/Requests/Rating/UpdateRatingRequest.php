@@ -38,9 +38,6 @@ final class UpdateRatingRequest extends FormRequest
 
             /*
              * Leave it out to keep your tags; send `[]` (or `null`) to remove them all; send a list to
-             * replace them. About a driver: `on_time` · `safe_driving` · `clean_car` · `friendly` ·
-             * `quiet`. About a passenger: `on_time` · `ready_at_pickup` · `friendly` · `quiet`
-             * (`GET /ratings/tags`). A tag for the other subject is refused with 422.
              */
             'tags' => ['sometimes', 'nullable', 'array', 'max:5'],
             'tags.*' => [Rule::enum(RatingTagValue::class)],

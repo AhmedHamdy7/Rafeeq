@@ -21,8 +21,6 @@ use App\Domains\Outbox\Support\Outbox;
  * Every producer — an operator picking up an SOS, a driver approving a seat — calls this and
  * nothing else, so three rules hold everywhere at once:
  *
- * 1. **An outbox row is recorded in the caller's transaction** (0.3 of the 2026-11-28 brief); the
- *    publisher writes the inbox row and queues the push after commit. If the approval rolls back, so
  *    does "your seat is approved". A message about something that did not happen is worse than
  *    no message.
  * 2. **The push goes AFTER commit**, on the queue (`afterCommit`). A phone buzzing for an

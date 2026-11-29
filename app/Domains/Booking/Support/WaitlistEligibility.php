@@ -18,7 +18,6 @@ use Illuminate\Database\Query\JoinClause;
  *
  *   - a seat frees on one day, so **who is waiting for it?** ({@see OfferSeatToWaitlistAction})
  *   - the driver picks one waiting person on resume, so **which days can she be offered?**
- *     (the driver's own offers)
  *
  * Written as two queries over one predicate rather than two independent `where` chains. A rule that
  * lived in both places would eventually accept somebody from one direction and refuse her from the

@@ -11,7 +11,6 @@ final class RatingTagsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Who is being rated: `driver` or `passenger`.
             'subject' => ['required', 'string', Rule::enum(RatingSubject::class)],
         ];
     }

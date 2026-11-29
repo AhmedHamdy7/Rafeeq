@@ -47,7 +47,6 @@ use Illuminate\Support\Facades\DB;
  *
  * Resuming therefore does NOT give the seats back. v5 makes that an explicit exception to the
  * automatic fan-out a freed seat normally gets: the driver chooses who to offer seats to. See
- * the driver's own offers.
  *
  * Archiving — `DELETE /commutes/{commute}` — is the end, and it now cancels EVERY upcoming day,
  * booked ones included (Feature 03 C-8, COM-35, decision C6). It used to cancel only the days

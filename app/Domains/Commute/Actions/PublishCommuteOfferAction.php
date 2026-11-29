@@ -153,13 +153,6 @@ final readonly class PublishCommuteOfferAction
 
         $this->generateTrips->execute($offer->refresh());
 
-        /*
-         * Chapter 5: a passenger who saved a request is told when a matching
-         * commute appears. Dispatched after the transaction commits, not
-         * inside it — a job that starts before the offer is visible to other
-         * connections would find nothing, and one that runs after a rollback
-         * would notify people about a commute that was never published.
-         */
         $offerId = $offer->id;
         DB::afterCommit(fn () => NotifyMatchingDemands::dispatch($offerId));
     }

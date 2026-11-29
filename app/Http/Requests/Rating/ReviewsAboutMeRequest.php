@@ -14,12 +14,6 @@ final class ReviewsAboutMeRequest extends FormRequest
         return [
             'kind' => ['sometimes', 'string', Rule::enum(RatingKind::class)],
 
-            /*
-             * `driver` for what passengers said about you as a driver, `passenger` for what
-             * drivers said about you as a passenger. Filters the list and picks `meta.summary`.
-             * Left out, the list has both and the summary is for `driver` when you have a driver
-             * profile, `passenger` otherwise.
-             */
             'subject' => ['sometimes', 'string', Rule::enum(RatingSubject::class)],
         ];
     }

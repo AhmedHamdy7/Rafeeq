@@ -94,14 +94,6 @@ final readonly class RequestSeatAction
                 $legs[] = $this->persist($passenger, $return, $groupId, $request->expires_at === null ? null : CarbonImmutable::instance($request->expires_at));
             }
 
-            /*
-             * Always the driver's turn now, whichever she asked for (Feature 03 R-1, BOOK-18): a
-             * request on a full day used to go straight onto the waiting list without him ever
-             * seeing it, and BOOK-18 says he approves or rejects an application like any other.
-             * An application gets its own message (`waitlist_application_received`) so the
-             * lock screen does not promise a seat; the `kind` travels in the data either way so
-             * his app can open the right card.
-             */
             $approval = null;
 
             if ($instant && $going['kind'] === SeatRequestKind::WaitlistApplication) {
@@ -326,24 +318,12 @@ final readonly class RequestSeatAction
             'meeting_preference' => $input['meetingPreference'] ?? MeetingPreference::forPickup($input['pickup'])->value,
             'custom_pickup_place_id' => $input['customPickupPlaceId'] ?? null,
             'intro_message' => $input['introMessage'] ?? null,
-            // Recorded as a moment, not a boolean: what matters in a dispute
-            // is that they agreed and when, against which version of the rules.
             'agreed_to_rules_at' => now(),
             'payment_type' => $input['paymentType'],
         ]);
 
-        /*
-         * Her pickup and drop-off, written past the fillable list.
-         *
-         * 🔒 Deliberately not mass-assignable. Every one of these twelve columns was either
-         * computed or verified a few lines above — which suggestion is really this commute's,
-         * which way round the journey runs, what the pair costs the driver — and a fillable
-         * `requested_pickup_lat` would let a client post coordinates straight past all of it.
-         */
         $request->forceFill($points->columns());
 
-        // Not fillable: a request must not be able to declare itself approved,
-        // nor what it is asking for.
         $request->status = SeatRequestStatus::Pending->value;
         $request->kind = $kind->value;
 

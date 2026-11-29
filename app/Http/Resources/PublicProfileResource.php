@@ -118,7 +118,6 @@ final class PublicProfileResource extends JsonResource
 
             'reviews' => [
                 'count' => $this->visibleReviews()->ofCompletedRides()->count(),
-                // The most recent few, in the same shape the commute's review list uses.
                 'items' => PublicReviewResource::collection(
                     $this->visibleReviews()->ofCompletedRides()->with(['tags', 'reviewer:id,public_first_name'])->latest('visible_at')->limit(5)->get()
                 ),

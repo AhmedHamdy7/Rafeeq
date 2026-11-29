@@ -2,13 +2,9 @@
 
 namespace App\Http\Resources;
 
-use App\Domains\Booking\Models\CommuteSwap;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/**
- * @mixin CommuteSwap
- */
 final class CommuteSwapResource extends JsonResource
 {
     public function toArray(Request $request): array
