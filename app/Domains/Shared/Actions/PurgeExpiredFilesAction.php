@@ -74,7 +74,10 @@ final readonly class PurgeExpiredFilesAction
                 foreach ($files as $file) {
                     $this->storage->disk()->delete($file->file_path);
 
-                    $file->forceFill(['purged_at' => now()])->save();
+                    $file->forceFill([
+                        'purged_at' => now(),
+                        ...($file instanceof IdentityDocument || $file instanceof VehicleDocument ? ['ocr_payload' => null, 'declared_payload' => null] : []),
+                    ])->save();
 
                     $purged++;
                 }

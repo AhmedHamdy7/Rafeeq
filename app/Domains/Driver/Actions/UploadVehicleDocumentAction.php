@@ -11,6 +11,7 @@ use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Models\VehicleDocument;
 use App\Domains\Identity\Models\User;
+use App\Domains\Verification\Jobs\RereadPaper;
 use App\Domains\Verification\Support\DocumentIntake;
 use App\Domains\Verification\Support\DocumentStorage;
 use App\Domains\Verification\Support\VerificationSettings;
@@ -45,6 +46,7 @@ final readonly class UploadVehicleDocumentAction
         VehicleDocumentType $type,
         UploadedFile $file,
         ?string $expiresAt = null,
+        ?array $declared = null,
     ): VehicleDocument {
         $renewal = $this->isRenewal($profile, $vehicle, $type);
 
@@ -57,7 +59,9 @@ final readonly class UploadVehicleDocumentAction
             'document_type' => $type->value,
         ]);
 
-        return DB::transaction(function () use ($profile, $vehicle, $type, $stored, $expiresAt, $renewal): VehicleDocument {
+        $expiresAt ??= $type->isRegistration() ? ($declared['expiresOn'] ?? null) : null;
+
+        return DB::transaction(function () use ($profile, $vehicle, $type, $stored, $expiresAt, $declared, $renewal): VehicleDocument {
             $previousExpiry = $vehicle->documents()->where('type', $type->value)->value('expires_at');
 
             // One document per type: re-uploading a blurry registration
@@ -77,7 +81,7 @@ final readonly class UploadVehicleDocumentAction
                 'purge_after' => now()->addDays(VerificationSettings::documentRetentionDays())->toDateString(),
             ]);
 
-            $document->save();
+            $document->forceFill(['declared_payload' => $declared, 'is_renewal' => $renewal])->save();
 
             if ($renewal) {
                 $vehicle->forceFill(['registration_renewal_submitted_at' => now(), 'rejection_reason' => null])->save();
@@ -89,6 +93,10 @@ final readonly class UploadVehicleDocumentAction
 
             if ($type->isCarPhoto()) {
                 $this->clearRejection->execute($profile, $vehicle, VehicleRejectedItem::Details);
+            }
+
+            if ($type->paperKind() !== null) {
+                RereadPaper::dispatch(RereadPaper::VEHICLE, (string) $document->id)->afterCommit();
             }
 
             return $document;

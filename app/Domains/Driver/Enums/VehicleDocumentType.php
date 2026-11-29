@@ -31,6 +31,16 @@ enum VehicleDocumentType: string
         return [self::CarPhotoFront, self::CarPhotoBack, self::CarPhotoInside, self::CarPhotoPlate];
     }
 
+    public function paperKind(): ?string
+    {
+        return $this->isRegistration() ? 'car_licence' : null;
+    }
+
+    public function paperSide(): string
+    {
+        return $this === self::RegistrationBack ? 'back' : 'front';
+    }
+
     public function photoSlot(): string
     {
         return substr($this->value, strlen('car_photo_'));

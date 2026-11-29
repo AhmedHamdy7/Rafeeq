@@ -50,6 +50,10 @@
                         </div>
                     @endif
 
+                    @if ($maySeeDocuments)
+                        <x-rq-paper-read :documents="$card['papers']" />
+                    @endif
+
                     @if ($mayDecide)
                         <div class="ad-row" style="margin-block-start:14px">
                             <button type="button" class="ad-btn ad-btn--primary"

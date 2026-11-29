@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Account;
 
 use App\Domains\Verification\Enums\DocumentKind;
+use App\Domains\Verification\Support\DeclaredPaper;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +38,7 @@ final class UploadVerificationDocumentRequest extends FormRequest
                 'mimes:jpeg,jpg,png,webp',
                 'max:'.config('rafeeq.verification.max_document_size_kilobytes'),
             ],
+            ...DeclaredPaper::rules(),
         ];
     }
 

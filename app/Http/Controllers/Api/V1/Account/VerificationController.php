@@ -13,6 +13,7 @@ use App\Domains\Verification\Actions\UploadVerificationDocumentAction;
 use App\Domains\Verification\Actions\VerifyOrganizationByEmailAction;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\IdentityDocument;
+use App\Domains\Verification\Support\DeclaredPaper;
 use App\Domains\Verification\Support\DocumentStorage;
 use App\Domains\Verification\Support\VerificationCentre;
 use App\Http\Controllers\Controller;
@@ -49,6 +50,7 @@ final class VerificationController extends Controller
         ErrorCode::DocumentRejectedByScanner,
         ErrorCode::DocumentUnreadable,
         ErrorCode::DocumentDimensionsTooLarge,
+        ErrorCode::DocumentExpired,
         ErrorCode::VerificationAlreadyApproved,
         ErrorCode::VerificationAttemptsExhausted,
         ErrorCode::NotFound,
@@ -59,11 +61,15 @@ final class VerificationController extends Controller
         UploadVerificationDocumentAction $action,
         AutoSubmitDriverApplicationAction $autoSubmit,
     ): JsonResponse {
+        $declared = DeclaredPaper::from($request->validated());
+        DeclaredPaper::assertNotEnded($declared['expiresOn'] ?? null);
+
         $document = $action->execute(
             user: $request->user(),
             type: $this->verificationType($type),
             kind: $request->kind(),
             file: $request->file('file'),
+            declared: $declared,
         );
 
         $autoSubmit->attempt($request->user());

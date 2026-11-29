@@ -10,4 +10,9 @@ final class NullDocumentReader implements DocumentReader
     {
         return PaperRead::nothing();
     }
+
+    public function reread(string $contents, string $kind, string $side): PaperRead
+    {
+        return PaperRead::nothing();
+    }
 }

@@ -116,7 +116,7 @@ final class PassengerStanding
         $mine = $this->held->first(fn (ScheduledTrip $held): bool => $held->id === $trip->id);
 
         if ($mine !== null) {
-            return ['kind' => 'booked', 'seatRequestId' => $mine->getAttribute('held_seat_request_id'), 'bookingId' => $mine->getAttribute('held_booking_id')];
+            return ['kind' => 'booked', 'seatRequestId' => self::text($mine, 'held_seat_request_id'), 'bookingId' => (string) $mine->getAttribute('held_booking_id')];
         }
 
         $request = $this->requests->first(fn (SeatRequest $request): bool => self::covers($request, $trip));
@@ -145,8 +145,8 @@ final class PassengerStanding
         }
 
         return [
-            'bookingId' => $theirs->getAttribute('held_booking_id'),
-            'driverFirstName' => $theirs->getAttribute('held_driver_first_name'),
+            'bookingId' => (string) $theirs->getAttribute('held_booking_id'),
+            'driverFirstName' => self::text($theirs, 'held_driver_first_name'),
             'departureLocal' => $theirs->departure_local?->format('Y-m-d H:i:s'),
             'arrivalLocal' => self::promisedArrivalLocal($theirs),
         ];
@@ -182,5 +182,12 @@ final class PassengerStanding
         }
 
         return $request->scheduled_trip_id === null || $request->scheduled_trip_id === $trip->id;
+    }
+
+    private static function text(ScheduledTrip $held, string $column): ?string
+    {
+        $value = $held->getAttribute($column);
+
+        return $value === null ? null : (string) $value;
     }
 }

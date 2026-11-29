@@ -338,3 +338,21 @@ php artisan horizon:terminate
 The migrations rename the commitment values (`trial` → `one_ride`, `recurring` → `every_week`,
 group role `member` → `every_week`) and split the trip status into `status`, `intake` and
 `operation` (BC-11). Both are reversible (`migrate:rollback`).
+
+---
+
+## 7. Reading drivers' papers (Google Cloud Vision, D-08)
+
+| Variable | Value |
+|---|---|
+| `GOOGLE_VISION_API_KEY` | A Google Cloud API key restricted to the **Cloud Vision API** and to this server's IP. Empty: nothing is read. |
+| `GOOGLE_VISION_ENDPOINT` | Leave unset (`https://vision.googleapis.com/v1/images:annotate`). |
+
+- With a key, photos of national IDs, driving licences and car licences are sent to Google, with their metadata
+  stripped. Cover this in the privacy policy before setting it on a server real people use.
+- The app's read answers within 3 s. The careful second read runs on the default queue, so the queue worker (or
+  Horizon) must be running.
+- A clear car-licence renewal is then approved without a person, at
+  `verification.auto_approve_confidence_percent` (90) or surer.
+- Run `php artisan migrate --force` (`2026_12_03_*`).
+- After setting the key: `php artisan config:cache` and restart the queue worker.

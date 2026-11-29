@@ -92,6 +92,7 @@ final readonly class VerificationQueue
                 ])
                 ->values()
                 ->all(),
+            'papers' => $verification->documents->where('purged_at', null)->values(),
             'risk' => self::risk($verification),
         ];
     }

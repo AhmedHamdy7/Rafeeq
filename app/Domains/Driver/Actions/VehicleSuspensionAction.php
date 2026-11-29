@@ -22,7 +22,7 @@ use Throwable;
 
 final readonly class VehicleSuspensionAction
 {
-    public function __construct(private ChangeCommuteStatusAction $commutes) {}
+    public function __construct(private ChangeCommuteStatusAction $commutes, private ApproveCarLicenceAction $licence) {}
 
     public function sweepExpiredRegistrations(): int
     {
@@ -99,7 +99,7 @@ final readonly class VehicleSuspensionAction
         });
     }
 
-    public function approveRenewal(Vehicle $vehicle, AdminUser $admin, string $expiresAt): Vehicle
+    public function approveRenewal(Vehicle $vehicle, ?AdminUser $admin, string $expiresAt, ?string $plate = null): Vehicle
     {
         $date = CarbonImmutable::parse($expiresAt);
 
@@ -107,10 +107,13 @@ final readonly class VehicleSuspensionAction
             throw DomainException::of(ErrorCode::ValidationFailed, fields: ['expiresAt' => [__('validation.after', ['attribute' => 'expiresAt', 'date' => 'today'])]]);
         }
 
-        return DB::transaction(function () use ($vehicle, $admin, $date): Vehicle {
+        return DB::transaction(function () use ($vehicle, $admin, $date, $plate): Vehicle {
+            $this->licence->execute($vehicle, $plate);
+
             $vehicle->documents()
                 ->whereIn('type', VehicleDocument::REGISTRATION_TYPES)
-                ->update(['expires_at' => $date, 'expiry_warned_for' => null]);
+                ->update(['expires_at' => $date, 'expiry_warned_for' => null, 'is_renewal' => false]);
+            $vehicle->unsetRelation('documents');
 
             $wasSuspended = $vehicle->verification_status === VehicleVerificationStatus::Suspended;
 
@@ -147,6 +150,8 @@ final readonly class VehicleSuspensionAction
     public function rejectRenewal(Vehicle $vehicle, AdminUser $admin, string $reason): Vehicle
     {
         return DB::transaction(function () use ($vehicle, $admin, $reason): Vehicle {
+            $vehicle->documents()->where('is_renewal', true)->update(['is_renewal' => false]);
+
             $vehicle->forceFill([
                 'registration_renewal_submitted_at' => null,
                 'rejection_reason' => $reason,

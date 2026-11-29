@@ -6,6 +6,7 @@ use App\Domains\Verification\Support\PaperRead;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\FakeDocumentReader;
 
 beforeEach(function () {
     Storage::fake('documents');
@@ -26,17 +27,13 @@ it('answers empty fields when no reading service is set up (D-08)', function () 
         'fields' => ['expiresOn' => null, 'make' => null, 'model' => null, 'colour' => null, 'seats' => null, 'plate' => null],
         'confidence' => 0,
         'autoApproves' => false,
+        'seatsOnLicence' => null,
+        'seatsOffered' => null,
     ]);
 });
 
 it('passes on what a reader found and whether it is sure enough to renew alone', function () {
-    app()->instance(DocumentReader::class, new class implements DocumentReader
-    {
-        public function read(string $contents, string $kind, string $side): PaperRead
-        {
-            return new PaperRead(expiresOn: now()->addYear()->toDateString(), plate: 'ن ص ر 1234', seats: 4, confidence: 95);
-        }
-    });
+    app()->instance(DocumentReader::class, new FakeDocumentReader(fn (): PaperRead => new PaperRead(expiresOn: now()->addYear()->toDateString(), plate: 'ن ص ر 1234', seats: 4, confidence: 95)));
 
     expect(readPaper($this->token)->assertOk()->json('data'))
         ->toMatchArray(['confidence' => 95, 'autoApproves' => true])
@@ -45,15 +42,7 @@ it('passes on what a reader found and whether it is sure enough to renew alone',
 
 it('refuses a paper that has ended with the date it ended', function () {
     $ended = now()->subMonth()->toDateString();
-    app()->instance(DocumentReader::class, new class($ended) implements DocumentReader
-    {
-        public function __construct(private string $ended) {}
-
-        public function read(string $contents, string $kind, string $side): PaperRead
-        {
-            return new PaperRead(expiresOn: $this->ended, confidence: 90);
-        }
-    });
+    app()->instance(DocumentReader::class, new FakeDocumentReader(fn (): PaperRead => new PaperRead(expiresOn: $ended, confidence: 90)));
 
     readPaper($this->token)
         ->assertStatus(422)

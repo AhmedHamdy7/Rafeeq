@@ -57,9 +57,11 @@ final class DriverChecklist
      *     suspensionReason: string|null,
      *     groups: list<array{key: string, state: string, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>,
      *     expectedHours: int,
+     *     seatsOnLicence: int|null,
+     *     seatsOffered: int|null,
      * }
      */
-    public static function for(User $user): array
+    public static function for(User $user, bool $withSeats = true): array
     {
         $user->loadMissing(['verifications.documents', 'driverProfile.vehicles.documents']);
 
@@ -107,6 +109,8 @@ final class DriverChecklist
             'suspensionReason' => $profile?->status === DriverProfileStatus::Suspended ? $profile->rejection_reason : null,
             'groups' => $groups,
             'expectedHours' => self::EXPECTED_HOURS,
+            'seatsOnLicence' => $withSeats ? CarLicencePapers::seats($vehicle) : null,
+            'seatsOffered' => $withSeats && $profile !== null ? SeatsOffered::by((string) $user->id) : null,
         ];
     }
 
@@ -262,7 +266,7 @@ final class DriverChecklist
 
     public static function summary(User $user): array
     {
-        $checklist = self::for($user);
+        $checklist = self::for($user, withSeats: false);
 
         return [
             'overall' => $checklist['overall'],

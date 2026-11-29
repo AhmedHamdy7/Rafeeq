@@ -12,6 +12,7 @@ use App\Domains\Driver\Support\DriverPapers;
 use App\Domains\Driver\Support\SeatPlan;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use App\Domains\Verification\Support\DeclaredPaper;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Driver\ActivateVehicleRequest;
@@ -120,11 +121,8 @@ final class VehicleController extends Controller
     ): JsonResponse {
         $profile = $this->profile($request);
         $target = $this->ownedVehicle($profile, $vehicle);
-        $expiresAt = $request->validated('expiresAt');
-
-        if ($expiresAt !== null && $expiresAt <= now('Africa/Cairo')->toDateString()) {
-            throw DomainException::of(ErrorCode::DocumentExpired, fields: ['expiredOn' => [(string) $expiresAt]]);
-        }
+        $declared = DeclaredPaper::from($request->validated());
+        DeclaredPaper::assertNotEnded($request->validated('expiresAt'), $declared['expiresOn'] ?? null);
 
         $action->execute(
             owner: $request->user(),
@@ -133,6 +131,7 @@ final class VehicleController extends Controller
             type: VehicleDocumentType::from($request->validated('type')),
             file: $request->file('file'),
             expiresAt: $request->validated('expiresAt'),
+            declared: $declared,
         );
 
         $autoSubmit->attempt($request->user());

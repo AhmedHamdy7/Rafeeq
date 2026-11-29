@@ -87,6 +87,8 @@ class DriverApplications extends Component
 
     public array $renewalDates = [];
 
+    public array $renewalPlates = [];
+
     public array $renewalReasons = [];
 
     public string $suspendPlate = '';
@@ -111,6 +113,8 @@ class DriverApplications extends Component
         $profile = $this->pending($id);
         $admin = Auth::guard('admin')->user();
 
+        $this->validate($profile->vehicles->mapWithKeys(fn (Vehicle $vehicle): array => ["cars.{$vehicle->id}.plate" => ['nullable', 'string', 'max:20']])->all());
+
         $reviews = $this->carReviews($profile);
 
         if ($reviews === null) {
@@ -122,14 +126,16 @@ class DriverApplications extends Component
         try {
             $before = ['status' => $profile->status->value];
 
-            DB::transaction(function () use ($profile, $admin, $action, $reviews): void {
+            $plates = array_map(fn (array $car): ?string => $car['plate'] ?? null, $this->cars);
+
+            DB::transaction(function () use ($profile, $admin, $action, $reviews, $plates): void {
                 foreach ($profile->vehicles as $vehicle) {
                     [$seats, $tier, $hasAc] = $reviews[$vehicle->id];
 
                     app(ReviewVehicleAction::class)->execute($vehicle, $admin, $seats, $tier, $hasAc);
                 }
 
-                $action->approve($profile, $admin);
+                $action->approve($profile, $admin, $plates);
             });
 
             AdminActionLog::record(
@@ -356,9 +362,18 @@ class DriverApplications extends Component
     {
         $this->authorizeTo(AdminPermission::DriverDecide);
 
-        $this->validate(["renewalDates.{$vehicleId}" => ['required', 'date', 'after:today']]);
+        $this->validate([
+            "renewalDates.{$vehicleId}" => ['required', 'date', 'after:today'],
+            "renewalPlates.{$vehicleId}" => ['nullable', 'string', 'max:20'],
+        ]);
 
-        $action->approveRenewal(Vehicle::query()->findOrFail($vehicleId), Auth::guard('admin')->user(), (string) $this->renewalDates[$vehicleId]);
+        try {
+            $action->approveRenewal(Vehicle::query()->findOrFail($vehicleId), Auth::guard('admin')->user(), (string) $this->renewalDates[$vehicleId], $this->renewalPlates[$vehicleId] ?? null);
+        } catch (DomainException $e) {
+            $this->addError("renewalPlates.{$vehicleId}", __('errors.'.$e->errorCode->value));
+
+            return;
+        }
 
         session()->flash('status', __('admin.drivers.cars_review.renewal_approved'));
     }
@@ -445,7 +460,7 @@ class DriverApplications extends Component
         return DriverProfile::query()
             ->where('status', DriverProfileStatus::PendingReview->value)
             ->whereHas('user')
-            ->with(['user', 'vehicles', ...self::detailRelations('user.')])
+            ->with(['user', 'vehicles.documents', ...self::detailRelations('user.')])
             ->orderBy('updated_at')
             ->orderBy('user_id')
             ->paginate(10);
@@ -458,7 +473,7 @@ class DriverApplications extends Component
         return view('livewire.admin.driver-applications', [
             'activeTab' => $this->tab,
             'applications' => $this->pendingPage(),
-            'renewals' => Vehicle::query()->whereNotNull('registration_renewal_submitted_at')->whereHas('driverProfile.user')->with('driverProfile.user')->orderBy('registration_renewal_submitted_at')->limit(50)->get(),
+            'renewals' => Vehicle::query()->whereNotNull('registration_renewal_submitted_at')->whereHas('driverProfile.user')->with(['driverProfile.user', 'documents'])->orderBy('registration_renewal_submitted_at')->limit(50)->get(),
             'reportedCars' => Vehicle::query()->where('suspension_reason', VehicleSuspensionReason::Report->value)->whereHas('driverProfile.user')->with('driverProfile.user')->limit(50)->get(),
             'mayDecide' => Auth::guard('admin')->user()?->can(AdminPermission::DriverDecide->value) === true,
             'maySeeDocuments' => $this->maySeeDocuments(),

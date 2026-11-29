@@ -50,7 +50,12 @@
                             </tbody>
                         </table></div>
 
+                        @if ($maySeeDocuments)
+                            <x-rq-paper-read :documents="$vehicle->documents" />
+                        @endif
+
                         @if ($mayDecide)
+                            <x-rq-plate-input :vehicle="$vehicle" :model="'cars.'.$vehicle->id.'.plate'" />
                             <div class="ad-fields-inline" style="margin-block-start:10px">
                                 <div class="ad-field">
                                     <label class="ad-label" for="seats-{{ $vehicle->id }}">{{ __('admin.drivers.car.approved_seats') }}</label>

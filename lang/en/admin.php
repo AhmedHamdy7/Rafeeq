@@ -52,6 +52,27 @@ return [
      * The review queue's check lines. Each one is a fact about the submission, shown
      * to a reviewer who is deciding — never a verdict about the person.
      */
+    'paper_read' => [
+        'title' => 'Read from :paper',
+        'read' => 'Read from the photo',
+        'typed' => 'Driver corrected to',
+        'differs' => 'Different',
+        'confidence' => ':percent% sure',
+        'name_found' => 'The account name is on it',
+        'name_missing' => 'The account name was not found on it',
+        'plate_for_riders' => 'Plate riders will see',
+        'plate_hint' => 'Leave empty to use the plate shown in the box.',
+        'licence_seats' => 'The car licence says :count seats.',
+        'fields' => [
+            'expiresOn' => 'Ends on',
+            'make' => 'Make',
+            'model' => 'Model',
+            'colour' => 'Colour',
+            'seats' => 'Seats',
+            'plate' => 'Plate',
+        ],
+    ],
+
     'queue' => [
         'reason_code' => 'What is wrong',
         'reason_side' => 'Which side',

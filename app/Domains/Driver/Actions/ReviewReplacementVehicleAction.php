@@ -18,18 +18,19 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class ReviewReplacementVehicleAction
 {
-    public function __construct(private ReviewVehicleAction $review) {}
+    public function __construct(private ReviewVehicleAction $review, private ApproveCarLicenceAction $carLicence) {}
 
-    public function approve(Vehicle $vehicle, AdminUser $reviewer, ?int $approvedSeats = null, VehicleTier $tier = VehicleTier::Comfort, ?bool $hasAc = null): Vehicle
+    public function approve(Vehicle $vehicle, AdminUser $reviewer, ?int $approvedSeats = null, VehicleTier $tier = VehicleTier::Comfort, ?bool $hasAc = null, ?string $plate = null): Vehicle
     {
         $this->assertReviewable($vehicle);
 
-        return DB::transaction(function () use ($vehicle, $reviewer, $approvedSeats, $tier, $hasAc): Vehicle {
+        return DB::transaction(function () use ($vehicle, $reviewer, $approvedSeats, $tier, $hasAc, $plate): Vehicle {
             $seats = $approvedSeats ?? max(1, min((int) ($vehicle->seats ?? 4), (int) config('rafeeq.driver.max_approved_seats')));
 
             $this->review->execute($vehicle, $reviewer, $seats, $tier, $hasAc ?? (bool) $vehicle->has_ac);
 
             $previous = $vehicle->verification_status;
+            $this->carLicence->execute($vehicle, $plate);
 
             $vehicle->forceFill([
                 'verification_status' => VehicleVerificationStatus::Approved->value,

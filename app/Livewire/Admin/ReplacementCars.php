@@ -56,6 +56,8 @@ class ReplacementCars extends Component
             return;
         }
 
+        $this->validate(["cars.{$vehicle->id}.plate" => ['nullable', 'string', 'max:20']]);
+
         $tier = VehicleTier::tryFrom((string) ($car['tier'] ?? '')) ?? VehicleTier::Standard;
         $hasAc = (bool) ($car['hasAc'] ?? false);
         $admin = Auth::guard('admin')->user();
@@ -63,7 +65,7 @@ class ReplacementCars extends Component
         try {
             $before = ['verification_status' => $vehicle->verification_status?->value];
 
-            $action->approve($vehicle, $admin, (int) $seats, $tier, $hasAc);
+            $action->approve($vehicle, $admin, (int) $seats, $tier, $hasAc, $car['plate'] ?? null);
 
             $fresh = $vehicle->fresh();
 

@@ -44,9 +44,13 @@ final readonly class ReviewDriverApplicationAction
     public function __construct(
         private ChangeCommuteStatusAction $commutes,
         private ReviewVerificationAction $reviewVerification,
+        private ApproveCarLicenceAction $carLicence,
     ) {}
 
-    public function approve(DriverProfile $profile, AdminUser $reviewer): DriverProfile
+    /**
+     * @param  array<string, string|null>  $plates
+     */
+    public function approve(DriverProfile $profile, AdminUser $reviewer, array $plates = []): DriverProfile
     {
         $this->assertDecidable($profile);
 
@@ -81,7 +85,7 @@ final readonly class ReviewDriverApplicationAction
             ]);
         }
 
-        return DB::transaction(function () use ($profile, $reviewer, $licence): DriverProfile {
+        return DB::transaction(function () use ($profile, $reviewer, $licence, $plates): DriverProfile {
             $previous = $profile->status;
 
             if ($licence !== null && $licence->status !== VerificationStatus::Approved) {
@@ -98,7 +102,9 @@ final readonly class ReviewDriverApplicationAction
             // Approving the driver approves the car they were reviewed with.
             // Leaving it pending would produce an approved driver who still
             // cannot publish anything, with nothing on screen explaining why.
-            $profile->vehicles()->get()->each(function (Vehicle $vehicle): void {
+            $profile->vehicles()->get()->each(function (Vehicle $vehicle) use ($plates): void {
+                $this->carLicence->execute($vehicle, $plates[$vehicle->id] ?? null);
+
                 $vehicle->forceFill([
                     'verification_status' => VehicleVerificationStatus::Approved->value,
                 ])->save();
