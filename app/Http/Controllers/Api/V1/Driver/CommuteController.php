@@ -7,6 +7,7 @@ use App\Domains\Commute\Actions\CommuteState;
 use App\Domains\Commute\Actions\CreateCommuteOfferAction;
 use App\Domains\Commute\Actions\DeleteCommuteAction;
 use App\Domains\Commute\Actions\DuplicateCommuteOfferAction;
+use App\Domains\Commute\Actions\PrefillDraftRouteAction;
 use App\Domains\Commute\Actions\PublishCommuteOfferAction;
 use App\Domains\Commute\Actions\ResumeCommuteAction;
 use App\Domains\Commute\Actions\ReviseCommuteOfferAction;
@@ -146,10 +147,11 @@ final class CommuteController extends Controller
         ErrorCode::CommuteIncomplete,
         ErrorCode::NotFound,
     )]
-    public function store(StoreCommuteRequest $request, CreateCommuteOfferAction $action, SetUpCommuteAction $setup): JsonResponse
+    public function store(StoreCommuteRequest $request, CreateCommuteOfferAction $action, PrefillDraftRouteAction $prefill, SetUpCommuteAction $setup): JsonResponse
     {
-        $offer = DB::transaction(function () use ($request, $action, $setup): CommuteOffer {
+        $offer = DB::transaction(function () use ($request, $action, $prefill, $setup): CommuteOffer {
             $offer = $action->execute($this->draftingProfile($request), $request->validated());
+            $prefill->execute($offer);
 
             return SetUpCommuteAction::wants($request->validated()) ? $setup->execute($offer, $request->validated()) : $offer;
         });

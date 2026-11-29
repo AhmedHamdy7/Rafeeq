@@ -9,6 +9,7 @@ use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\AreaRegistry;
 use App\Domains\Geo\ValueObjects\Route;
+use App\Domains\Identity\Models\UserPlace;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -98,6 +99,24 @@ final readonly class SaveCommuteRouteAction
         return $offer;
     }
 
+    public function prefill(CommuteOffer $offer, ?UserPlace $origin, ?UserPlace $destination): void
+    {
+        if ($origin !== null && $destination !== null && $this->sameSpot($origin->coordinate(), $destination->coordinate())) {
+            return;
+        }
+
+        foreach ([[CommuteLocationType::Origin, $origin, 0], [CommuteLocationType::Destination, $destination, self::DESTINATION_SEQUENCE]] as [$type, $place, $sequence]) {
+            if ($place !== null) {
+                $this->store($offer, $type, [
+                    'lat' => $place->lat,
+                    'lng' => $place->lng,
+                    'address' => $place->label ?? $place->name,
+                    'placeId' => $place->place_id,
+                ], $sequence);
+            }
+        }
+    }
+
     /**
      * Chapter 4 §3: "origin cannot equal destination". Compared by distance
      * rather than by exact coordinates, because two pins a few metres apart are
@@ -105,11 +124,16 @@ final readonly class SaveCommuteRouteAction
      */
     private function assertDistinct(Coordinate $origin, Coordinate $destination): void
     {
-        if ($this->geo->distanceMeters($origin, $destination)->isWithin(Distance::fromMetres(200))) {
+        if ($this->sameSpot($origin, $destination)) {
             throw DomainException::of(ErrorCode::CommuteRouteInvalid, fields: [
                 'route' => [__('commute.route.origin_equals_destination')],
             ]);
         }
+    }
+
+    private function sameSpot(Coordinate $origin, Coordinate $destination): bool
+    {
+        return $this->geo->distanceMeters($origin, $destination)->isWithin(Distance::fromMetres(200));
     }
 
     /**

@@ -2072,13 +2072,19 @@ What the Create Commute form needs before its first call. An unverified driver c
 
 The caller's own commutes, drafts included. Full shape in 4.5. `?status=` filters, comma-separated in
 any case: `?status=draft` is how a saved draft comes back. A driver can hold several drafts. A
-discarded draft is not listed. A driver with no commutes gets an empty list. Each commute carries `missing[]` (what still stands between it and publishing) and, on a draft, `stepsDone` of `stepsTotal` (3: route, days and time, car and seats; `null` once published) for "Setup · 2 of 3" (D-06). **Start over** is `DELETE /commutes/{commute}` on the draft, which answers `meta.undo` ("Old draft cleared · Undo"); the new draft starts from his saved Home and Work (`GET /me/places`). 🔴 **Not the passenger's
+discarded draft is not listed. A driver with no commutes gets an empty list. Each commute carries `missing[]` (what still stands between it and publishing) and, on a draft, `stepsDone` of `stepsTotal` (3: route, days and time, car and seats; `null` once published) for "Setup · 2 of 3" (D-06). **Start over** is `DELETE /commutes/{commute}` on the draft, which answers `meta.undo` ("Old draft cleared · Undo"); the server fills the new draft from his saved Home and Work (see `POST /commutes`), so the app sends no route for it. 🔴 **Not the passenger's
 detail call** — a passenger reads a commute with `GET /commutes/{commute}/public` (4.6).
 
 #### `POST /commutes` — active, profile complete
 
 Creates a **draft**, and every field is optional. An unverified driver can create one (PROF-19): the
 gate is at publish.
+
+**The route starts from his saved places (D-06).** The new draft's `locations[]` already hold his Home as the origin
+and his Work as the destination (`GET /me/places`); `direction: return` turns them around. With only one of the two
+saved, only that end is filled; with neither, or with both on the same spot (within 200 m), the draft has no route.
+This covers **Start over**: delete the draft, create a new one, and send no route unless he changes it.
+`PUT /commutes/{commute}/route` replaces it as a whole, as before.
 
 **One setup, both directions (D-05).** `POST /commutes` and `PATCH /commutes/{commute}` (on a draft) also take
 
@@ -2091,7 +2097,7 @@ gate is at publish.
 
 In **one transaction** they save the Going schedule and create (or update) its linked Return with the
 reversed route, the same days and seats, and its leave times. `return.enabled: false` drops a draft
-Return. The Return needs the Going's road: before `PUT /commutes/{commute}/route` a `return` answers
+Return. The Return needs the Going's road: without a route (none saved above and no `PUT /commutes/{commute}/route` yet) a `return` answers
 `422 COMMUTE_INCOMPLETE` with `missing: [route]`, and nothing is saved. `perDay` keys are `sat` … `fri`.
 The commute then carries **`seatsMax`** (the car's approved seats, `null` until reviewed),
 **`firstTrips`** (the first three dates) and **`firstTripSkipped`** (the one day too soon to fill, under
@@ -7092,6 +7098,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🏠 **A new draft starts from Home and Work (D-06).** `POST /commutes` now answers with `locations[]` filled from the driver's saved places: Home → Work going, Work → Home for `direction: return`. |
 | 2026-12-02 | 📸 **Car photos are required (D-07). Breaking.** Submit, by button or by itself, needs `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`; `missing[]` names the ones still wanted. `completed` / `of` on `GET /driver/verification` and the Home verification summary now count the four items. |
 | 2026-12-02 | 📍 **Backend brief, step 5: pickups where riders wait (D-04).** **1 new endpoint:** `GET /commutes/{commute}/road-pickups` (suggested and candidate pickups snapped to public places, riders counted, `tooFar` past the whole-trip cap). New settings `commute.demand_corridor_meters`, `commute.own_stops_max_added_minutes`, `commute.own_stops_max_added_meters`. |
 | 2026-12-02 | 🪪 **Backend brief, step 5: verification in four items, why an item was refused, draft progress (D-06, D-07, D-09).** `GET /driver/verification` adds `groups[]` (`id_selfie`, `driving_licence`, `car_licence`, `car_photos` with four named slots), each with `state`, `parts[]`, `editable`, `rejection`, and `expectedHours`. Vehicle document types `car_photo_front` · `car_photo_back` · `car_photo_inside` · `car_photo_plate`. Each refused item carries `rejection {reason, reasonCode, side, canRetake, talkToUs}`. `GET /commutes` adds `stepsDone`/`stepsTotal` on drafts. `GET /account/debt` lists the payment method paid with last first (`paymentMethods[].lastUsed`). |

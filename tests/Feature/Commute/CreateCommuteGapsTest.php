@@ -22,6 +22,7 @@ use App\Domains\Geo\ValueObjects\Route;
 use App\Domains\Identity\Actions\CompleteBasicProfileAction;
 use App\Domains\Identity\Enums\Gender;
 use App\Domains\Identity\Models\User;
+use App\Domains\Identity\Models\UserPlace;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Payment\Enums\DebtEntryType;
 use App\Domains\Payment\Enums\DebtSide;
@@ -298,6 +299,83 @@ it('shows a draft its progress and lets him start over with Undo (D-06)', functi
     test()->withToken($token)->deleteJson("/api/v1/commutes/{$id}")
         ->assertOk()
         ->assertJsonStructure(['meta' => ['undo']]);
+});
+
+function savedHomeAndWork(): void
+{
+    $userId = DriverProfile::query()->sole()->user_id;
+
+    UserPlace::factory()->create(['user_id' => $userId, 'label' => 'Rehab Gate 10', 'lat' => 30.0594, 'lng' => 31.4913]);
+    UserPlace::factory()->work()->create(['user_id' => $userId, 'label' => 'Smart Village B6', 'lat' => 30.0714, 'lng' => 30.9716]);
+}
+
+function draftEnds(string $commuteId): array
+{
+    return CommuteOffer::query()->findOrFail($commuteId)->locations()->orderBy('sequence')->get()
+        ->map(fn ($location): array => [$location->type->value, $location->address, round((float) $location->lat, 4), round((float) $location->lng, 4)])
+        ->all();
+}
+
+it('starts the draft after Start over from his saved Home and Work (D-06)', function () {
+    $token = approvedDriver();
+    savedHomeAndWork();
+    $old = minimalCommute($token)->json('data.id');
+    saveRoute($token, $old, ['origin' => ['lat' => 30.01, 'lng' => 31.21, 'address' => 'Somewhere else']])->assertOk();
+
+    test()->withToken($token)->deleteJson("/api/v1/commutes/{$old}")->assertOk();
+
+    $draft = minimalCommute($token)->assertStatus(201);
+
+    expect(draftEnds($draft->json('data.id')))->toBe([
+        ['origin', 'Rehab Gate 10', 30.0594, 31.4913],
+        ['destination', 'Smart Village B6', 30.0714, 30.9716],
+    ])->and($draft->json('data.locations'))->toHaveCount(2)
+        ->and($draft->json('data.missing'))->not->toContain('origin', 'destination');
+});
+
+it('turns the saved places around for a way back', function () {
+    $token = approvedDriver();
+    savedHomeAndWork();
+
+    $id = minimalCommute($token, ['direction' => 'return'])->assertStatus(201)->json('data.id');
+
+    expect(array_column(draftEnds($id), 1))->toBe(['Smart Village B6', 'Rehab Gate 10']);
+});
+
+it('sets up both directions from the saved places without the app sending a route', function () {
+    $token = approvedDriver();
+    savedHomeAndWork();
+
+    $id = minimalCommute($token, [
+        'daysMask' => 62,
+        'going' => ['arriveByLocal' => '08:00'],
+        'return' => ['enabled' => true, 'leaveAtLocal' => '17:10'],
+    ])->assertStatus(201)->json('data.id');
+
+    $return = CommuteOffer::query()->where('return_of_commute_id', $id)->sole();
+
+    expect(array_column(draftEnds($return->id), 1))->toBe(['Smart Village B6', 'Rehab Gate 10']);
+});
+
+it('fills only the end he has saved', function () {
+    $token = approvedDriver();
+    UserPlace::factory()->work()->create(['user_id' => DriverProfile::query()->sole()->user_id]);
+
+    $id = minimalCommute($token)->assertStatus(201)->json('data.id');
+
+    expect(array_column(draftEnds($id), 0))->toBe(['destination']);
+});
+
+it('leaves the draft empty with no saved places, or when Home and Work are the same spot', function () {
+    $token = approvedDriver();
+
+    expect(draftEnds(minimalCommute($token)->json('data.id')))->toBe([]);
+
+    $userId = DriverProfile::query()->sole()->user_id;
+    UserPlace::factory()->create(['user_id' => $userId, 'lat' => 30.0594, 'lng' => 31.4913]);
+    UserPlace::factory()->work()->create(['user_id' => $userId, 'lat' => 30.0595, 'lng' => 31.4914]);
+
+    expect(draftEnds(minimalCommute($token)->json('data.id')))->toBe([]);
 });
 
 it('refuses an unknown preference key', function () {
