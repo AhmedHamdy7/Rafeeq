@@ -125,3 +125,93 @@ Branch `feat/new-design`. Built 2026-11-28.
   items; only phase-1 keys exist now. The six new settings groups are registered; empty ones are hidden by the
   dashboard until they have keys.
 - Deploy: Redis (two instances), Horizon service, `.env` keys, see `DEPLOYMENT.md` §6. Not done on any server.
+
+## Phase 2 · Setup and asking
+
+Branch `feat/new-design`. Built 2026-11-29. An earlier attempt committed D-03 (`b39972a`) and D-31 (`3975741`)
+and left D-05 uncommitted; both commits were reviewed against the brief and kept, D-05 was finished.
+
+### Status per item
+
+| Item | Status | Where | Proof (tests) |
+|---|---|---|---|
+| D-03 fee formula | **Done** (re-pricing live trips is step 4, BC-15) | `SeatPriceQuote::split`, `SeatPricing`, `GET /commutes/{id}/price` adds `keepPiastres`, `feePiastres`, `commission` | `SeatPricingTest`, `ScheduledTripGenerationTest` |
+| D-05 one setup | **Done** | `SetUpCommuteAction`, `FirstTrips`, `PublishCommuteOfferAction` (both directions in one transaction, routes fetched first; `awaiting_verification` before verification), `DriverVerified` event + queued `PublishAwaitingCommutes` listener; `POST /commutes/{id}/return` and `COMMUTE_RETURN_EXISTS` removed | `OneSetupTest`, `ReturnTripsTest`, `DemoDataRefreshTest` |
+| D-31 ride rules | **Done** | `RideRules`, `AccountRideRules`, `GET/PUT /account/ride-rules`, `ride_rules_changed` | `RideRulesTest` |
+| P-14 / BC-1 deadlines | **Done** | `AnswerDeadline` (pure), `FirstRideDay`, `ExpireSeatRequestsAction` (row by row, `SKIP LOCKED`, `canTransitionTo`), `RideAlternatives`, `POST /testing/seat-requests/{id}/expire-now` | `AnswerDeadlineRulesTest` (DST both ways), `AnswerDeadlineTest` |
+| P-10 both ways | **Done** | `RequestSeatAction` (`withReturn`), `RequestGroup`, `ApproveSeatRequestGroupAction`, group approve/reject routes | `AskBothWaysTest` |
+| P-15 | **Done** | `RespondToSeatRequestAction::withdraw` ends both legs | `AskBothWaysTest` |
+| P-16 seen | **Done** | `POST /seat-requests/{id}/seen`, `MarkSeatRequestSeenAction`, unseen answers on `/home` | `HomeCardTest` |
+| P-17 / D-14 decline reason | **Done** | `DeclineReason`, `reasonCode` required, `declineReason`, `alternatives` on the detail, Undo | `AskBothWaysTest`, `UndoTest` |
+| P-18 / D-16 / BC-10 suggest a pickup | **Done** | `CounterofferAction` (`allowKeep`, Undo, group, `keep`), `RevertSeatRequestCounterofferAction`, `seat_counteroffer_answered` replaces the accepted/declined pushes | `AskBothWaysTest`, `CounterofferTest` |
+| P-12 / D-17 auto-book | **Done** | `AutoBook`, `AutoBookSuggestion`, `PATCH /commutes/{id}/auto-book`, `rider_auto_booked` | `RequestFitTest` |
+| D-12 / D-13 request card | **Done** | `RequestFit`, `SuggestedStop` (pure `choose`), `fit_level` + `suggested_stop` stored at request, `?sort=best` | `RequestFitTest` (a test per suggested-stop rule) |
+| D-15 accept | **Done** | Undo (`RevertSeatRequestApproveAction`), `firstRide`, `skippedDays[].waitlisted`, `otherLegs` | `AskBothWaysTest` |
+| D-19 Answered | **Done** | `DriverInbox::counts`, 30-day window | `RequestFitTest` |
+| P-09 trip page | **Done, over the query budget** (see Deviations) | `TripPage`, `PassengerCommuteResource` | `TripPageTest`, `MatchGapsTest` |
+| P-11 return options | **Done** | `ReturnOptions` (cached 5 min per geohash-6 pair and date), detail endpoints only | `AskBothWaysTest` |
+| P-13 pickup preview | **Done** | `PickupPreviewController::driverStops` | `PickupPreviewTest` |
+| P-20 stack | **Done** | `HomePriority::stack` | `HomeCardTest` |
+| A-09 / BC-8 ratings | **Done** (side session, cherry-picked) | `RatingTagValue`, `RatingSubject`, `RatingSummary`, `ReviewDate`, `GET /ratings/tags`, `rating_received`, Terms/Privacy migration | `RatingSummaryAndTagsTest`, `ReviewTermsTest`, `PublicReviewsTest` |
+| A-01 cards | **Done** on seat requests, seat offers, change proposals | `SeatRequestResource`, `SeatOfferResource`, `ChangeProposalResource` | `HomeCardTest`, resource tests |
+| P-19 seat offers, D-18 waiting list, BC-6 | **Done** (built in a side session, cherry-picked) | `WaitingList`, `waitlist_entries`, weekly offers, swap head start, `swaps:widen-offers`, `swaps:apply-due`, swaps, `replacement-offer` removed | `SeatOffersToEveryoneTest`, `WaitingListByDayTest`, `DriverWaitingListTest`, `SwapTest` |
+
+### Decisions taken where the brief was unclear
+
+1. **Fit (D-12, D-13, P-12, D-17) has one definition:** `fits` when her pickup is within 50 m of one of his stops
+   (origin or pickup) and her drop-off within 50 m of his drop-off stop or destination; otherwise `costs`. It is
+   computed once when she asks (no routing call) and stored as `seat_requests.fit_level`, so the push, `?sort=best`
+   and auto-book agree. The card's `addedMinutes`, `projectedArrivalLocal` and `lateMinutes` come from the existing
+   `impact` (PENDING rows).
+2. **Suggested stop rule 3** ("stops that make her miss her own time") is read as "a stop after her drop-off on his
+   route". Candidates are his origin and pickup stops; the stop she already asked at is excluded (her button would
+   be pointless). Stored at request time; recomputing when his stops change is left to the change-proposal rework
+   (step 4), the only way stops change on a live trip.
+3. **Deadlines:** the first ride day is found among already generated `scheduled_trips` (40 ahead); with none,
+   24 h. A suggested pickup sent under 30 min before the pickup gives her until the pickup itself (no refusal).
+   `answerBy`/`answerByLocal` replace `expiresAt` on seat requests. `ended_at` is stamped by the model whenever a
+   request reaches a terminal status; a status change also clears `seen_at`, and `WAITLISTED` clears `expires_at`.
+4. **Alternatives** (`seat_request_expired`, decline): other active, open, running trips in the same direction whose
+   bounding box holds both her points, departing within ±60 min on that date. One indexed query.
+5. **Both ways (P-10):** the return leg reuses her points reversed (raw coordinates; suggestion ids belong to the
+   going trip) and the going leg's deadline. A grouped leg answered alone gives `409 SEAT_REQUEST_GROUPED` (a new
+   code, not in the README list). The response to the request is the going leg with `returnLeg`.
+6. **Pushes once per group** use the group id in the `dedupeKey`, so the second leg's push is dropped by the outbox.
+7. **Undo of an accept (D-15)** deletes the bookings, gives the seats back, deletes waiting-list copies made in the
+   call, restores the member row and the request, and rebuilds the itinerary. A group created by that accept is kept
+   (it holds only the driver). Kinds other pending requests were moved to by the accept are not moved back.
+8. **`seat_counteroffer_answered`** replaces both `seat_counteroffer_accepted` and `seat_counteroffer_declined`
+   (one push type, `data.choice`, a wording per choice).
+9. **Auto-book suggestion "once per trip":** earned at the second fitting driver accept (`auto_book_offered_at`),
+   shown in `meta.autoBookSuggestion` until he answers `PATCH /commutes/{id}/auto-book` either way
+   (`auto_book_answered_at`); GETs never write. A fitting request on a full one-ride day goes straight to `WAITLISTED`.
+10. **Trip page:** `rules` is now the chip list (breaking); `instantBook` is the per-passenger rider rule plus the
+    driver's switch (the fit itself depends on the pickup she picks); `pickup` takes `?pickupId=` and
+    `?originLat/originLng` and uses the walk estimate (no queued real-walk fetch yet). `isNew` = joined within 60 days.
+11. **D-05:** the `driver_verified` listener is queued (`afterCommit`); publishing computes both routes before one
+    transaction, and a refused way back rolls back the going trip too.
+12. **Answered tab window** applies to `APPROVED`, `REJECTED`, `EXPIRED`, `COUNTEROFFERED` by `updated_at`.
+13. Waiting-list and ratings decisions are in the side sessions' reports, summarised: per-weekday
+    `waitlist_entries` (no position), weekly offers take every open date of that weekday, swaps are applied by
+    `swaps:apply-due` 16 h before the first ride they touch; review `relativeDate` uses Cairo weeks starting Saturday,
+    `GET /ratings/about-me` takes `?subject=`, and the Terms/Privacy paragraph is appended only to pages that exist.
+
+### Deviations
+
+- **P-09 query budget:** the brief asks ≤ 3 queries (Detail class ≤ 8). The endpoint already ran ~33 before this step;
+  it now runs ≤ 40 (ratchet in `aggregateQueryBudget('/commutes/{id}/public')`). The 60 s per-trip cache is not
+  built; it belongs with the step-5 aggregate rewrite.
+- **P-11 "others only" case** is tested as "no ride back from this driver" (count 0); a second-driver supply fixture
+  was not added.
+- **`rider.photoUrl`** is always `null` until passenger photos (P-37, step 5).
+- The settings for this step's items are in the catalogue (`booking.*`, `commute.first_trip_min_hours`,
+  `commute.suggest_max_walk_minutes`); the swap settings came with the waiting-list work.
+
+### Left for later steps
+
+- Re-pricing live trips on the BC-15 start date (step 4).
+- Recomputing `suggested_stop` when a live trip's stops change (P-31, step 4).
+- Resume head starts from `paused_riders` (D-29, step 4); `driver_resume` offer source kept.
+- P-09 caching and the query budget (step 5, with `/home` and `/driver/home`).
+- BC-8 on servers: if `terms`/`privacy` pages don't exist yet, staff must add the reviews paragraph when writing them.
+  `Rafeeq-business` `CURRENT_STATE.md` still says ratings are anonymous.
