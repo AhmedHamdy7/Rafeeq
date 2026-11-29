@@ -110,16 +110,13 @@ final readonly class CancelBookingAction
             // PAY-23 (C-5): the driver-cancel fee by the notice he gave, on his side.
             DriverFees::chargeCancellation($cancelled);
 
-            $this->tellRemoved($cancelled, null, ($code ?? CancelCode::RemovedByDriver) === CancelCode::RemovedByDriver ? 'passenger_removed_day' : null);
+            $this->tellRemoved($cancelled, ($code ?? CancelCode::RemovedByDriver) === CancelCode::RemovedByDriver ? 'passenger_removed_day' : null);
 
             return $cancelled;
         });
     }
 
-    /**
-     * One message to her: removed from a day, or from the whole commute.
-     */
-    private function tellRemoved(Booking $booking, ?int $daysCount, ?string $wording): void
+    private function tellRemoved(Booking $booking, ?string $wording): void
     {
         $passenger = User::query()->find($booking->passenger_user_id);
         $driver = User::query()->find($booking->driver_profile_id);
@@ -129,28 +126,14 @@ final readonly class CancelBookingAction
             return;
         }
 
-        if ($daysCount === null) {
-            Notifier::send($passenger, NotificationType::BookingCancelled, [
-                'name' => $driver?->public_first_name ?? '',
-                'date' => $trip->trip_date->format('j/n'),
-            ], [
-                'bookingId' => $booking->id,
-                'commuteId' => $trip->commute_offer_id,
-                'scope' => 'day',
-            ], wording: $wording);
-
-            return;
-        }
-
-        Notifier::send($passenger, NotificationType::RemovedFromCommute, [
+        Notifier::send($passenger, NotificationType::BookingCancelled, [
             'name' => $driver?->public_first_name ?? '',
-            'days' => (string) $daysCount,
+            'date' => $trip->trip_date->format('j/n'),
         ], [
             'bookingId' => $booking->id,
             'commuteId' => $trip->commute_offer_id,
-            'scope' => 'all',
-            'daysCount' => (string) $daysCount,
-        ]);
+            'scope' => 'day',
+        ], wording: $wording, dedupeKey: "booking_cancelled:{$booking->id}:{$passenger->id}");
     }
 
     /**
@@ -257,7 +240,7 @@ final readonly class CancelBookingAction
         Notifier::send($recipient, NotificationType::BookingCancelled, [
             'name' => $actor?->public_first_name ?? '',
             'date' => $trip->trip_date->format('j/n'),
-        ], ['bookingId' => $booking->id]);
+        ], ['bookingId' => $booking->id], dedupeKey: "booking_cancelled:{$booking->id}:{$recipient->id}");
     }
 
     /**

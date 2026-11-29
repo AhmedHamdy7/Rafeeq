@@ -160,7 +160,7 @@ final class DriverFees
                 'side' => DebtSide::Driver->value,
                 'debtEntryId' => $lines[0] ?? null,
                 'debtEntryIds' => count($lines) > 1 ? implode(',', $lines) : null,
-            ]));
+            ]), dedupeKey: $lines === [] ? null : "driver_fee_notice:{$kind}:{$lines[0]}");
         });
     }
 

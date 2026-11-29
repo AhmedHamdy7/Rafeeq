@@ -139,7 +139,7 @@ final readonly class CancelTripDayAction
                         Notifier::send($booking->passenger, NotificationType::TripDayCancelledByPlatform, [
                             'date' => $trip->trip_date->format('j/n'),
                             'time' => $trip->departure_local?->format('H:i') ?? '',
-                        ], ['tripId' => $trip->id, 'bookingId' => $booking->id]);
+                        ], ['tripId' => $trip->id, 'bookingId' => $booking->id], dedupeKey: "trip_day_cancelled_by_platform:{$booking->id}");
                     }
 
                     continue;

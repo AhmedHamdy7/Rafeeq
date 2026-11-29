@@ -5553,7 +5553,6 @@ hold must still be able to read the notice that says so.
 | `seat_offered` | passenger on a waiting list | the offer (`GET /seat-offers/{offer}` with the `offerId`) | `offerId`, `tripId`, `commuteId` |
 | `seats_offered_by_driver` | passenger on a waiting list | her offers | `commuteId`, `seatRequestId` |
 | `booking_cancelled` | the other side | the booking | `bookingId`; when the driver removed her from one day also `commuteId`, `scope: day` ("Omar removed you from 8/11.") |
-| `removed_from_commute` | passenger, when the driver removes her from **all** upcoming days (item 56) | the commute | `commuteId`, `bookingId`, `scope: all`, `daysCount` |
 | `trip_day_cancelled` | passenger | the booking | `tripId`, `bookingId` |
 | `trip_day_cancelled_by_platform` | passenger | the booking (offer Find another commute) | `tripId`, `bookingId` |
 | `pickup_change_expired` | passenger | the pickup request | `pickupRequestId`, `commuteId`, `seatRequestId`? |

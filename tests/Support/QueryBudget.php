@@ -14,7 +14,7 @@ final class QueryBudget
         'messages', 'conversations', 'search_histories', 'saved_searches', 'navigation_stops', 'trip_sessions',
         'trip_wait_timers', 'users', 'user_verifications', 'reliability_events', 'member_warnings', 'devices',
         'idempotency_keys', 'undo_tokens', 'user_state_versions', 'pickup_point_requests', 'group_absences',
-        'unpaid_rides', 'live_activities', 'driver_earnings_daily',
+        'unpaid_rides', 'live_activities', 'driver_earnings_daily', 'paused_riders', 'commute_swaps', 'waitlist_entries',
     ];
 
     /**

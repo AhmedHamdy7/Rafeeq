@@ -274,7 +274,7 @@ final readonly class DisplaceConfirmedBookingsAction
             ], data: [
                 'commuteId' => $offer->getKey(),
                 'bookingId' => $first->getKey(),
-            ]);
+            ], dedupeKey: "{$type->value}:{$offer->getKey()}:{$first->getKey()}");
         }
     }
 }

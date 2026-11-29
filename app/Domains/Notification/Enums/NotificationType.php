@@ -59,7 +59,6 @@ enum NotificationType: string
 
     case SeatCounterofferAnswered = 'seat_counteroffer_answered';
     case BookingCancelled = 'booking_cancelled';
-    case RemovedFromCommute = 'removed_from_commute';
     case TripDayCancelled = 'trip_day_cancelled';
 
     case TripDayCancelledByPlatform = 'trip_day_cancelled_by_platform';
@@ -529,7 +528,6 @@ enum NotificationType: string
             self::SeatApproved,
             self::SeatDeclined,
             self::BookingCancelled,
-            self::RemovedFromCommute,
             self::SeatOffered,
             self::CommutePausedSeatCancelled,
             self::CommuteDeletedSeatCancelled,

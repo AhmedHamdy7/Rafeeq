@@ -79,10 +79,6 @@ return [
         'title' => 'Removed from a day',
         'body' => ':name removed you from :date.',
     ],
-    'removed_from_commute' => [
-        'title' => 'Removed from a commute',
-        'body' => ':name removed you from this commute (:days days).',
-    ],
     /*
      * 🔴 "First to accept gets it" is in the body on purpose. She is being told a race has started,
      * and a message that implied the seat was already hers would make losing it feel like it was
