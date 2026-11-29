@@ -40,6 +40,7 @@ use App\Livewire\Admin\Payments;
 use App\Livewire\Admin\ReplacementCars;
 use App\Livewire\Admin\ReportDetail;
 use App\Livewire\Admin\Reports;
+use App\Livewire\Admin\SafeStops;
 use App\Livewire\Admin\SafetyCases;
 use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Settlements;
@@ -171,6 +172,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('content', Content::class)->name('content');
         Route::get('system', System::class)->name('system');
         Route::get('app-versions', AppVersions::class)->name('app-versions');
+        Route::get('safe-stops', SafeStops::class)->name('safe-stops');
 
         Route::get('account', Account::class)->name('account');
 

@@ -228,7 +228,7 @@ Branch `feat/new-design`. Built 2026-11-29. One migration (`2026_11_30_100000_ad
 | P-22 evening check | **Done** | `bookings.attendance_answer` · `evening_check_sent_at`, `EveningCheckAction`, `attendance:evening-check` (every 15 min), `POST /bookings/{id}/attendance`, `POST /bookings/{id}/skip` (both `idempotent`) | `EveningCheckTest` |
 | P-23 leave now | **Done** | `LeaveNowReminders::riders` in `trips:send-reminders`, `leave_now_sent_at` | `DriveDayTest` |
 | P-24 live screens | **Done** | `amountToPayPiastres` (price + fee line + owed), `owedRidesPiastres`, `live.comingFromLabel` | `CashAndUnpaidRidesTest`, `LiveRideTest` |
-| P-25 / D-26 end early | **Done**; dashboard curation of safe stops left (see below) | `safe_stops` (Geo), `NextSafeStop`, `GET /bookings/{id}/end-early-preview`, `passenger_ended_early` carries the safe stop, price, `navigateUrl`, no reason | `LiveRideTest` |
+| P-25 / D-26 end early | **Done** | `safe_stops` (Geo), `NextSafeStop`, `GET /bookings/{id}/end-early-preview`, `passenger_ended_early` carries the safe stop, price, `navigateUrl`, no reason | `LiveRideTest` |
 | P-26 arrived | **Done** | `arrivedAt(Local)`, `arrivalDeltaMinutes`, `KeepRiding` (detail only) | `LiveRideTest` |
 | P-27 / D-23 running late | **Done** | `scheduled_trips.running_late_minutes`, `DeclareRunningLateAction`, `RunningLate`, preview + post, `runningLate` on the booking, free cancel → `EXITED_DUE_TO_DRIVER_DELAY` (`driver_running_late`) with the driver-late fee and no per-rider event | `DriveDayTest` |
 | P-28 cancel preview | **Done** | `PassengerFees::cancelTerms` (`freeUntil(Local)`, `percent`, `next`) | `LiveRideTest` |
@@ -240,6 +240,7 @@ Branch `feat/new-design`. Built 2026-11-29. One migration (`2026_11_30_100000_ad
 | D-24 can't come | **Done** | skip / cancel bumps the itinerary and the plan; `rider_cant_come_today` on the ride day | `DriveDayTest`, `EveningCheckTest` |
 | D-25 GPS drop-off, one End drive | **Done** | `DropoffGeofence` inside `RecordTripLocationAction` (one query per batch), End drive leaves on-board riders open, `CloseOpenDropOffsAction` in `trips:auto-finish` | `LiveRideTest` |
 | D-27 cash and unpaid | **Done** | `bookings.cash_status`, `TickCashAction`, `CashSummary`, `POST /trips/{trip}/cash`, `POST /bookings/{booking}/unpaid-report`; one-tap rating exists | `CashAndUnpaidRidesTest` |
+| P-25 safe stops on the dashboard | **Done** | Configuration → Safe stops (`/admin/safe-stops`, `SafeStops` Livewire page, `settings.manage`): list with search, add, edit, switch off, delete; writes through `ManageSafeStopAction`, audited as `safe_stop.create` · `update` · `delete`; lat/lng range and an existing `place_id` are validated (no other page checks a service area) | `Admin/SafeStopsTest` |
 | A-05 Live Activity | **Done** | `live_activities`, `LiveActivitySender` (FCM `apns.live_activity_token` / Android data, log in dev), `LiveActivities` throttle, `RefreshLiveActivities` job; register/end endpoints; ends on drop-off, cancel, no-show, end early, exit, completion | `LiveRideTest` |
 | A-06 quick replies | **Done** | `QuickReplies`, `lang/*/quick_replies.php`, `GET /chat/quick-replies`, `quickReplyKey` on messages | `LiveRideTest` |
 | BC-16 plate on the ride day | **Done** | `PlateDay` (also `/testing/clock/plate-day`), `vehicle.plateShownFrom` | `HomeScreenTest`, `LiveRideTest` |
@@ -286,8 +287,6 @@ Branch `feat/new-design`. Built 2026-11-29. One migration (`2026_11_30_100000_ad
 
 ### Left for later steps
 
-- **Dashboard page to curate `safe_stops`** (P-25 says staff curate them). The table, model and finder exist; rows can
-  be added by a seeder or tinker until the page exists.
 - Saved Home as the leave-now walk origin (P-04, step 5).
 - A-07 `target.card` for the new push types (step 5); A-08 groups for them (`evening_before`, `ride_day`, `drive_day`
   are listed in the README; categories are set today).

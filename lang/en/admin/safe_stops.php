@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'title' => 'Safe stops',
+    'sub' => 'Named exits and gates where a rider can get off early. The app offers the nearest one ahead of the car.',
+    'add' => 'Add a safe stop',
+    'edit' => 'Edit',
+    'delete' => 'Delete',
+    'confirm_delete' => 'Delete it',
+    'save' => 'Save',
+    'search' => 'Search by name',
+    'empty' => 'No safe stops yet.',
+    'label' => 'Name (English)',
+    'label_ar' => 'Name (Arabic)',
+    'lat' => 'Latitude',
+    'lng' => 'Longitude',
+    'point' => 'Point',
+    'place' => 'Place ID',
+    'place_hint' => 'Optional: the place this stop belongs to.',
+    'active' => 'Offered to riders',
+    'state' => 'State',
+    'on' => 'On',
+    'off' => 'Off',
+    'created' => 'Safe stop added.',
+    'updated' => 'Safe stop saved.',
+    'deleted' => 'Safe stop deleted.',
+];

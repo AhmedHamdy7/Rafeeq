@@ -103,6 +103,7 @@ final class Navigation
                 ['key' => 'settings', 'route' => 'admin.settings', 'icon' => 'settings', 'can' => AdminPermission::SettingsManage],
                 ['key' => 'content', 'route' => 'admin.content', 'icon' => 'file', 'can' => AdminPermission::SettingsManage],
                 ['key' => 'app_versions', 'route' => 'admin.app-versions', 'icon' => 'download', 'can' => AdminPermission::SettingsManage],
+                ['key' => 'safe_stops', 'route' => 'admin.safe-stops', 'icon' => 'route', 'can' => AdminPermission::SettingsManage],
                 ['key' => 'system', 'route' => 'admin.system', 'icon' => 'columns', 'can' => AdminPermission::SystemMaintain],
                 ['key' => 'queues', 'route' => 'horizon.index', 'icon' => 'columns', 'can' => AdminPermission::SystemMaintain],
                 ['key' => 'monitoring', 'route' => 'pulse', 'icon' => 'columns', 'can' => AdminPermission::SystemMaintain],

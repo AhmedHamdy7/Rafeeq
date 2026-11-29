@@ -51,6 +51,7 @@ return [
         'settings' => 'الإعدادات',
         'content' => 'المحتوى',
         'app_versions' => 'إصدارات التطبيق',
+        'safe_stops' => 'نقط النزول الآمنة',
         'system' => 'النظام',
         'queues' => 'الطوابير (Horizon)',
         'monitoring' => 'المراقبة (Pulse)',

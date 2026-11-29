@@ -51,6 +51,7 @@ return [
         'settings' => 'Settings',
         'content' => 'Content',
         'app_versions' => 'App versions',
+        'safe_stops' => 'Safe stops',
         'system' => 'System',
         'queues' => 'Queues (Horizon)',
         'monitoring' => 'Monitoring (Pulse)',
