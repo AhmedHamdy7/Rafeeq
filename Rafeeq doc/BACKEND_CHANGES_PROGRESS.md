@@ -370,8 +370,9 @@ and `a711e0a` (all reversible). Full suite: 3732 passed (MySQL, `RAFEEQ_RATE_LIM
 Branch `feat/new-design`. Built 2026-11-29 → 2026-12-02, commits `45cf70e` … `45569fd` (from `ab1a0d8`). New
 migrations under `2026_12_02_*` (places, recent searches, notification groups, profile photo, phone change, paper
 reminder stage, appeal reason code, `commute_vehicle_schedule` + `seat_moves`, `demand_trips` + commute sources,
-support chat, rejection codes, `demand_points`), all reversible. Full suite: 3802 passed, 0 failed (MySQL,
-`RAFEEQ_RATE_LIMITS=on RAFEEQ_DEV_OTP_CODE=`).
+support chat, rejection codes, `demand_points`), all reversible. Review fixes (2026-11-29, `392527a` … `81e3593`)
+add `2026_12_03_*` (one match score per search and day, read and corrected values on papers), reversible. Full suite
+after them: 3859 passed, 0 failed (MySQL, `RAFEEQ_RATE_LIMITS=on RAFEEQ_DEV_OTP_CODE=`).
 
 **Query budgets (BC-14, 0.4):** `/home` 11 queries, `/driver/home` 11, `/commutes/{id}/public` 6
 (were 39, 74 and about 40). The exceptions in `aggregateQueryBudget()` are gone: every aggregate is held to 12 and
@@ -393,7 +394,7 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 | P-03 recent searches, counts | **Done** | `RecentSearches`, `SearchCounts`, `SupplyVersion` | `RecentSearchCountsTest`, `RecentSearchTest` |
 | P-04 saved places, leave-now walk | **Done** | `UserPlace` CRUD, `PLACE_KIND_TAKEN`, `WalkOrigin` | `SavedPlacesTest` |
 | P-05 / P-05b / Q-2 some dates | **Done** | `dates[]`, `TOO_MANY_DATES`, seat request with `dates` | `SearchCardsTest`, `SomeDatesRequestTest` |
-| P-06 result fit, live preview | **Done** | `SearchFit`, `GET /search/commutes/preview` | `SearchCardsTest` |
+| P-06 result fit, live preview | **Done** | `SearchFit`, `GET /search/commutes/preview`, `SearchOfferGraph`; `GET /search/commutes` runs the same queries for 1 and 10 results, at most 12 | `SearchCardsTest`, `SearchQueryBudgetTest` |
 | P-07 nearest alternative | **Done** | `NearestAlternative` | `SearchCardsTest` |
 | P-08 idempotent watches | **Done** | demand `state`/`ended_at`, ride → watch, `match_found` with criteria | `CommuteDemandTest`, `CommuteDemandGapsTest` |
 | P-33 Rides tab | **Done** | `RidesOverview`, `GET /rides/overview`, ETag | `RidesOverviewTest` |
@@ -411,9 +412,9 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 | D-02 "Where do you drive" | **Done** | From = saved Home (`GET /me/places`); `tripsRidersNeedCount` | `TripsRidersNeedTest` |
 | D-04 road pickups | **Done** | `demand_points`, `RefreshDemandPoints` (unique 60 s, on demand change), `RoadPickups`, `GET /commutes/{id}/road-pickups` | `RoadPickupsTest` (≤ 6 detour calls, counting engine) |
 | D-05 verify only | **Checked** | trips `awaiting_verification` go live on `driver_verified` | `OneSetupTest` green |
-| D-06 drafts | **Done** | `stepsDone`/`stepsTotal` and `missing[]` on `GET /commutes`; start over = `DELETE` with `meta.undo` | `CreateCommuteGapsTest` |
-| D-07 four items | **Done (photos not required)** | `groups[]` on `GET /driver/verification`, car photo slots, `editable`, `expectedHours`; auto-submit (existing) | `VerificationGroupsTest` |
-| D-08 read papers | **Done (no provider)** | `DocumentReader` + `NullDocumentReader`, `PaperRead`, `POST /driver/documents/read`, `DOCUMENT_EXPIRED` (also on upload) | `DocumentReadTest` |
+| D-06 drafts | **Done** | `stepsDone`/`stepsTotal` and `missing[]` on `GET /commutes`; start over = `DELETE` with `meta.undo`; the server fills the new draft from saved Home and Work (`PrefillDraftRouteAction`) | `CreateCommuteGapsTest` |
+| D-07 four items | **Done** | `groups[]` on `GET /driver/verification`; all four car photos are required to submit and count as the fourth item; `completed`/`of` count the four items; auto-submit on the last missing item | `VerificationGroupsTest`, `DriverApplicationAutoSubmitTest` |
+| D-08 read papers | **Done** | `DocumentReader` + `GoogleVisionDocumentReader` (null without a key), `PaperTextParser`, `POST /driver/documents/read` (3 s), `RereadPaper` on the queue, `declared*` on both uploads, both values on the dashboard, `seatsOnLicence`/`seatsOffered`, `ApproveCarLicenceAction` (plate), `AutoApproveCarRenewalAction` | `PaperTextParserTest`, `GoogleVisionDocumentReaderTest`, `DocumentReadTest`, `PaperReadingTest` |
 | D-09 why refused | **Done** | `rejection_code`/`rejection_side`, `RejectionCode`, `rejection {reason, reasonCode, side, canRetake, talkToUs}`; dashboard pickers | `VerificationGroupsTest` |
 | D-10 demand count | **Done** | `demandCount` on road demand and the checking card | `TripsRidersNeedTest` |
 | D-11 road demand | **Done** | `RoadDemand`, `GET /commutes/{id}/road-demand` | `TripsRidersNeedTest` |
@@ -454,19 +455,39 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 11. **Pickup points (D-04):** a demand counts only when its start is within `geo.near_label_metres` of a public place;
     the point is the place, never the rider. The table is rebuilt whole by a unique job (60 s) on any demand change
     and by `demand:build-trips`. `tooFar` uses the minutes cap and minutes × 500 m against the metres cap.
-12. **D-07:** the four items are a view (`groups[]`) over the existing five checks; `items[]` stays for older apps.
-    Car photos are four `vehicle_documents` types; they are shown but not required to submit.
-    `editableUntil` is `null` (editable until he submits).
-13. **D-08:** no OCR provider, so the null reader returns empty fields and confidence 0; renewal auto-approve
-    (`verification.auto_approve_confidence_percent`) never triggers until a provider is bound.
+12. **D-07:** the four items are a view (`groups[]`) over the existing five checks; `items[]` stays. Car photos are
+    four `vehicle_documents` types. The requirement lives only in `DriverApplicationChecklist` (owner, 2026-11-29: no
+    table rule, so it can be lifted without a schema change). `completed`/`of` count the four items. A driver approved
+    before this reads `car_photos: missing` and stays verified. A replacement car doesn't need the photos (the rule is
+    on submitting the application). `editableUntil` is `null` (editable until he submits).
+13. **D-08 reader:** the fast read is `TEXT_DETECTION` (3 s), the queued re-read `DOCUMENT_TEXT_DETECTION` with Arabic
+    and English hints (30 s, 3 tries). Both get the image with its metadata stripped. Confidence is Vision's average
+    block confidence, and 0 when nothing was understood. Reads are limited to 60 an hour per driver. What was read and
+    what he typed are encrypted and destroyed with the file.
 14. **D-09:** staff pick the reason code (default `other`) and the side on the dashboard; `talkToUs` is
     `name_mismatch`.
 15. **Support chat:** read with `ticket.view`, reply with `ticket.resolve`; every reply and image opening is audited.
 16. **Last payment method:** the method of her latest payment with a method comes first; then the staff order.
+17. **D-08 values:** the order is his `declared*`, then the queued read. The reviewer sees both and can type the plate
+    riders will see. A plate that another car has refuses the approval (`DRIVER_DUPLICATE_DETECTED`). A car paper with
+    no end date takes the declared or read one at approval.
+18. **D-08 / D-35 renewals:** only the car licence has a renewal upload, so only it is approved by itself, when all of
+    these hold: every side uploaded again; every re-read in and at least the confidence setting; the end date in the
+    future and later than the approved one (none approved: a person checks); plate equal to the car's; every part of
+    the account name printed; make, model and colour equal where read; seats read not fewer than the approved seats;
+    no `declared*` disagreeing with the read. Anything else goes to the reviewer. An Arabic paper against a Latin
+    account name or make therefore goes to the reviewer.
+19. **D-08 seats:** "raise it to 4 once approved" is the existing seats change, capped by the reviewer's
+    `approvedSeats`. The dashboard shows the licence's seats beside that field; they don't cap the reviewer.
+20. **D-06:** every new draft from `POST /commutes` starts from Home → Work (Work → Home for a way back), which covers
+    Start over without the server having to remember that one happened. Home and Work within 200 m fill nothing.
+21. **Search budget:** measured as the other aggregates are, with the 60 s offer snapshots warm: 11 queries for a first
+    search, 10 repeated, for 1 and for 10 results; 23 with every cache empty, also the same for both. `CommuteSnapshot`
+    now carries the linked return. `match_scores` is unique per search and day and written in one statement. Search
+    ends without a label are named from the cached public places (the nearest within 500 m).
 
 ### Deviations
 
-- `GET /search/commutes` itself was not reduced in queries (not one of the three named aggregates).
 - The last two groups of work were committed as two larger commits rather than one per item, because the guide,
   routes and OpenAPI list were shared by every item.
 - Two older tests were rewritten to the D-36 rule (a smaller car caps the trip's seats when nobody loses one):
@@ -477,9 +498,9 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 
 ### Left for later
 
-- D-08: a real reading provider (cloud OCR on a 3 s budget plus a slower queued re-read), `declared*` fields with the
-  upload, `seatsOnLicence`/`seatsOffered`, and the plate read becoming the plate riders see.
-- D-07: making car photos required to submit, once the apps send them.
-- D-06: pre-filling a new draft from his saved Home and Work on the server (the app fills it from `GET /me/places`).
+- D-07: the driver app must upload all four car photos before this reaches staging or production; without them no new
+  application can be submitted.
+- D-08: set `GOOGLE_VISION_API_KEY` on the servers (`DEPLOYMENT.md` §7). The parser is tested on sample text only;
+  check it on real Egyptian papers before relying on auto-approval.
 - D-04: drag-the-line via points and "Change" on Home or Work redrawing are the existing `PUT /commutes/{id}/route`;
   no new call.
