@@ -7,8 +7,10 @@ use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Driver\Enums\VehicleTier;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\RideDaySettings;
 use Database\Factories\ScheduledTripFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -105,6 +107,24 @@ class ScheduledTrip extends Model
             'leave_reminder_sent_at' => 'datetime',
             'drive_tomorrow_sent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeStillToDrive(Builder $query): Builder
+    {
+        $now = now();
+        $departure = $query->qualifyColumn('departure_at');
+        $late = $query->qualifyColumn('running_late_minutes');
+
+        return $query->where(fn (Builder $ahead) => $ahead
+            ->where($departure, '>', $now)
+            ->orWhere(fn (Builder $running) => $running
+                ->where($late, '>', 0)
+                ->where($departure, '>', $now->copy()->subMinutes(RideDaySettings::runningLateMaxMinutes()))
+                ->whereRaw("TIMESTAMPADD(MINUTE, {$late}, {$departure}) > ?", [$now])));
     }
 
     public function commuteOffer(): BelongsTo

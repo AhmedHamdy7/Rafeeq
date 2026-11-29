@@ -213,7 +213,7 @@ final readonly class ChangeCommuteStatusAction
         $ids = ScheduledTrip::query()
             ->where('commute_offer_id', $offer->id)
             ->where('status', ScheduledTripStatus::Scheduled->value)
-            ->where('departure_at', '>', now())
+            ->stillToDrive()
             ->orderBy('id')
             ->pluck('id')
             ->map(fn ($id): string => (string) $id)

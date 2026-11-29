@@ -153,7 +153,7 @@ final readonly class DisplaceConfirmedBookingsAction
             ->whereIn('scheduled_trip_id', ScheduledTrip::query()
                 ->where('commute_offer_id', $offer->getKey())
                 ->where('status', ScheduledTripStatus::Scheduled->value)
-                ->where('departure_at', '>', now())
+                ->stillToDrive()
                 ->when($fromDate !== null, fn ($trips) => $trips->whereDate('trip_date', '>=', $fromDate))
                 ->select('id'))
             // Confirmed only. A trial is a flag on a confirmed booking rather than a status, so it

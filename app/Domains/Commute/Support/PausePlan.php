@@ -29,7 +29,7 @@ final readonly class PausePlan
         $trips = ScheduledTrip::query()
             ->whereIn('commute_offer_id', $pair->ids())
             ->where('status', ScheduledTripStatus::Scheduled->value)
-            ->where('departure_at', '>', now())
+            ->stillToDrive()
             ->whereDate('trip_date', '>=', $from)
             ->with(['bookings' => fn ($query) => $query->where('status', BookingStatus::Confirmed->value)->with('passenger')->orderBy('id')])
             ->orderBy('trip_date')

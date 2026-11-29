@@ -463,9 +463,8 @@ final readonly class CancelBookingAction
 
             FeeLines::refresh($booking->passenger_user_id);
 
-            if ((int) $booking->owed_rides_piastres > 0) {
-                OwedRides::refresh((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);
-            }
+            Booking::query()->whereKey($booking->getKey())->where('owed_rides_piastres', '!=', 0)->update(['owed_rides_piastres' => 0]);
+            OwedRides::refreshIfOwing((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);
 
             /*
              * 🔴 Announced on the day's channel, in this transaction.

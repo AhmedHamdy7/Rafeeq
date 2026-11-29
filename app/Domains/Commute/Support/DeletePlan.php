@@ -29,7 +29,7 @@ final readonly class DeletePlan
         $trips = ScheduledTrip::query()
             ->whereIn('commute_offer_id', $pair->ids())
             ->where('status', ScheduledTripStatus::Scheduled->value)
-            ->where('departure_at', '>', now())
+            ->stillToDrive()
             ->whereHas('bookings', fn ($query) => $query->where('status', BookingStatus::Confirmed->value))
             ->with(['bookings' => fn ($query) => $query->where('status', BookingStatus::Confirmed->value)->with('passenger')->orderBy('id')])
             ->orderBy('departure_at')

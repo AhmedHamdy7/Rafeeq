@@ -15,7 +15,10 @@ use App\Domains\Group\Actions\AddMemberToGroupAction;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Outbox\Models\OutboxEvent;
+use App\Domains\Payment\Enums\UnpaidRideStatus;
 use App\Domains\Payment\Models\DebtEntry;
+use App\Domains\Payment\Models\UnpaidRide;
+use App\Domains\Payment\Support\OwedRides;
 use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\ValueObjects\DaysMask;
@@ -209,4 +212,19 @@ it('no longer serves the replacement offer', function () {
     test()->withToken($this->driverToken)
         ->postJson("/api/v1/driver/bookings/{$booking->id}/replacement-offer", ['seatRequestId' => $this->hana->id])
         ->assertNotFound();
+});
+
+it('moves an owed ride off her swapped-out booking', function () {
+    $ride = UnpaidRide::factory()->create(['booking_id' => Booking::query()->where('passenger_user_id', $this->sara->id)->orderBy('id')->value('id')]);
+    OwedRides::refresh((string) $this->sara->id, (string) $this->driver->id);
+
+    expect($ride->fresh()->settle_booking_id)->not->toBeNull();
+
+    postSwap()->assertStatus(201);
+    CommuteSwap::query()->update(['applies_at' => now()->subMinute()]);
+    test()->artisan('swaps:apply-due')->assertExitCode(0);
+
+    expect($ride->fresh()->settle_booking_id)->toBeNull()
+        ->and($ride->fresh()->status)->toBe(UnpaidRideStatus::Open)
+        ->and((int) Booking::query()->where('passenger_user_id', $this->sara->id)->sum('owed_rides_piastres'))->toBe(0);
 });

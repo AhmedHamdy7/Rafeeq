@@ -18,6 +18,7 @@ use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Group\Models\GroupMember;
+use App\Domains\Payment\Support\OwedRides;
 use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
 use Illuminate\Support\Facades\DB;
@@ -95,6 +96,7 @@ final readonly class ApplyDueSwapsAction
                     'cancelled_reason' => CancelCode::SwappedOut->value,
                     'cancel_code' => CancelCode::SwappedOut->value,
                     'cancellation_fee_piastres' => 0,
+                    'owed_rides_piastres' => 0,
                 ])->save();
 
                 $seats = max($seats, (int) $booking->seats_reserved);
@@ -112,6 +114,10 @@ final readonly class ApplyDueSwapsAction
 
                 $changes->add((string) $swap->out_user_id, CardKind::Booking, (string) $booking->getKey())
                     ->add((string) $booking->driver_profile_id, CardKind::Booking, (string) $booking->getKey());
+            }
+
+            if ($bookings->isNotEmpty()) {
+                OwedRides::refreshIfOwing((string) $swap->out_user_id, (string) $bookings->first()->driver_profile_id);
             }
 
             $this->stopTheOutRider($swap);
