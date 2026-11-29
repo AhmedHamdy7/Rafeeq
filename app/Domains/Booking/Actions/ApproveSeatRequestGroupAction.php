@@ -6,9 +6,11 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\AutoBookSuggestion;
 use App\Domains\Booking\Support\RequestGroup;
 use App\Domains\Booking\Support\SeatGroupApproval;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Models\User;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Undo\Enums\UndoableAction;
@@ -88,7 +90,7 @@ final readonly class ApproveSeatRequestGroupAction
                 'status' => $leg->status->value,
                 'respondedBy' => $leg->responded_by,
                 'respondedAt' => $leg->responded_at?->toIso8601String(),
-                'waitlistPosition' => $leg->waitlist_position,
+                'waitingWeekdays' => array_map(fn (Weekday $day): string => $day->value, WaitingList::weekdays($leg)),
                 'groupExisted' => $group !== null,
                 'member' => $member?->only(['id', 'role', 'status', 'committed_days_mask', 'left_at', 'notice_given_at']),
             ];

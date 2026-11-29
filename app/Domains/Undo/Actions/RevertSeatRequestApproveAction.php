@@ -6,11 +6,13 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Booking\Support\WaitingList;
 use App\Domains\Card\Support\UserState;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Payment\Support\FeeLines;
+use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
@@ -69,9 +71,11 @@ final readonly class RevertSeatRequestApproveAction implements RevertsAction
                 'status' => $leg['status'],
                 'responded_by' => $leg['respondedBy'],
                 'responded_at' => $leg['respondedAt'],
-                'waitlist_position' => $leg['waitlistPosition'],
                 'ended_at' => null,
             ])->save();
+
+            WaitingList::leave($request);
+            WaitingList::join($request, array_map(fn (string $day): Weekday => Weekday::from($day), $leg['waitingWeekdays'] ?? []));
 
             FeeLines::refresh((string) $request->passenger_user_id);
             $users[] = (string) $request->passenger_user_id;
