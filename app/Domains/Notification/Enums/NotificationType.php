@@ -677,7 +677,9 @@ enum NotificationType: string
             self::LateBoardingWarning, self::MissedCommitmentWarning, self::AppealApproved, self::AppealDeclined,
             self::CouponIssued, self::RidingSuspendedForDebt => NotificationGroup::FeesWarnings,
 
-            self::Announcement, self::AppUpdate, self::CampaignService, self::CampaignMarketing => NotificationGroup::News,
+            self::CampaignService => NotificationGroup::Reminders,
+
+            self::Announcement, self::AppUpdate, self::CampaignMarketing => NotificationGroup::News,
 
             self::SeatRequested, self::WaitlistApplicationReceived, self::RiderAutoBooked,
             self::PickupChangeRequested => NotificationGroup::NewRequests,

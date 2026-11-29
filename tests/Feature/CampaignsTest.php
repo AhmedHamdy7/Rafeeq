@@ -9,10 +9,14 @@ use App\Domains\Campaign\Models\CampaignDelivery;
 use App\Domains\Campaign\Support\CampaignRunner;
 use App\Domains\Identity\Models\Device;
 use App\Domains\Identity\Models\User;
+use App\Domains\Notification\Jobs\DeliverPushNotification;
 use App\Domains\Notification\Models\Notification;
+use App\Domains\Notification\Models\NotificationPreference;
+use App\Domains\Outbox\Models\OutboxEvent;
 use App\Livewire\Admin\Campaigns as CampaignsPage;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 /**
@@ -176,3 +180,41 @@ it('belongs to the super admin', function (AdminRole $role) {
 
     Livewire::test(CampaignsPage::class)->assertForbidden();
 })->with([AdminRole::Operations, AdminRole::Support, AdminRole::Finance]);
+
+it('alerts phones with a service campaign unless she turned reminders off', function () {
+    Queue::fake([DeliverPushNotification::class]);
+    $willing = Device::factory()->create(['push_token' => 'token-willing'])->user;
+    $unwilling = Device::factory()->create(['push_token' => 'token-unwilling'])->user;
+    NotificationPreference::query()->create(['user_id' => $unwilling->id, 'group_key' => 'reminders', 'enabled' => false]);
+    Campaign::factory()->create();
+
+    app(CampaignRunner::class)->runDue(cairo('2026-11-28 12:00'));
+
+    expect(Notification::query()->where('type', 'campaign_service')->where('channel', 'push')->pluck('user_id')->all())->toBe([$willing->id])
+        ->and(campaignInbox())->toBe(2);
+});
+
+it('sends a marketing campaign to those who turned news on', function () {
+    Queue::fake([DeliverPushNotification::class]);
+    $user = Device::factory()->create(['push_token' => 'token-news'])->user;
+    NotificationPreference::query()->create(['user_id' => $user->id, 'group_key' => 'news', 'enabled' => true]);
+    Campaign::factory()->create(['purpose' => 'marketing']);
+
+    app(CampaignRunner::class)->runDue(cairo('2026-11-28 12:00'));
+
+    expect(campaignInbox('campaign_marketing'))->toBe(1)
+        ->and(Notification::query()->where('type', 'campaign_marketing')->where('channel', 'push')->count())->toBe(1);
+});
+
+it('links each delivery to its inbox row through the outbox, so reads are counted', function () {
+    User::factory()->create();
+    $campaign = Campaign::factory()->create();
+
+    app(CampaignRunner::class)->runDue(cairo('2026-11-28 12:00'));
+
+    $delivery = CampaignDelivery::query()->sole();
+
+    expect($delivery->notification_id)->toBe(Notification::query()->where('type', 'campaign_service')->sole()->id)
+        ->and(OutboxEvent::query()->where('dedupe_key', "campaign:{$delivery->id}")->exists())->toBeTrue()
+        ->and($campaign->refresh()->sent_count)->toBe(1);
+});

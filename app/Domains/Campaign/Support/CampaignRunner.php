@@ -4,16 +4,20 @@ namespace App\Domains\Campaign\Support;
 
 use App\Domains\Admin\Jobs\DeliverAnnouncement;
 use App\Domains\Campaign\Enums\CampaignKind;
+use App\Domains\Campaign\Enums\CampaignPurpose;
 use App\Domains\Campaign\Enums\CampaignTrigger;
 use App\Domains\Campaign\Models\Campaign;
 use App\Domains\Campaign\Models\CampaignDelivery;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Identity\Enums\AccountStatus;
 use App\Domains\Identity\Models\User;
+use App\Domains\Notification\Enums\NotificationGroup;
+use App\Domains\Notification\Models\Notification;
+use App\Domains\Notification\Support\NotificationPreferences;
 use App\Domains\Notification\Support\Notifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -195,26 +199,35 @@ final class CampaignRunner
             User::query()->whereKey($chunk)->orderBy('id')->get()->each(function (User $user) use ($campaign, $runKey, $type, &$reached): void {
                 // Claim first: the unique index turns a second attempt into a no-op.
                 try {
-                    $delivery = CampaignDelivery::query()->create([
-                        'campaign_id' => $campaign->id,
-                        'user_id' => $user->id,
-                        'run_key' => $runKey,
-                    ]);
-                } catch (QueryException) {
+                    DB::transaction(function () use ($campaign, $user, $runKey, $type): void {
+                        $wanted = $campaign->purpose !== CampaignPurpose::Marketing
+                            || NotificationPreferences::enabled($user, NotificationGroup::News);
+
+                        $delivery = CampaignDelivery::query()->create([
+                            'campaign_id' => $campaign->id,
+                            'user_id' => $user->id,
+                            'run_key' => $runKey,
+                            'notification_id' => $wanted ? (new Notification)->newUniqueId() : null,
+                        ]);
+
+                        if (! $wanted) {
+                            return;
+                        }
+
+                        $arabic = ($user->preferred_language ?: config('app.locale')) === 'ar';
+
+                        Notifier::send($user, $type, params: [
+                            'title' => $arabic ? $campaign->title_ar : $campaign->title_en,
+                            'body' => $arabic ? $campaign->body_ar : $campaign->body_en,
+                        ], data: array_filter([
+                            'campaignId' => (string) $campaign->id,
+                            'link' => (string) $campaign->link,
+                        ]), quiet: ! $campaign->push, dedupeKey: "campaign:{$delivery->id}", inboxId: $delivery->notification_id);
+                    });
+                } catch (UniqueConstraintViolationException) {
                     return;
                 }
 
-                $arabic = ($user->preferred_language ?: config('app.locale')) === 'ar';
-
-                $inbox = Notifier::send($user, $type, params: [
-                    'title' => $arabic ? $campaign->title_ar : $campaign->title_en,
-                    'body' => $arabic ? $campaign->body_ar : $campaign->body_en,
-                ], data: array_filter([
-                    'campaignId' => (string) $campaign->id,
-                    'link' => (string) $campaign->link,
-                ]), quiet: ! $campaign->push);
-
-                $delivery->forceFill(['notification_id' => $inbox?->id])->save();
                 $reached++;
             });
         }

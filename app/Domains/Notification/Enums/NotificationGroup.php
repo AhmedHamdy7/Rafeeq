@@ -10,6 +10,7 @@ enum NotificationGroup: string
     case WatchedRoutes = 'watched_routes';
     case Messages = 'messages';
     case FeesWarnings = 'fees_warnings';
+    case Reminders = 'reminders';
     case News = 'news';
     case DriveDay = 'drive_day';
     case NewRequests = 'new_requests';
@@ -20,11 +21,11 @@ enum NotificationGroup: string
     case InboxOnly = 'inbox_only';
 
     public const array PASSENGER = [
-        self::RideDay, self::EveningBefore, self::DriverAnswers, self::WatchedRoutes, self::Messages, self::FeesWarnings, self::News,
+        self::RideDay, self::EveningBefore, self::DriverAnswers, self::WatchedRoutes, self::Messages, self::FeesWarnings, self::Reminders, self::News,
     ];
 
     public const array DRIVER = [
-        self::DriveDay, self::EveningBefore, self::NewRequests, self::RidersAnswers, self::Messages, self::YugoFee, self::Papers, self::News,
+        self::DriveDay, self::EveningBefore, self::NewRequests, self::RidersAnswers, self::Messages, self::YugoFee, self::Papers, self::Reminders, self::News,
     ];
 
     public function isLocked(): bool

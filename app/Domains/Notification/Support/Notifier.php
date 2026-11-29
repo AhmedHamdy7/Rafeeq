@@ -78,7 +78,7 @@ final class Notifier
      * @param  array<string, string|int>  $params
      * @param  array<string, string>  $data
      */
-    public static function send(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null, ?string $dedupeKey = null): void
+    public static function send(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null, ?string $dedupeKey = null, ?string $inboxId = null): void
     {
         Outbox::record(
             OutboxEventType::Notification,
@@ -90,6 +90,7 @@ final class Notifier
                 'data' => array_map('strval', $data),
                 'quiet' => $quiet,
                 'wording' => $wording,
+                'inboxId' => $inboxId,
             ],
             $dedupeKey,
         );
@@ -114,6 +115,7 @@ final class Notifier
             (array) ($payload['data'] ?? []),
             (bool) ($payload['quiet'] ?? false),
             isset($payload['wording']) ? (string) $payload['wording'] : null,
+            isset($payload['inboxId']) ? (string) $payload['inboxId'] : null,
         );
     }
 
@@ -121,7 +123,7 @@ final class Notifier
      * @param  array<string, string|int>  $params
      * @param  array<string, string>  $data
      */
-    public static function deliverTo(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null): ?Notification
+    public static function deliverTo(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null, ?string $inboxId = null): ?Notification
     {
         $locale = $user->preferred_language ?: config('app.locale');
         $key = $wording ?? $type->value;
@@ -131,7 +133,7 @@ final class Notifier
         $data = array_map('strval', $data);
         $data = self::withDirection($data);
 
-        $inbox = self::row($user, $type, NotificationChannel::InApp, $title, $body, $data);
+        $inbox = self::row($user, $type, NotificationChannel::InApp, $title, $body, $data, $inboxId);
         $inbox->forceFill(['sent_at' => now()])->save();
         UserState::bump([(string) $user->id]);
 
@@ -154,9 +156,9 @@ final class Notifier
     /**
      * @param  array<string, string>  $data
      */
-    private static function row(User $user, NotificationType $type, NotificationChannel $channel, string $title, string $body, array $data): Notification
+    private static function row(User $user, NotificationType $type, NotificationChannel $channel, string $title, string $body, array $data, ?string $id = null): Notification
     {
-        return Notification::query()->create([
+        $row = new Notification([
             'user_id' => $user->id,
             'type' => $type->value,
             'title' => $title,
@@ -165,5 +167,13 @@ final class Notifier
             'channel' => $channel->value,
             'category' => $type->category()->value,
         ]);
+
+        if ($id !== null) {
+            $row->forceFill(['id' => $id]);
+        }
+
+        $row->save();
+
+        return $row;
     }
 }

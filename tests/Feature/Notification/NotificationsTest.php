@@ -221,8 +221,8 @@ it('starts with every group on except news, and locks the must-haves (A-08)', fu
     $rider = collect($sections['passenger']['groups'])->keyBy('key');
     $driver = collect($sections['driver']['groups'])->keyBy('key');
 
-    expect($rider->keys()->all())->toBe(['ride_day', 'evening_before', 'driver_answers', 'watched_routes', 'messages', 'fees_warnings', 'news'])
-        ->and($driver->keys()->all())->toBe(['drive_day', 'evening_before', 'new_requests', 'riders_answers', 'messages', 'yugo_fee', 'papers', 'news'])
+    expect($rider->keys()->all())->toBe(['ride_day', 'evening_before', 'driver_answers', 'watched_routes', 'messages', 'fees_warnings', 'reminders', 'news'])
+        ->and($driver->keys()->all())->toBe(['drive_day', 'evening_before', 'new_requests', 'riders_answers', 'messages', 'yugo_fee', 'papers', 'reminders', 'news'])
         ->and($rider['driver_answers']['enabled'])->toBeTrue()
         ->and($rider['news']['enabled'])->toBeFalse()
         ->and($rider['ride_day']['locked'])->toBeTrue()
