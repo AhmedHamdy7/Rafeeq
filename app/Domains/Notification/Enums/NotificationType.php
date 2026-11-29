@@ -490,6 +490,13 @@ enum NotificationType: string
     case UnpaidReported = 'unpaid_reported';
 
     case UnpaidDisputeDecided = 'unpaid_dispute_decided';
+    case SeatRequestSent = 'seat_request_sent';
+    case SeatMoved = 'seat_moved';
+    case TripLiveForYou = 'trip_live_for_you';
+    case WayBackLiveForYou = 'way_back_live_for_you';
+    case TripRidersNeedNearYou = 'trip_riders_need_near_you';
+    case SupportReply = 'support_reply';
+    case PaperRenewed = 'paper_renewed';
 
     public function category(): NotificationCategory
     {
@@ -522,6 +529,15 @@ enum NotificationType: string
             self::CouponIssued,
             self::UnpaidReported,
             self::UnpaidDisputeDecided => NotificationCategory::Payment,
+
+            self::SeatRequestSent,
+            self::SeatMoved,
+            self::TripLiveForYou,
+            self::WayBackLiveForYou,
+            self::TripRidersNeedNearYou => NotificationCategory::Booking,
+
+            self::SupportReply,
+            self::PaperRenewed => NotificationCategory::Safety,
 
             self::SeatRequested,
             self::WaitlistApplicationReceived,
@@ -616,6 +632,63 @@ enum NotificationType: string
             self::Announcement => NotificationCategory::Trip,
             // Like service news: an out-of-date app is what stops her trips working.
             self::AppUpdate => NotificationCategory::Trip,
+        };
+    }
+
+    public function group(): NotificationGroup
+    {
+        return match ($this) {
+            self::EveningCheck, self::DriveTomorrow => NotificationGroup::EveningBefore,
+
+            self::PickupSuggested, self::SeatOffered, self::SeatApproved, self::SeatApprovedPartly, self::SeatDeclined,
+            self::SeatRequestExpired, self::TimeChangeReceived, self::TimeChangeReminder, self::TimeChangeApplied,
+            self::TimeChangeLeft, self::WaitlistTermsChanged, self::RemovedFromWaitlist, self::RideRulesChanged,
+            self::SeatsOfferedByDriver, self::DepartureTimeChanged, self::PickupMovedEarlier, self::PickupTimeChanged,
+            self::PickupChangeApproved, self::PickupChangeAlternative, self::PickupChangeRejected, self::PickupChangeExpired,
+            self::WaitlistedCommuteEnded => NotificationGroup::DriverAnswers,
+
+            self::LeaveNow, self::DriverRunningLate, self::TripStarted, self::DriverHeadingToYou, self::DriverArrived,
+            self::TripStartsInHour, self::SeatSwappedOut, self::SeatMoved, self::CommuteDeletedSeatCancelled,
+            self::CommutePausing, self::CommutePauseCancelled, self::CommuteResumedSeatBack, self::VehicleChanging,
+            self::TripDayCancelled, self::TripDayCancelledByPlatform, self::BookingCancelled, self::ActiveTripCancelled,
+            self::ActiveTripCancelledAboard, self::CommutePausedSeatCancelled, self::VehicleReplacedSeatCancelled,
+            self::CommuteDayExpired, self::EarlyDropCheck, self::RatingDue, self::RatingReminder,
+            self::CommuteArchived => NotificationGroup::RideDay,
+
+            self::MatchFound, self::TripLiveForYou, self::WayBackLiveForYou => NotificationGroup::WatchedRoutes,
+
+            self::ChatMessage, self::SupportReply, self::RatingReceived => NotificationGroup::Messages,
+
+            self::UnpaidReported, self::UnpaidDisputeDecided, self::NoShowDisputeDecided, self::LateCancelFee,
+            self::LateCancelFeeCharged, self::LateCancelFeeWaived, self::NoShowFee, self::LateBoardingFee,
+            self::LateBoardingWarning, self::MissedCommitmentWarning, self::AppealApproved, self::AppealDeclined,
+            self::CouponIssued, self::RidingSuspendedForDebt => NotificationGroup::FeesWarnings,
+
+            self::Announcement, self::AppUpdate => NotificationGroup::News,
+
+            self::SeatRequested, self::WaitlistApplicationReceived, self::RiderAutoBooked,
+            self::PickupChangeRequested => NotificationGroup::NewRequests,
+
+            self::SeatCounterofferAnswered, self::SwapOfferTaken, self::TimeChangeAnswered, self::PickupChangeAlternativeAccepted,
+            self::PickupChangeAlternativeDeclined, self::PickupChangeExpiredForDriver => NotificationGroup::RidersAnswers,
+
+            self::LeaveNowDriver, self::PassengerEndedEarly, self::PassengerExitedDriverDelay, self::RiderCantComeToday,
+            self::BookingMade, self::CommuteNotStartedReminder, self::CommuteNotStartedWarning, self::CommuteStillNotStarted,
+            self::TripStartsSoon, self::RatingDueRiders => NotificationGroup::DriveDay,
+
+            self::DebtDueTomorrow, self::DebtOverdue, self::DebtLateFeeAdded, self::DebtSuspensionWarning,
+            self::DebtPaymentConfirmed, self::DebtPaymentRejected, self::DrivingSuspendedForDebt, self::DriverCancelFee,
+            self::DriverEndedTripFee, self::DriverNoShowFee, self::DriverLateFee => NotificationGroup::YugoFee,
+
+            self::DriverItemExpiring, self::PaperRenewed, self::DriverLicenceExpired, self::VehicleRegistrationExpired,
+            self::DriverItemApproved, self::DriverItemRejected, self::DriverVerified, self::DriverDocumentsRejected,
+            self::VehicleSuspended, self::VehicleReinstated => NotificationGroup::Papers,
+
+            self::SeatRequestSent, self::TripRidersNeedNearYou => NotificationGroup::InboxOnly,
+
+            self::SosPickedUp, self::ReportResolved, self::ReportClosed, self::AccountOnHold, self::AccountReinstated,
+            self::StaffMessage, self::LiveTripAutoShared, self::LiveTripAutoShareFailed,
+            self::DriverSuspended => NotificationGroup::Safety,
         };
     }
 }

@@ -5616,6 +5616,8 @@ hold must still be able to read the notice that says so.
 |---|---|
 | `type` | What happened — **route on this**. Every value is in the table below. **Expect new values**; show an unknown one as a plain message. |
 | `category` | `booking` · `payment` · `trip` · `safety` · `marketing`. |
+| `group` | The preference group of the type (A-08), or `inbox_only` / `safety`. |
+| `target` | **A-07:** `{kind, id, card}` — the request, booking, seat offer, change proposal, drive or watched route the row is about, with its card **as it is now** (1.15): "Nour suggests a new pickup" reads Needs you until answered, then Booked. `card` is `null` when the target was deleted; `target` is `null` for rows about no such thing (news, safety). Loaded with one query per kind for the page. |
 | `title` / `body` | **Already in the member's language** — rendered when the message was sent, and stored as written. Show them as they are. Every type's `body` is a full sentence on its own and names who or what it is about (the driver or passenger, the day), so the inbox row can show `body` alone. Never empty: `announcement` and `staff_message` bodies are required on the dashboard. They never contain a phone number, an address or a full name: a push body appears on a lock screen. |
 | `data` | Ids for the screen to open: `seatRequestId`, `commuteId`, `tripId`, `sosId`, `incidentId`. Never names. |
 | `isRead` / `readAt` / `createdAt` | |
@@ -5630,6 +5632,12 @@ hold must still be able to read the notice that says so.
 | `type` | To | Open | `data` |
 |---|---|---|---|
 | `seat_requested` | driver | the request card | `seatRequestId`, `kind` (`seat_request`) |
+| `seat_request_sent` | passenger, **inbox only** (P-35) | her request | `seatRequestId`, `commuteId` (+ `requestGroupId`) |
+| `seat_moved` | passenger moved to another weekday by a car change (D-36) | her booking; **Keep my day** declines the move (D-36) | `bookingId`, `commuteId`, `fromWeekday`, `toWeekday` |
+| `trip_live_for_you` · `way_back_live_for_you` | passenger whose watch matched a trip just published from Trips riders need (D-45) | the trip page | `commuteId`, `demandId` |
+| `trip_riders_need_near_you` | driver, **inbox only** (D-46) | Trips riders need | `clusterKey` |
+| `support_reply` | both | the support chat (A-10) | `conversationId` |
+| `paper_renewed` | driver | his car (D-35) | `vehicleId`, `key`, `endsAt` |
 | ⭐ `waitlist_application_received` | driver | the request card, as a waiting-list application (4.7) | `seatRequestId`, `kind` (`waitlist_application`) |
 | `seat_approved` · `seat_declined` | passenger | her request / booking | `seatRequestId` (+ `commuteId` on approval; `requestGroupId` on a both-ways request; on a decline `reasonCode`, `alternativesCount`, `alternativesAroundLocal`). One per group. |
 | `seat_request_expired` | passenger | her request | `seatRequestId`, `answerBy`, `alternativesCount`, `alternativesAroundLocal` (+ `requestGroupId`). Nobody answered by `answerBy` (P-14). |
@@ -5723,15 +5731,17 @@ Item 48 (2026-11-24). `{ "ids": ["…"] }` (up to 100) or `{ "all": true }`. Rem
 
 #### `GET /notifications/preferences` · `PATCH /notifications/preferences`
 
-One switch per `category` × `channel` (`push`, `in_app`), each with `enabled` and `canDisable`.
+Preference **groups** (A-08, D-41, BC-13): `{sections[] {role: passenger|driver, title, groups[] {key, label,
+description, locked, enabled}}}`. `title`, `label` and `description` come localized (this screen only).
+A switch governs the **push**; the inbox row is always written.
 
-- **Safety cannot be switched off** (Chapter 11). Its switches come back `enabled: true,
-  canDisable: false` — draw them on and locked. Sending `enabled: false` for safety refuses the
-  **whole** request with `NOTIFICATION_CATEGORY_LOCKED` (422), so the app never shows a switch "off"
-  for something still on.
-- **Marketing starts off.** Everything else starts on.
-- `PATCH` takes `{ "preferences": [ { "category", "channel", "enabled" } ] }` — only the switches that
-  changed — and returns the full list.
+- Passenger: `ride_day` (locked) · `evening_before` · `driver_answers` · `watched_routes` · `messages` ·
+  `fees_warnings` (locked) · `news` (starts off).
+- Driver: `drive_day` (locked) · `evening_before` · `new_requests` · `riders_answers` · `messages` ·
+  `yugo_fee` (locked) · `papers` (locked) · `news` (starts off). A key shared by both lists is one switch.
+- Safety types are always pushed. `seat_request_sent` and `trip_riders_need_near_you` are inbox only.
+- `PATCH` takes `{ "groups": [ { "key", "enabled" } ] }` and returns the full screen. Turning a locked
+  group off refuses the **whole** request with `422 NOTIFICATION_GROUP_LOCKED`.
 
 🔴 **A silent SOS never pushes.** When an operator picks up a discreet alert, the member is told in
 the inbox only — a phone that buzzes in a car with the person it was raised about is the one thing the
@@ -6915,6 +6925,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🔔 **Backend brief, step 5: Activity and notification groups (A-07, A-08, P-35, P-42, D-41, BC-13). Breaking.** Inbox rows add `target {kind, id, card}` and `group`. 🔴 **Preferences are groups now**: `GET /notifications/preferences` → `sections[]` of groups; `PATCH` takes `groups[] {key, enabled}`; `422 NOTIFICATION_GROUP_LOCKED` replaces `NOTIFICATION_CATEGORY_LOCKED`; a switch governs the push, the inbox row is always written. Every request she sends writes an inbox-only `seat_request_sent`. New types `seat_moved`, `trip_live_for_you`, `way_back_live_for_you`, `trip_riders_need_near_you` (inbox only), `support_reply`, `paper_renewed`. |
 | 2026-12-02 | 🧭 **Backend brief, step 5: Rides tab (P-33, P-34).** **New `GET /rides/overview`** (`next`, `requests`, `waitingLists`, `watching`, `bookedThisWeek`, `needsYouCount`; ETag/304). Bookings add `outcome`; the history list adds `rateBy` and `warning`. |
 | 2026-12-02 | 📅 **Some dates on a seat request (Q-2).** `POST /commutes/{commute}/seat-requests` takes `dates[]` with `commitment: one_ride` (`422 TOO_MANY_DATES` over 5); one request, booked date by date on approval, full dates waitlisted. Seat requests carry `dates`. |
 | 2026-12-02 | 🔎 **Backend brief, step 5: search (P-05 → P-08). Breaking.** 🔴 `dateFrom` / `dateTo` are gone: send `dates[]` (1–5 dates, `422 TOO_MANY_DATES`). Result cards add `fit`, `instantBook`, `isNewDriver`, `walkMinutes`, `walkIsEstimate`; `meta.nearestAlternative` on an empty search. **New `GET /search/commutes/preview`** (`route`, `count`). Demands: `POST` is idempotent (`200` with the existing one; `409 DEMAND_EXISTS` is no longer sent), `state`, `endedAt`, and `flipFromSeatRequestId` / `flipFromBookingId` to watch the way back; `match_found` carries `criteria`. |

@@ -243,7 +243,7 @@ final class TestingTripsController extends Controller
             $notification === null ? null : new NotificationResource($notification),
             meta: [
                 'inboxWritten' => $notification !== null,
-                'pushAllowed' => NotificationPreferences::allows($user, $type->category(), NotificationChannel::Push),
+                'pushAllowed' => NotificationPreferences::pushAllowed($user, $type),
                 'pushTokens' => $pushTokens,
                 'pushIds' => $pushIds,
             ],

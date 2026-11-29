@@ -326,7 +326,7 @@ enum ErrorCode: string
     case ReportWindowClosed = 'REPORT_WINDOW_CLOSED';
 
     // ---- Notifications (Phase 12, Chapter 11) --------------------------
-    case NotificationCategoryLocked = 'NOTIFICATION_CATEGORY_LOCKED';
+    case NotificationGroupLocked = 'NOTIFICATION_GROUP_LOCKED';
     case ChatNotOpen = 'CHAT_NOT_OPEN';
     case ChatContactInfoNotAllowed = 'CHAT_CONTACT_INFO_NOT_ALLOWED';
 
@@ -644,7 +644,7 @@ enum ErrorCode: string
 
             // 422: what was sent asks for something the platform does not allow — safety
             // notices cannot be switched off (Chapter 11).
-            self::NotificationCategoryLocked => 422,
+            self::NotificationGroupLocked => 422,
 
             // 409: the conversation's window is a state — not yet open, already closed. Also
             // what a blocked pair gets, deliberately indistinguishable (SendChatMessageAction).

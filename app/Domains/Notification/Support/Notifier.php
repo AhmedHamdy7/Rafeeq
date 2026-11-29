@@ -123,7 +123,6 @@ final class Notifier
      */
     public static function deliverTo(User $user, NotificationType $type, array $params = [], array $data = [], bool $quiet = false, ?string $wording = null): ?Notification
     {
-        $category = $type->category();
         $locale = $user->preferred_language ?: config('app.locale');
         $key = $wording ?? $type->value;
 
@@ -132,15 +131,11 @@ final class Notifier
         $data = array_map('strval', $data);
         $data = self::withDirection($data);
 
-        $inbox = null;
+        $inbox = self::row($user, $type, NotificationChannel::InApp, $title, $body, $data);
+        $inbox->forceFill(['sent_at' => now()])->save();
+        UserState::bump([(string) $user->id]);
 
-        if (NotificationPreferences::allows($user, $category, NotificationChannel::InApp)) {
-            $inbox = self::row($user, $type, NotificationChannel::InApp, $title, $body, $data);
-            $inbox->forceFill(['sent_at' => now()])->save();
-            UserState::bump([(string) $user->id]);
-        }
-
-        if (! $quiet && NotificationPreferences::allows($user, $category, NotificationChannel::Push)) {
+        if (! $quiet && NotificationPreferences::pushAllowed($user, $type)) {
             $devices = $user->devices()
                 ->whereNull('revoked_at')
                 ->whereNotNull('push_token')

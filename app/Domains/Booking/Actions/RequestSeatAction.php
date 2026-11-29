@@ -123,6 +123,18 @@ final readonly class RequestSeatAction
                 dedupeKey: $type->value.':'.($groupId ?? $request->id),
             );
 
+            if ($approval === null) {
+                Notifier::send($passenger, NotificationType::SeatRequestSent,
+                    ['name' => $offer->driverProfile->user->public_first_name],
+                    [
+                        'seatRequestId' => $request->id,
+                        'commuteId' => $offer->id,
+                        ...($groupId === null ? [] : ['requestGroupId' => $groupId]),
+                    ],
+                    dedupeKey: 'seat_request_sent:'.($groupId ?? $request->id),
+                );
+            }
+
             $changes = new CardChanges;
 
             foreach ($legs as $leg) {

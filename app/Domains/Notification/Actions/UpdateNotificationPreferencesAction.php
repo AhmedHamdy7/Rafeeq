@@ -3,42 +3,30 @@
 namespace App\Domains\Notification\Actions;
 
 use App\Domains\Identity\Models\User;
-use App\Domains\Notification\Enums\NotificationCategory;
-use App\Domains\Notification\Enums\NotificationChannel;
+use App\Domains\Notification\Enums\NotificationGroup;
 use App\Domains\Notification\Models\NotificationPreference;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use Illuminate\Support\Facades\DB;
 
-/**
- * A member switching categories of notification on or off.
- *
- * Refuses the whole request if any entry tries to turn safety off — rather than applying the
- * rest and quietly dropping that one, which would leave the app's switch showing "off" for
- * something that is still on.
- */
 final readonly class UpdateNotificationPreferencesAction
 {
     /**
-     * @param  list<array{category: string, channel: string, enabled: bool}>  $preferences
+     * @param  list<array{key: string, enabled: bool}>  $groups
      */
-    public function execute(User $user, array $preferences): void
+    public function execute(User $user, array $groups): void
     {
-        foreach ($preferences as $preference) {
-            if ($preference['category'] === NotificationCategory::Safety->value && ! $preference['enabled']) {
-                throw DomainException::of(ErrorCode::NotificationCategoryLocked);
+        foreach ($groups as $group) {
+            if (NotificationGroup::from($group['key'])->isLocked() && ! $group['enabled']) {
+                throw DomainException::of(ErrorCode::NotificationGroupLocked, fields: ['key' => [$group['key']]]);
             }
         }
 
-        DB::transaction(function () use ($user, $preferences): void {
-            foreach ($preferences as $preference) {
+        DB::transaction(function () use ($user, $groups): void {
+            foreach ($groups as $group) {
                 NotificationPreference::query()->updateOrCreate(
-                    [
-                        'user_id' => $user->id,
-                        'category' => NotificationCategory::from($preference['category'])->value,
-                        'channel' => NotificationChannel::from($preference['channel'])->value,
-                    ],
-                    ['enabled' => (bool) $preference['enabled']],
+                    ['user_id' => $user->id, 'group_key' => NotificationGroup::from($group['key'])->value],
+                    ['enabled' => (bool) $group['enabled']],
                 );
             }
         });

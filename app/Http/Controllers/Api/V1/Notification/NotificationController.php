@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Notification;
 
 use App\Domains\Notification\Actions\UpdateNotificationPreferencesAction;
-use App\Domains\Notification\Enums\NotificationCategory;
 use App\Domains\Notification\Enums\NotificationChannel;
+use App\Domains\Notification\Enums\NotificationGroup;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Notification\Support\NotificationPreferences;
 use App\Domains\Shared\Support\ErrorCode;
@@ -39,7 +39,7 @@ final class NotificationController extends Controller
 
         return ApiResponse::paginated(
             $page,
-            NotificationResource::collection($page->items()),
+            NotificationResource::page($page->items(), $request->user()),
             ['unreadCount' => $this->unreadCount($request)],
         );
     }
@@ -73,35 +73,38 @@ final class NotificationController extends Controller
         return ApiResponse::success(['unreadCount' => $this->unreadCount($request)]);
     }
 
-    /**
-     * GET /v1/notifications/preferences — every switch, with whether it can be turned off.
-     */
     public function preferences(Request $request): JsonResponse
     {
-        $switches = [];
+        $enabled = NotificationPreferences::all($request->user());
+        $sections = [];
 
-        foreach (NotificationCategory::cases() as $category) {
-            foreach (NotificationPreferences::CHANNELS as $channel) {
-                $switches[] = [
-                    'category' => $category->value,
-                    'channel' => $channel->value,
-                    'enabled' => NotificationPreferences::allows($request->user(), $category, $channel),
-                    // Safety notices cannot be switched off — show the switch on and locked.
-                    'canDisable' => $category !== NotificationCategory::Safety,
+        foreach (['passenger' => NotificationGroup::PASSENGER, 'driver' => NotificationGroup::DRIVER] as $role => $groups) {
+            $rows = [];
+
+            foreach ($groups as $group) {
+                $rows[] = [
+                    'key' => $group->value,
+                    'label' => (string) __("notification_groups.groups.{$group->value}.label"),
+                    'description' => (string) __("notification_groups.groups.{$group->value}.description"),
+                    'locked' => $group->isLocked(),
+                    'enabled' => $enabled[$group->value],
                 ];
             }
+
+            $sections[] = [
+                'role' => $role,
+                'title' => (string) __("notification_groups.sections.{$role}"),
+                'groups' => $rows,
+            ];
         }
 
-        return ApiResponse::success($switches);
+        return ApiResponse::success(['sections' => $sections]);
     }
 
-    /**
-     * PATCH /v1/notifications/preferences — change some switches.
-     */
-    #[ApiErrors(ErrorCode::NotificationCategoryLocked)]
+    #[ApiErrors(ErrorCode::NotificationGroupLocked)]
     public function updatePreferences(UpdateNotificationPreferencesRequest $request, UpdateNotificationPreferencesAction $action): JsonResponse
     {
-        $action->execute($request->user(), $request->validated('preferences'));
+        $action->execute($request->user(), $request->groups());
 
         return $this->preferences($request);
     }

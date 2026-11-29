@@ -47,7 +47,7 @@ beforeEach(function () {
  */
 function inboxOf(User $user)
 {
-    return Notification::query()->where('user_id', $user->id)->where('channel', NotificationChannel::InApp->value)->get();
+    return Notification::query()->where('user_id', $user->id)->where('channel', NotificationChannel::InApp->value)->where('type', '!=', 'seat_request_sent')->get();
 }
 
 function pushesTo(User $user): int
@@ -216,20 +216,29 @@ it('tells a member their account is on hold with the case reference, and they ca
 |--------------------------------------------------------------------------
 */
 
-it('starts with everything on except marketing', function () {
-    $switches = collect(test()->withToken($this->paxToken)->getJson('/api/v1/notifications/preferences')->assertOk()->json('data'));
+it('starts with every group on except news, and locks the must-haves (A-08)', function () {
+    $sections = collect(test()->withToken($this->paxToken)->getJson('/api/v1/notifications/preferences')->assertOk()->json('data.sections'))->keyBy('role');
+    $rider = collect($sections['passenger']['groups'])->keyBy('key');
+    $driver = collect($sections['driver']['groups'])->keyBy('key');
 
-    expect($switches->firstWhere(fn ($s) => $s['category'] === 'booking' && $s['channel'] === 'push')['enabled'])->toBeTrue()
-        ->and($switches->firstWhere(fn ($s) => $s['category'] === 'marketing' && $s['channel'] === 'push')['enabled'])->toBeFalse()
-        ->and($switches->firstWhere(fn ($s) => $s['category'] === 'safety' && $s['channel'] === 'push')['canDisable'])->toBeFalse();
+    expect($rider->keys()->all())->toBe(['ride_day', 'evening_before', 'driver_answers', 'watched_routes', 'messages', 'fees_warnings', 'news'])
+        ->and($driver->keys()->all())->toBe(['drive_day', 'evening_before', 'new_requests', 'riders_answers', 'messages', 'yugo_fee', 'papers', 'news'])
+        ->and($rider['driver_answers']['enabled'])->toBeTrue()
+        ->and($rider['news']['enabled'])->toBeFalse()
+        ->and($rider['ride_day']['locked'])->toBeTrue()
+        ->and($rider['fees_warnings']['locked'])->toBeTrue()
+        ->and($driver['papers']['locked'])->toBeTrue()
+        ->and($driver['yugo_fee']['locked'])->toBeTrue()
+        ->and($rider['messages']['locked'])->toBeFalse()
+        ->and($rider['ride_day']['label'])->toBe('Ride day');
 });
 
-it('stops the phone buzzing for a category, and keeps the inbox', function () {
+it('stops the phone buzzing for a group, and keeps the inbox', function () {
     withPushToken($this->pax);
 
-    test()->withToken($this->paxToken)->patchJson('/api/v1/notifications/preferences', ['preferences' => [
-        ['category' => 'booking', 'channel' => 'push', 'enabled' => false],
-    ]])->assertOk();
+    test()->withToken($this->paxToken)->patchJson('/api/v1/notifications/preferences', ['groups' => [
+        ['key' => 'driver_answers', 'enabled' => false],
+    ]])->assertOk()->assertJsonPath('data.sections.0.groups.2.enabled', false);
 
     approveSeat($this->driverToken, requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->json('data.id'));
 
@@ -237,30 +246,41 @@ it('stops the phone buzzing for a category, and keeps the inbox', function () {
         ->and(pushesTo($this->pax))->toBe(0);
 });
 
-it('refuses to switch safety notices off', function () {
-    test()->withToken($this->paxToken)->patchJson('/api/v1/notifications/preferences', ['preferences' => [
-        ['category' => 'booking', 'channel' => 'push', 'enabled' => false],
-        ['category' => 'safety', 'channel' => 'push', 'enabled' => false],
+it('refuses to switch a locked group off', function () {
+    test()->withToken($this->paxToken)->patchJson('/api/v1/notifications/preferences', ['groups' => [
+        ['key' => 'driver_answers', 'enabled' => false],
+        ['key' => 'ride_day', 'enabled' => false],
     ]])
         ->assertStatus(422)
-        ->assertJsonPath('error.code', 'NOTIFICATION_CATEGORY_LOCKED');
+        ->assertJsonPath('error.code', 'NOTIFICATION_GROUP_LOCKED');
 
-    // All or nothing: the booking switch in the same request did not change either.
     expect(NotificationPreference::count())->toBe(0);
 });
 
-/**
- * A stored "off" for safety — written any other way — still cannot silence it.
- */
 it('delivers a safety notice even if a row somehow says off', function () {
     withPushToken($this->pax);
 
-    NotificationPreference::query()->create(['user_id' => $this->pax->id, 'category' => 'safety', 'channel' => 'push', 'enabled' => false]);
+    NotificationPreference::query()->create(['user_id' => $this->pax->id, 'group_key' => 'safety', 'enabled' => false]);
 
     $sos = SosEvent::query()->whereKey(test()->withToken($this->paxToken)->postJson('/api/v1/sos')->json('data.id'))->sole();
     app(RespondToSosAction::class)->acknowledge($sos, adminWithRole(AdminRole::SafetyLead));
 
     expect(pushesTo($this->pax))->toBe(1);
+});
+
+it('writes an inbox-only row for every request she sends, and never pushes it (P-35)', function () {
+    withPushToken($this->pax);
+
+    $id = requestSeat($this->paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->json('data.id');
+
+    $row = Notification::query()->where('user_id', $this->pax->id)->where('type', 'seat_request_sent')->sole();
+    $listed = collect(test()->withToken($this->paxToken)->getJson('/api/v1/notifications')->assertOk()->json('data'))->firstWhere('type', 'seat_request_sent');
+
+    expect($row->channel->value)->toBe('in_app')
+        ->and(pushesTo($this->pax))->toBe(0)
+        ->and($listed['target'])->toMatchArray(['kind' => 'seat_request', 'id' => $id])
+        ->and($listed['target']['card']['tag'])->toBe('WAITING')
+        ->and($listed['group'])->toBe('inbox_only');
 });
 
 /*
@@ -276,11 +296,13 @@ it('lists only the caller own inbox, with the unread count', function () {
 
     test()->withToken($this->paxToken)->getJson('/api/v1/notifications')
         ->assertOk()
-        // One item, though a push row also exists: push rows are the delivery log.
-        ->assertJsonCount(1, 'data')
+        ->assertJsonCount(2, 'data')
         ->assertJsonPath('data.0.type', 'seat_approved')
         ->assertJsonPath('data.0.isRead', false)
-        ->assertJsonPath('meta.unreadCount', 1);
+        ->assertJsonPath('data.0.target.kind', 'seat_request')
+        ->assertJsonPath('data.0.target.card.tag', 'BOOKED')
+        ->assertJsonPath('data.1.type', 'seat_request_sent')
+        ->assertJsonPath('meta.unreadCount', 2);
 
     // The driver's inbox holds the seat request, and nothing of the passenger's.
     test()->withToken($this->driverToken)->getJson('/api/v1/notifications')
@@ -297,7 +319,7 @@ it('marks read by id, ignoring ids that are not the caller own', function () {
     test()->withToken($this->paxToken)
         ->patchJson('/api/v1/notifications/read', ['ids' => [$mine->id, $theDrivers->id]])
         ->assertOk()
-        ->assertJsonPath('data.unreadCount', 0);
+        ->assertJsonPath('data.unreadCount', 1);
 
     expect($mine->refresh()->read_at)->not->toBeNull()
         ->and($theDrivers->refresh()->read_at)->toBeNull();

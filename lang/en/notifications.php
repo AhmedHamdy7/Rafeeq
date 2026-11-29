@@ -592,4 +592,32 @@ return [
         'title' => 'We checked your unpaid ride',
         'body' => 'You paid. The EGP :amount is removed.',
     ],
+    'seat_request_sent' => [
+        'title' => 'Request sent to :name',
+        'body' => 'Waiting for :name to answer.',
+    ],
+    'seat_moved' => [
+        'title' => 'Your :from rides move to :to',
+        'body' => 'Your :from seat with :name moves to :to. You can keep your :from instead.',
+    ],
+    'trip_live_for_you' => [
+        'title' => 'A trip you asked for is live',
+        'body' => 'A driver now drives your road. Ask for a seat.',
+    ],
+    'way_back_live_for_you' => [
+        'title' => 'The way back is live',
+        'body' => 'Your driver now drives the way back too. Ask for a seat.',
+    ],
+    'trip_riders_need_near_you' => [
+        'title' => 'Riders need a trip near you',
+        'body' => ':count riders want a trip you could drive.',
+    ],
+    'support_reply' => [
+        'title' => 'YuGo replied',
+        'body' => 'Open the chat to read the answer.',
+    ],
+    'paper_renewed' => [
+        'title' => 'Paper renewed',
+        'body' => 'Your :paper is valid until :date.',
+    ],
 ];
