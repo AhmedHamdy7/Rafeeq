@@ -112,7 +112,10 @@ class System extends Component
      */
     private function execute(AdminUser $admin, string $key, string $command, array $arguments): void
     {
-        // A backup or a migration can outlast the default limit on a request.
+        // A backup or a migration can outlast the default limit on a request — but the old limit
+        // is put back afterwards. set_time_limit() starts a timer for the rest of the PROCESS, so
+        // left in place it later killed a long-lived worker (a test runner did exactly this).
+        $previousLimit = (int) ini_get('max_execution_time');
         @set_time_limit(600);
 
         $output = new BufferedOutput;
@@ -123,6 +126,8 @@ class System extends Component
         } catch (Throwable $e) {
             $exit = 1;
             $text = $output->fetch().PHP_EOL.$e::class.': '.$e->getMessage();
+        } finally {
+            @set_time_limit($previousLimit);
         }
 
         $text = trim((string) preg_replace('/\e\[[\d;]*m/', '', $text));
