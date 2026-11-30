@@ -130,16 +130,34 @@ it('shows the same pausing card on the next journey and on up next', function ()
         ->toBe($response->json('data.nextJourney.card'));
 });
 
-it('sends the driver home requests fully resolved', function () {
+it('sends the new request on driver home as the same card as the requests list', function () {
     $paxToken = verifiedPassenger('01112223344');
     requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201);
 
     $response = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/home')->assertOk();
     $data = json_decode($response->getContent())->data;
+    $listed = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/seat-requests')->assertOk()->json('data.0');
 
     expect(unresolvedJsonPaths($data))->toBe([])
-        ->and($response->json('data.pendingRequests.items.0'))->toHaveKeys(['id', 'card', 'passenger', 'pickup', 'dropoff'])
+        ->and($response->json('data.pendingRequests.items.0'))->toHaveKeys(['rider', 'fit', 'days', 'impact', 'suggestedStop', 'tripDate', 'departureLocal', 'originLabel', 'destinationLabel', 'commuteStatus', 'hasOtherConfirmedCommute'])
+        ->and($response->json('data.pendingRequests.items.0'))->toEqual($listed)
+        ->and($response->json('data.pendingRequests.items.0.fit.level'))->not->toBeNull()
         ->and($response->json('data.upNext.homeCard.request'))->toBe($response->json('data.pendingRequests.items.0'));
+});
+
+it('redraws the driver home request once the day it asks for fills up', function () {
+    requestSeat(verifiedPassenger('01112223344'), $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201);
+    $state = fn (): string => test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
+        ->assertOk()->json('data.pendingRequests.items.0.days.0.state');
+
+    expect($state())->toBe('seat');
+
+    $second = requestSeat(verifiedPassenger('01223339999', device: 'pax-2'), $this->commuteId, ['scheduledTripId' => $this->tripId])
+        ->assertStatus(201)->json('data.id');
+    ScheduledTrip::query()->whereKey($this->tripId)->update(['seats_taken' => ScheduledTrip::query()->findOrFail($this->tripId)->seats_total - 1]);
+    approveSeat($this->driverToken, $second);
+
+    expect($state())->toBe('full');
 });
 
 /**

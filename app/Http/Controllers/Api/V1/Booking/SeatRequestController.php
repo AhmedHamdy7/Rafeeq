@@ -18,8 +18,6 @@ use App\Domains\Booking\Support\AutoBookSuggestion;
 use App\Domains\Booking\Support\BookingRules;
 use App\Domains\Booking\Support\CounterofferOptions;
 use App\Domains\Booking\Support\DriverInbox;
-use App\Domains\Booking\Support\OtherConfirmedCommutes;
-use App\Domains\Booking\Support\RequestRouteImpact;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Matching\Actions\SuggestAlternativesAction;
 use App\Domains\Shared\Exceptions\DomainException;
@@ -32,6 +30,7 @@ use App\Http\Requests\Booking\RejectSeatRequestRequest;
 use App\Http\Requests\Booking\RequestSeatRequest;
 use App\Http\Requests\Booking\SetStandbyAvailabilityRequest;
 use App\Http\Requests\Booking\UpdateSeatRequestPointsRequest;
+use App\Http\Resources\DriverRequestRows;
 use App\Http\Resources\SeatApprovalResource;
 use App\Http\Resources\SeatRequestResource;
 use App\Http\Responses\ApiResponse;
@@ -177,7 +176,7 @@ final class SeatRequestController extends Controller
      * Each row carries the passenger's state (Feature 03 R-2, BOOK-34): `kind` — a seat request
      * or an application to join the waiting list — and `hasOtherConfirmedCommute`.
      */
-    public function inbox(ListSeatRequestsRequest $request, RequestRouteImpact $impact): JsonResponse
+    public function inbox(ListSeatRequestsRequest $request, DriverRequestRows $driverRows): JsonResponse
     {
         $statuses = $request->statuses();
         $mine = CommuteOffer::query()->where('driver_profile_id', $request->user()->id)->select('id');
@@ -200,23 +199,9 @@ final class SeatRequestController extends Controller
             ->orderByDesc('id')
             ->paginate(ApiResponse::perPage($request));
 
-        $elsewhere = OtherConfirmedCommutes::forPassengers(
-            collect($requests->items())->pluck('passenger_user_id'),
-        );
-
         $rows = SeatRequestResource::collection($requests->items());
 
-        foreach ($rows->collection as $row) {
-            $row->withPassengerState(OtherConfirmedCommutes::elsewhere(
-                $elsewhere,
-                $row->resource->passenger_user_id,
-                $row->resource->commute_offer_id,
-            ));
-
-            $row->asDriverRow($row->resource->status === SeatRequestStatus::Pending
-                ? $impact->for($row->resource, $row->dayInView())
-                : null);
-        }
+        $driverRows->measured($rows->collection);
 
         return ApiResponse::paginated($requests, $rows, [
             'counts' => DriverInbox::counts((string) $request->user()->id),
@@ -229,16 +214,14 @@ final class SeatRequestController extends Controller
      * same shape as a row of `GET /v1/driver/seat-requests`. Anybody else's is a 404.
      */
     #[ApiErrors(ErrorCode::NotFound)]
-    public function driverShow(Request $request, string $seatRequest, RequestRouteImpact $impact): JsonResponse
+    public function driverShow(Request $request, string $seatRequest, DriverRequestRows $driverRows): JsonResponse
     {
         $mine = $this->forMyCommute($request, $seatRequest);
         $mine->load(SeatRequestResource::driverRelations());
 
-        $elsewhere = OtherConfirmedCommutes::forPassengers(collect([$mine->passenger_user_id]));
         $row = new SeatRequestResource($mine);
 
-        $row->withPassengerState(OtherConfirmedCommutes::elsewhere($elsewhere, $mine->passenger_user_id, $mine->commute_offer_id));
-        $row->asDriverRow($mine->status === SeatRequestStatus::Pending ? $impact->for($mine, $row->dayInView()) : null);
+        $driverRows->measured([$row]);
 
         return ApiResponse::success($row);
     }

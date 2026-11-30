@@ -14,6 +14,7 @@ use App\Domains\Card\Enums\DriverCardReason;
 use App\Domains\Card\Support\DriverHomeCards;
 use App\Domains\Card\Support\HomePriority;
 use App\Domains\Card\Support\NextBoundary;
+use App\Domains\Card\Support\UserState;
 use App\Domains\Card\ValueObjects\HomeCandidate;
 use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
@@ -42,6 +43,7 @@ use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Trip\Actions\StartTripAction;
 use App\Domains\Verification\Support\VerificationCentre;
+use App\Http\Resources\DriverRequestRows;
 use App\Http\Resources\DriverRun;
 use App\Http\Resources\JourneyCard;
 use App\Http\Resources\LinkedDay;
@@ -52,6 +54,7 @@ use App\Http\Resources\SuspensionSummary;
 use App\Http\Resources\TripTimes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -70,11 +73,14 @@ final readonly class DriverHome
 
     private const int LEAVE_BY_TTL_SECONDS = 300;
 
+    private const int REQUEST_ROWS_TTL_SECONDS = 60;
+
     private const array LIVE = [ScheduledTripStatus::Preparing, ScheduledTripStatus::EnRoute, ScheduledTripStatus::InProgress];
 
     public function __construct(
         private ComputedDeparture $departures,
         private StartTripAction $start,
+        private DriverRequestRows $driverRows,
     ) {}
 
     /**
@@ -482,15 +488,38 @@ final readonly class DriverHome
             ->limit(self::PENDING_REQUESTS)
             ->get();
 
+        $userId = (string) $request->user()->id;
+        $listed = $requests->map(fn (SeatRequest $row): string => $row->id.'|'.$row->updated_at?->getTimestamp())->implode(',');
+        $key = sprintf('driver-home:requests:%s:%d:%s:%s', $userId, UserState::version($userId), app()->getLocale(), hash('xxh128', $listed));
+
+        return [
+            'count' => $count,
+            'items' => Cache::remember($key, self::REQUEST_ROWS_TTL_SECONDS, fn (): array => $this->requestRows($request, $requests)),
+        ];
+    }
+
+    /**
+     * @param  EloquentCollection<int, SeatRequest>  $requests
+     * @return list<array<string, mixed>>
+     */
+    private function requestRows(Request $request, EloquentCollection $requests): array
+    {
+        $requests->load(array_filter(
+            SeatRequestResource::driverRelations(),
+            fn (mixed $relation): bool => ! is_string($relation) || ! str_starts_with($relation, 'passenger.'),
+        ));
+
         $people = PersonSnapshot::many($requests->pluck('passenger_user_id')->map(fn ($id): string => (string) $id));
-        $items = [];
+        $rows = [];
 
         foreach ($requests as $seatRequest) {
             $seatRequest->setRelation('passenger', $people->get((string) $seatRequest->passenger_user_id));
-            $items[] = (new SeatRequestResource($seatRequest))->resolve($request);
+            $rows[] = new SeatRequestResource($seatRequest);
         }
 
-        return ['count' => $count, 'items' => $items];
+        $this->driverRows->asStored($rows);
+
+        return array_map(fn (SeatRequestResource $row): array => $row->resolve($request), $rows);
     }
 
     /**

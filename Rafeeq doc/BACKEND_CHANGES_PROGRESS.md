@@ -545,10 +545,12 @@ Branch `feat/new-design`, 2026-11-30.
   draft prefilled from it; the active car once its seats are approved, otherwise Standard over the minimum seat
   divisor; `data: null` without both places or with them within 200 m. No commission field and no ETag.
 - **Guide.** The old "commission on top" rule is gone from 4.7, 4.16 and the open questions.
-- **Left open.** `pendingRequests.items[]` on Driver Home never carried the D-13 driver fields (`rider`, `fit`,
-  `days`, `suggestedStop`, `impact`, `tripDate`, `departureLocal`, `originLabel`, `destinationLabel`, `commute*`):
-  they were `{}` and are now absent. D-01 asks for the D-13 card there. Tried and not committed (git stash,
-  "Driver Home D-13 request fields"): the same rows as the requests list, cached 60 s per driver state version, read
-  11 queries warm but 166 cold (33 today) with five requests, mostly route-cache lookups from `impact`, and a routing
-  provider call on a cache miss. Needs a decision, for example storing `impact` when it changes, as `fit_level` is.
-
+- **Driver Home request card (D-01, D-13), owner chose to store the impact.** Rows are the requests-list rows,
+  cached 60 s per driver state version. `impact` is saved on `seat_requests` (`2026_12_04_100000`, reversible) by
+  `StoredRouteImpact` and the queued `RefreshRouteImpacts`: on a change to the request, the day's riders, times or
+  status, or the commute's stops; `requests:refresh-route-impacts` (every minute) covers rows that are due: the day
+  locked or passed, 24 h elapsed, or never measured (which backfills existing rows). A change marks the rows
+  unmeasured at once, so Home says `fit.calculating` instead of showing an old or zero figure, also with the queue
+  down (owner: show Calculating in the app). The list and detail still measure live. Five requests: 11 queries
+  warm, 42 cold (33 before), no routing on Home. Settings changes (detour limit, lock hours) reach Home within 24 h.
+  Tests: `StoredRouteImpactTest`, `HomeScreenTest`.

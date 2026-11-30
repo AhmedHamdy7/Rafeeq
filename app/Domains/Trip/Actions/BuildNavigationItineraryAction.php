@@ -4,6 +4,7 @@ namespace App\Domains\Trip\Actions;
 
 use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Support\StoredRouteImpact;
 use App\Domains\Commute\Enums\CommuteLocationType;
 use App\Domains\Commute\Jobs\RecomputeTripDeparture;
 use App\Domains\Commute\Models\CommuteOffer;
@@ -65,6 +66,7 @@ final readonly class BuildNavigationItineraryAction
          * lock, and a rolled-back confirmation never moves anybody's morning.
          */
         RecomputeTripDeparture::dispatch($scheduledTripId)->afterCommit();
+        StoredRouteImpact::queueForDay($scheduledTripId);
     }
 
     /**
@@ -80,6 +82,8 @@ final readonly class BuildNavigationItineraryAction
             ->where('commute_offer_id', $commuteOfferId)
             ->where('departure_at', '>', now())
             ->incrementEach(['itinerary_version' => 1, 'plan_version' => 1]);
+
+        StoredRouteImpact::queue($commuteOfferId);
     }
 
     /**

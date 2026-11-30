@@ -38,9 +38,9 @@ final class RequestFit
 
     /**
      * @param  array<string, mixed>|null  $impact
-     * @return array{level: string, pickupIsYourStop: bool, stopLabel: ?string, addedMinutes: int, arrivesOnTime: bool, projectedArrivalLocal: ?string, lateMinutes: int, leg: string, dropoffLabel: ?string, stillLeaveAtLocal: ?string}
+     * @return array{level: string, pickupIsYourStop: bool, stopLabel: ?string, calculating: bool, addedMinutes: ?int, arrivesOnTime: ?bool, projectedArrivalLocal: ?string, lateMinutes: ?int, leg: string, dropoffLabel: ?string, stillLeaveAtLocal: ?string}
      */
-    public static function card(FitLevel $level, ?CommuteLocation $pickupStop, ?string $pickupLabel, ?string $dropoffLabel, CommuteDirection $direction, ?array $impact, ?string $leaveAtLocal): array
+    public static function card(FitLevel $level, ?CommuteLocation $pickupStop, ?string $pickupLabel, ?string $dropoffLabel, CommuteDirection $direction, ?array $impact, ?string $leaveAtLocal, bool $calculating = false): array
     {
         $projected = $impact['projectedArrivalLocal'] ?? null;
         $promised = $impact['promisedArrivalLocal'] ?? null;
@@ -49,16 +49,21 @@ final class RequestFit
         if ($direction === CommuteDirection::Going && $projected !== null && $promised !== null) {
             $late = (int) max(0, (int) ceil(CarbonImmutable::parse((string) $promised)->diffInMinutes(CarbonImmutable::parse((string) $projected), false)));
         }
-        $added = $level === FitLevel::Fits ? 0 : (int) ($impact['addedMinutes'] ?? 0);
+        $added = match (true) {
+            $level === FitLevel::Fits => 0,
+            $calculating => null,
+            default => (int) ($impact['addedMinutes'] ?? 0),
+        };
 
         return [
             'level' => $level->value,
             'pickupIsYourStop' => $pickupStop !== null,
             'stopLabel' => $pickupStop?->address ?? $pickupLabel,
+            'calculating' => $calculating,
             'addedMinutes' => $added,
-            'arrivesOnTime' => $late === 0,
+            'arrivesOnTime' => $calculating ? null : $late === 0,
             'projectedArrivalLocal' => $projected === null ? null : substr((string) $projected, 11, 5),
-            'lateMinutes' => $late,
+            'lateMinutes' => $calculating ? null : $late,
             'leg' => $direction === CommuteDirection::Return ? 'return' : 'going',
             'dropoffLabel' => $direction === CommuteDirection::Return ? $dropoffLabel : null,
             'stillLeaveAtLocal' => $direction === CommuteDirection::Return ? $leaveAtLocal : null,

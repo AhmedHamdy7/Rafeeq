@@ -7,6 +7,7 @@ use App\Domains\Admin\Support\LiveTripBoard;
 use App\Domains\Admin\Support\MemberDirectory;
 use App\Domains\Admin\Support\SafetyCaseQueue;
 use App\Domains\Admin\Support\TeamAlerts;
+use App\Domains\Booking\Support\StoredRouteImpact;
 use App\Domains\Card\Support\NextBoundary;
 use App\Domains\Card\Support\ProfileStateBumps;
 use App\Domains\Commute\Listeners\PublishAwaitingCommutes;
@@ -193,6 +194,7 @@ class AppServiceProvider extends ServiceProvider
         TripPageSnapshot::register();
         ProfileStateBumps::register();
         RidersNeedPublishing::register();
+        StoredRouteImpact::register();
 
         Gate::define('viewPulse', fn (?object $user = null): bool => HorizonServiceProvider::staffMaySee());
 

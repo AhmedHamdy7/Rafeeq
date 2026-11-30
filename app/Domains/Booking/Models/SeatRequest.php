@@ -118,6 +118,9 @@ class SeatRequest extends Model
             'suggested_stop' => 'array',
             'booked_instantly' => 'boolean',
             'fit_level' => FitLevel::class,
+            'route_impact' => 'array',
+            'route_impact_due_at' => 'datetime',
+            'route_impact_revision' => 'integer',
         ];
     }
 

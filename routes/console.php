@@ -264,6 +264,11 @@ Schedule::command('swaps:widen-offers')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('requests:refresh-route-impacts')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('swaps:apply-due')
     ->everyFifteenMinutes()
     ->withoutOverlapping()
