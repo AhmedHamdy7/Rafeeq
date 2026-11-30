@@ -4174,14 +4174,16 @@ Money on the driver-side codes: no cancellation fee and no fee line is ever char
 `price.totalPiastres` is already the reduced figure. 25 % or less, or reason `other`, she pays 0
 (`paymentStatus: WAIVED`).
 
-🔒 **All three money figures are frozen at approval and never recomputed.** A driver raising her
-price, or the platform changing its percentage, moves nothing here. And the meeting point is
+🔒 **The agreed seat price is frozen at approval.** A route, rate or car change never moves it. The split under it
+can move: when staff change the YuGo fee rate or minimum, an unpaid confirmed booking keeps its seat price and only
+the fee and what the driver keeps are worked out again (BC-15). And the meeting point is
 **fuzzed to ~110m until the booking is confirmed** — a pickup point is often somebody's front
 door, and a pending or cancelled booking has not earned it.
 
-✅ **The price model is decided (D-0016, D-0025, D-0026):** RAFEEQ computes the seat price; the
-commission is **added on top** of the driver's share, never taken from it. Render the figures you are
-given — never compute or show a percentage.
+✅ **The price model is decided (D-03):** RAFEEQ computes the **seat price**, and the passenger pays it with nothing
+on top for the commission. The commission is **taken out of the seat price**: `max(round(rate × seat), minimum)`
+(20%, at least EGP 8), and the driver keeps `seat − commission` (EGP 85 → 17 and 68). Render the figures you are
+given — never compute them.
 
 ## 4.8 Pickup points
 
@@ -6125,7 +6127,8 @@ report the incident simply carries no booking.
 >
 > **Screens** 34 · **Shapes** —
 
-🔴 **The passenger pays the seat price; RAFEEQ's commission is on top of the driver's share**
+🔴 **The passenger pays the seat price; RAFEEQ's commission is taken out of it** (D-03):
+`commission = max(round(rate × seat), minimum)` (20%, at least EGP 8) and the driver keeps `seat − commission`
 (PAY-48), frozen on each booking. On a **cash** trip the driver collects the whole seat at the
 roadside, so the commission becomes a **debt she owes RAFEEQ** — written the moment the passenger is
 dropped off.
@@ -6260,7 +6263,7 @@ split every working week across two statements.
 | `platformFeePiastres` · `driverKeepsPiastres` | both, per row and in the totals | `null` |
 
 A passenger's fellow riders may be on **different prices** after a change, and a statement that
-exposed that would turn a lift to work into a negotiation. The fee is out of the driver's share, so
+exposed that would turn a lift to work into a negotiation. The fee comes out of the seat price on the driver's side, so
 it is not a passenger's business either.
 
 | Row field | Meaning |
@@ -7165,7 +7168,7 @@ Do not design around either side of these. Ask before you build the screen.
 
 | # | Question | Affects |
 |---|---|---|
-| 1 | ~~**Which way does the platform fee go, and what is the rate?**~~ ✅ **Decided 2026-10-06:** deducted from the driver's price, 3% by default, changeable by operations. Screens 12 and 24 need new copy (see 4.7). | 12, 24, all money |
+| 1 | ~~**Which way does the platform fee go, and what is the rate?**~~ ✅ **Decided (D-03):** taken out of the seat price, `max(round(rate × seat), minimum)`, 20% and at least EGP 8 by default, changeable by operations (see 4.7). | 12, 24, all money |
 | 2 | ~~**`firstName` + `lastName`, or one `fullName`?**~~ ✅ **Closed 2026-10-16: send either.** The endpoint now accepts `firstName` + `lastName` **or** `fullName`, so build the two-field screen the design draws and keep any existing `fullName` client working. *(This was briefly recorded as "one `fullName`" on the strength of F02's prose; reading the actual prototype markup showed two real inputs, `L_firstName` and `L_lastName`, so the design won and the server now takes both.)* `lastName` is optional — a single name is valid. | 7 |
 | 3 | ~~**A single day cancelled by the driver**~~ ✅ **Decided and built 2026-10-06:** `/trips/{trip}/cancel` (removed 2026-11-29) (4.9). | 23, 46 |
 | 4 | **"5 min late" as a third declared attendance state.** Screen 36 has the button; the model has `coming`/`away` only. It is also exactly what a wait timer exists to act on. | 36, 41 |
@@ -7185,6 +7188,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 📝 **Guide correction, no API change.** Sections 4.7, 4.16 and 8 still gave an older fee rule. Since D-03 the commission is taken out of the seat price: `max(round(rate × seat), minimum)`, and the driver keeps `seat − commission`. |
 | 2026-11-30 | 💵 **What a seat is worth before a trip exists (D-03).** **1 new endpoint:** `GET /driver/onboarding-summary` → `{typicalSeatPiastres, keepPiastres}` for the saved Home → Work, or `null` (4.11). |
 | 2026-11-30 | 🩹 **Fixes from the mobile M0 work: no more `{}` placeholders.** `GET /home` → `nextJourney` no longer carries empty objects or a `"0"` key, and now has **`card`**. Fields that don't apply are **absent**, as on the booking calls (also in `GET /driver/home` → `pendingRequests.items[]` and `upNext.homeCard.request`, and in the unused filters of recent searches). Her booking card now agrees everywhere: Home, the booking detail and Activity (live ride, pausing, deleted, open dispute); `upNext.homeCard.card.updatedAt` is filled for a booking. |
 | 2026-12-02 | 🔀 **One support chat. Breaking for builds on `/support/conversation`.** The three `/support/conversation` calls are **removed**: use `GET /support/chat`, `POST /support/chat/messages` and `POST /support/chat/read` (4.20). The send takes `body`, `image` and `context`; messages add `hasImage` and `context`; the chat adds `expectedReplyMinutes`. New notification group `reminders` (on by default) holds `campaign_service`; `campaign_marketing` is in `news`. `support_reply` is in `messages`. |

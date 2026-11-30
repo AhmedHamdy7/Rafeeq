@@ -527,3 +527,28 @@ the trip page to 8 (`AggregateBudgetTest`, `TripPageTest`). New aggregates (`/ri
 - **Left as it was:** the campaign sending hours (09:00–21:00) and batch size are constants, not dashboard settings.
   Campaign sends share the outbox's high-priority queue with ride-day pushes, as announcements do; a large
   campaign could delay them, so a separate queue is worth adding before the member base grows.
+
+## Fixes found by the mobile M0 work
+
+Branch `feat/new-design`, 2026-11-30.
+
+- **`{}` placeholders.** `nextJourney` and Driver Home's request rows are built with `resolve()`. Recent searches
+  drop their unused filters after `toArray()`, because `resolve()` there loses the typed OpenAPI schema. Tests:
+  `HomeScreenTest`, `RecentSearchCountsTest`.
+- **One booking card.** Home, the booking detail and Activity worked her card out separately and could disagree.
+  `PassengerBookingCard` is now the only place: live phase, today, pausing, deleted or paused trip, open no-show
+  dispute. Activity loads bookings with their trips and attendance (a fixed number of queries) and adds a few per
+  ride under way. Test: `HomeJourneyStatesTest` › "gives one card for a ride…".
+- **`GET /driver/onboarding-summary` (D-03).** `SummariseDriverOnboardingAction`,
+  `DriverOnboardingSummaryTest`. Cleanest reading where the brief was unclear: signed in with an active account, no
+  application needed; "typical seat" is today's price of the routed Home → Work road, as the price preview of the
+  draft prefilled from it; the active car once its seats are approved, otherwise Standard over the minimum seat
+  divisor; `data: null` without both places or with them within 200 m. No commission field and no ETag.
+- **Guide.** The old "commission on top" rule is gone from 4.7, 4.16 and the open questions.
+- **Left open.** `pendingRequests.items[]` on Driver Home never carried the D-13 driver fields (`rider`, `fit`,
+  `days`, `suggestedStop`, `impact`, `tripDate`, `departureLocal`, `originLabel`, `destinationLabel`, `commute*`):
+  they were `{}` and are now absent. D-01 asks for the D-13 card there. Tried and not committed (git stash,
+  "Driver Home D-13 request fields"): the same rows as the requests list, cached 60 s per driver state version, read
+  11 queries warm but 166 cold (33 today) with five requests, mostly route-cache lookups from `impact`, and a routing
+  provider call on a cache miss. Needs a decision, for example storing `impact` when it changes, as `fit_level` is.
+
