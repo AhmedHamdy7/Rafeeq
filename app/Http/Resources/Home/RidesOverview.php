@@ -43,6 +43,7 @@ final readonly class RidesOverview
             'next' => $next?->toArray(),
             'requests' => [
                 'stack' => HomePriority::stack($answers),
+                'top' => count($answers) === 1 ? $answers[0]->toArray() : null,
                 'count' => count($answers),
             ],
             'waitingLists' => $this->waitingLists($asks['requests']),
@@ -60,7 +61,7 @@ final readonly class RidesOverview
 
     /**
      * @param  list<SeatRequest>  $requests
-     * @return list<array{commuteId: string, driverFirstName: string|null, weekdays: list<string>, card: array<string, mixed>}>
+     * @return list<array{commuteId: string, seatRequestId: string, driverFirstName: string|null, weekdays: list<string>, card: array<string, mixed>}>
      */
     private function waitingLists(array $requests): array
     {
@@ -85,6 +86,7 @@ final readonly class RidesOverview
 
             $rows[$commuteId] = [
                 'commuteId' => $commuteId,
+                'seatRequestId' => (string) $request->id,
                 'driverFirstName' => $request->getAttribute('driver_first_name'),
                 'weekdays' => $weekdays,
                 'card' => SeatRequestCardState::forPassenger($request->status, $request->updated_at)->toArray(),

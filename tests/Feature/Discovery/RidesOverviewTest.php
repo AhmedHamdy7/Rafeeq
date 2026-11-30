@@ -48,7 +48,9 @@ it('builds the Rides tab in one call (P-33)', function () {
         ->and($data['next']['kind'])->toBe('booking')
         ->and($data['requests']['count'])->toBe(3)
         ->and($data['requests']['stack']['counts']['needsYou'])->toBe(1)
+        ->and($data['requests']['top'])->toBeNull()
         ->and($data['waitingLists'][0]['weekdays'])->toBe(['sun', 'tue', 'thu'])
+        ->and($data['waitingLists'][0]['seatRequestId'])->toBeString()
         ->and($data['waitingLists'][0]['card']['tag'])->toBe('WAITING')
         ->and($data['watching'])->toHaveCount(1)
         ->and($data['needsYouCount'])->toBe(1)
@@ -57,6 +59,18 @@ it('builds the Rides tab in one call (P-33)', function () {
     $thisWeek = $trip->trip_date->toDateString() <= now('Africa/Cairo')->addDays((5 - now('Africa/Cairo')->dayOfWeek + 7) % 7)->toDateString();
 
     expect($data['bookedThisWeek']['total'])->toBe($thisWeek ? 1 : 0);
+});
+
+it('gives the one request card when only one request waits (P-33)', function () {
+    $requestId = SeatRequest::factory()->create(['passenger_user_id' => $this->pax->id, 'commute_offer_id' => CommuteOffer::factory()->published()->create()->id, 'status' => SeatRequestStatus::Pending])->id;
+
+    $requests = overview($this->token)['requests'];
+
+    expect($requests['count'])->toBe(1)
+        ->and($requests['stack'])->toBeNull()
+        ->and($requests['top']['kind'])->toBe('seat_request')
+        ->and($requests['top']['id'])->toBe((string) $requestId)
+        ->and($requests['top']['card']['tag'])->toBe('WAITING');
 });
 
 it('answers 304 to a matching ETag (A-11)', function () {

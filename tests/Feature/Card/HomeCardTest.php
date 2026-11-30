@@ -53,6 +53,14 @@ it('shows the booked ride once the driver accepts (P4.1 → P5.0)', function () 
         ->and($card['id'])->toBe($bookingId)
         ->and($card['card']['tag'])->toBe('BOOKED')
         ->and($card['card']['reason'])->toBeIn(['booked', 'today']);
+
+    $journey = homeOf($this->riderToken)['nextJourney'];
+    $rides = homeOf($this->riderToken, '/api/v1/rides/overview')['next'];
+
+    expect($card['title']['driverFirstName'])->not->toBeNull()
+        ->and($card['title']['driverFirstName'])->toBe($journey['driver']['publicFirstName'])
+        ->and($card['title']['pickupLocal'])->toBe(substr((string) $journey['pickup']['local'], 11, 5))
+        ->and($rides['title'])->toBe($card['title']);
 });
 
 it('puts a new pickup suggestion above everything that does not need her (P4.3b)', function () {

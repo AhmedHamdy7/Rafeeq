@@ -5055,8 +5055,8 @@ ETag/`304` as Home (1.14), at most 12 queries.
 | Key | Meaning |
 |---|---|
 | `next` | The next ride's card (the `homeCard` shape of `GET /home`, `kind: booking`), or `null`. |
-| `requests` | `{stack, count}`: her requests and seat offers waiting for an answer or not yet seen (not the waiting lists). `stack` is Home's P-20 stack, `null` under two. |
-| `waitingLists[]` | One row per trip whose waiting list she is on: `{commuteId, driverFirstName, weekdays[] (sat…fri), card}`. |
+| `requests` | `{stack, top, count}`: her requests and seat offers waiting for an answer or not yet seen (not the waiting lists). `stack` is Home's P-20 stack, `null` under two. `top` is the one card (the `homeCard` shape) when there is exactly one, else `null`. |
+| `waitingLists[]` | One row per trip whose waiting list she is on: `{commuteId, seatRequestId, driverFirstName, weekdays[] (sat…fri), card}`. `seatRequestId` is the first of her waiting requests on that trip. |
 | `watching[]` | Her watched routes, as on Home. |
 | `bookedThisWeek` | `{items[] {bookingId, date, time, driverFirstName, from, to}, total}`: her remaining booked rides up to Friday (the week is Sat → Fri, Cairo), at most 3, with `total` for "All · 8" (`GET /my-bookings?scope=upcoming`). |
 | `needsYouCount` | The red dot on the Rides tab; equal to `GET /home` → `needsYouCount`. |

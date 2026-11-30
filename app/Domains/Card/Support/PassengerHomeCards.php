@@ -44,10 +44,10 @@ final class PassengerHomeCards
                 $journeyCard,
                 $departure,
                 ['title' => [
-                    'driverFirstName' => $journey['driver']['firstName'] ?? null,
+                    'driverFirstName' => $journey['driver']['publicFirstName'] ?? null,
                     'commitment' => ($journey['isOneRide'] ?? false) ? 'one_ride' : 'every_week',
                     'dateLocal' => isset($journey['departureLocal']) ? substr((string) $journey['departureLocal'], 0, 10) : null,
-                    'pickupLocal' => isset($journey['pickup']['local']) ? substr((string) $journey['pickup']['local'], -5) : null,
+                    'pickupLocal' => isset($journey['pickup']['local']) ? substr((string) $journey['pickup']['local'], 11, 5) : null,
                     'pickupLabel' => $journey['pickup']['label'] ?? null,
                 ]],
             );
