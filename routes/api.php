@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\Driver\CommuteDayController;
 use App\Http\Controllers\Api\V1\Driver\DriverApplicationController;
 use App\Http\Controllers\Api\V1\Driver\DriverDrivesController;
 use App\Http\Controllers\Api\V1\Driver\DriverEarningsController;
+use App\Http\Controllers\Api\V1\Driver\DriverOnboardingSummaryController;
 use App\Http\Controllers\Api\V1\Driver\DriverProfileController;
 use App\Http\Controllers\Api\V1\Driver\TripsRidersNeedController;
 use App\Http\Controllers\Api\V1\Driver\VehicleController;
@@ -519,6 +520,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('rides/overview', RidesOverviewController::class)->middleware(['account.active', 'etag.aggregate:rides_overview']);
         Route::get('driver/home', [HomeController::class, 'driver'])->middleware(['account.active', 'etag.aggregate:driver_home']);
         Route::get('driver/profile', [DriverProfileController::class, 'show'])->middleware(['account.active', 'etag.aggregate:driver_profile']);
+        Route::get('driver/onboarding-summary', DriverOnboardingSummaryController::class)->middleware('account.active');
         Route::post('undo/{token}', UndoController::class);
 
         /*

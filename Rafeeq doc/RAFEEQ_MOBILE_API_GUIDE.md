@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-29 · **352 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-30 · **353 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**352 endpoints live** and tested, across the 47 designed screens:
+**353 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -801,6 +801,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /driver/vehicles/{vehicle}/seat-plan` | 4.4 Driver application and vehicles |
 | `POST /bookings/{booking}/seat-move/decline` | 4.7 Seat requests and bookings |
 | `GET /driver/profile` | 4.11 Home aggregates |
+| `GET /driver/onboarding-summary` | 4.11 Home aggregates |
 | `POST /driver/vehicles` | 4.4 Driver application and vehicles |
 | `PATCH /driver/vehicles/{vehicle}` | 4.4 Driver application and vehicles |
 | `POST /driver/vehicles/{vehicle}/activate` | 4.4 Driver application and vehicles |
@@ -5108,6 +5109,22 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `stats.completedTrips` | |
 | `badges` | The 3-tab bar (D-01): `{drives, drivesMoneyDot, profileDot}`. `drives` is `pendingRequests.count`; `drivesMoneyDot` is `true` while the YuGo fee is due or overdue; `profileDot` is `true` while a paper ends within 30 days or has ended. The later days of the week are `GET /driver/drives/week`. |
 
+#### `GET /driver/onboarding-summary` — "Each seat EGP 85 · you keep EGP 68" (D-03, D1.1)
+
+Signed in, no driver application needed. At most 12 queries.
+
+`data` is `{typicalSeatPiastres, keepPiastres}` for the caller's saved **Home → Work** (`GET /me/places`), or
+**`null`** when either place is not saved or they are within 200 m of each other: hide the line.
+
+| Key | Meaning |
+|---|---|
+| `typicalSeatPiastres` | One seat on that road at today's settings: the same road length and formula as `GET /commutes/{commute}/price`. |
+| `keepPiastres` | What the driver keeps of it: seat − YuGo fee, the fee being `max(round(rate × seat), minimum)`. |
+
+The price uses the active car once its seats are approved (its tier and seats). Before that it assumes a
+**Standard** car divided by the minimum number of seats (3), so a Comfort or larger car can change the figure
+after review. It is a preview: each published day freezes its own price.
+
 #### `GET /driver/profile` — the driver's profile in one call (D-33, D-39)
 
 ETag/`304` (1.14). `{drives, rating, ratingsCount, reliability, drivingSince (YYYY-MM), areaLabel, car {id, make,
@@ -7168,6 +7185,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | 💵 **What a seat is worth before a trip exists (D-03).** **1 new endpoint:** `GET /driver/onboarding-summary` → `{typicalSeatPiastres, keepPiastres}` for the saved Home → Work, or `null` (4.11). |
 | 2026-11-30 | 🩹 **Fixes from the mobile M0 work: no more `{}` placeholders.** `GET /home` → `nextJourney` no longer carries empty objects or a `"0"` key, and now has **`card`**. Fields that don't apply are **absent**, as on the booking calls (also in `GET /driver/home` → `pendingRequests.items[]` and `upNext.homeCard.request`, and in the unused filters of recent searches). Her booking card now agrees everywhere: Home, the booking detail and Activity (live ride, pausing, deleted, open dispute); `upNext.homeCard.card.updatedAt` is filled for a booking. |
 | 2026-12-02 | 🔀 **One support chat. Breaking for builds on `/support/conversation`.** The three `/support/conversation` calls are **removed**: use `GET /support/chat`, `POST /support/chat/messages` and `POST /support/chat/read` (4.20). The send takes `body`, `image` and `context`; messages add `hasImage` and `context`; the chat adds `expectedReplyMinutes`. New notification group `reminders` (on by default) holds `campaign_service`; `campaign_marketing` is in `news`. `support_reply` is in `messages`. |
 | 2026-12-02 | ✍️ **He types his papers, a person checks them (D-08). Breaking.** The call that read a paper for him is **removed** and no renewal is approved without a reviewer. Both document uploads take `expiresAt`, and the car licence also takes `make`, `model`, `colour`, `seats` and `plate`; they replace the `declared*` fields. `seatsOnLicence` / `seatsOffered` stay on `GET /driver/verification`. The plate the reviewer approves becomes the plate riders see, and an approved ID ends on the date he typed unless the reviewer corrects it. |

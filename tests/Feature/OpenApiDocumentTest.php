@@ -377,6 +377,7 @@ it('generates a document describing every /v1 route', function () {
         'GET /v1/me/recent-searches',
         'GET /v1/me/places',
         'GET /v1/driver/profile',
+        'GET /v1/driver/onboarding-summary',
         'GET /v1/driver/vehicles/{vehicle}',
         'GET /v1/driver/vehicles/{vehicle}/seat-plan',
         'POST /v1/bookings/{booking}/seat-move/decline',

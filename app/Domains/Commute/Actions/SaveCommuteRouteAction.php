@@ -101,7 +101,7 @@ final readonly class SaveCommuteRouteAction
 
     public function prefill(CommuteOffer $offer, ?UserPlace $origin, ?UserPlace $destination): void
     {
-        if ($origin !== null && $destination !== null && $this->sameSpot($origin->coordinate(), $destination->coordinate())) {
+        if ($origin !== null && $destination !== null && self::sameSpot($this->geo, $origin->coordinate(), $destination->coordinate())) {
             return;
         }
 
@@ -124,16 +124,16 @@ final readonly class SaveCommuteRouteAction
      */
     private function assertDistinct(Coordinate $origin, Coordinate $destination): void
     {
-        if ($this->sameSpot($origin, $destination)) {
+        if (self::sameSpot($this->geo, $origin, $destination)) {
             throw DomainException::of(ErrorCode::CommuteRouteInvalid, fields: [
                 'route' => [__('commute.route.origin_equals_destination')],
             ]);
         }
     }
 
-    private function sameSpot(Coordinate $origin, Coordinate $destination): bool
+    public static function sameSpot(GeoQueryEngine $geo, Coordinate $origin, Coordinate $destination): bool
     {
-        return $this->geo->distanceMeters($origin, $destination)->isWithin(Distance::fromMetres(200));
+        return $geo->distanceMeters($origin, $destination)->isWithin(Distance::fromMetres(200));
     }
 
     /**

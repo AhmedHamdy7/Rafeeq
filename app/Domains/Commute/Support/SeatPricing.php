@@ -2,6 +2,7 @@
 
 namespace App\Domains\Commute\Support;
 
+use App\Domains\Driver\Enums\VehicleTier;
 use App\Domains\Driver\Models\Vehicle;
 
 /**
@@ -13,15 +14,15 @@ use App\Domains\Driver\Models\Vehicle;
  */
 final class SeatPricing
 {
-    public static function quote(int $routeDistanceMeters, Vehicle $vehicle): SeatPriceQuote
+    public static function quote(int $routeDistanceMeters, ?Vehicle $vehicle): SeatPriceQuote
     {
-        $tier = $vehicle->tierOrDefault();
+        $tier = $vehicle?->tierOrDefault() ?? VehicleTier::Standard;
 
         return SeatPriceQuote::compute(
             routeDistanceMeters: $routeDistanceMeters,
             tier: $tier,
             kmRatePiastres: PricingSettings::kmRatePiastres($tier),
-            approvedSeats: $vehicle->approved_seats,
+            approvedSeats: $vehicle?->approved_seats,
             minSeatDivisor: PricingSettings::minSeatDivisor(),
             commissionRatePercent: PricingSettings::commissionRatePercent(),
             minCommissionPiastres: PricingSettings::minCommissionPiastres(),
