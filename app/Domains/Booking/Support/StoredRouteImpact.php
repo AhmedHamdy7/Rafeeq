@@ -133,7 +133,7 @@ final readonly class StoredRouteImpact
             'route_impact_due_at' => $this->dueAt($request, $day),
         ]);
 
-        if ($written === 1 && (! self::isFresh($request) || self::stored($request) != $impact)) {
+        if ($written === 1 && self::stored($request) != $impact) {
             CardChanges::of((string) $request->commuteOffer->driver_profile_id, CardKind::SeatRequest, (string) $request->getKey())->flush();
         }
     }

@@ -550,7 +550,9 @@ Branch `feat/new-design`, 2026-11-30.
   `StoredRouteImpact` and the queued `RefreshRouteImpacts`: on a change to the request, the day's riders, times or
   status, or the commute's stops; `requests:refresh-route-impacts` (every minute) covers rows that are due: the day
   locked or passed, 24 h elapsed, or never measured (which backfills existing rows). A change marks the rows
-  unmeasured at once, so Home says `fit.calculating` instead of showing an old or zero figure, also with the queue
-  down (owner: show Calculating in the app). The list and detail still measure live. Five requests: 11 queries
-  warm, 42 cold (33 before), no routing on Home. Settings changes (detour limit, lock hours) reach Home within 24 h.
-  Tests: `StoredRouteImpactTest`, `HomeScreenTest`.
+  unmeasured at once. Owner (2026-11-30): no "calculating" state; Home measures an unmeasured row before answering,
+  without saving it, and a routing failure hides the figures instead of failing Home. Five requests: 11 queries
+  cached, 42 cold with saved figures (33 before), about 25 more for each unmeasured row, so the 12-query and 250 ms
+  targets can be missed while the queue is behind. A `null` impact now gives `null` arrival figures in `fit`. The
+  list and detail measure live. Settings changes (detour limit, lock hours) reach Home within 24 h. Tests:
+  `StoredRouteImpactTest`, `HomeScreenTest`.

@@ -63,8 +63,6 @@ final class SeatRequestResource extends JsonResource
 
     private ?array $routeImpact = null;
 
-    private bool $calculatingImpact = false;
-
     /**
      * The passenger's state, for the driver deciding on her request (Feature 03 R-2).
      */
@@ -82,11 +80,10 @@ final class SeatRequestResource extends JsonResource
      *
      * @return array<int|string, mixed>
      */
-    public function asDriverRow(?array $routeImpact, bool $calculatingImpact = false): self
+    public function asDriverRow(?array $routeImpact): self
     {
         $this->driverView = true;
         $this->routeImpact = $routeImpact;
-        $this->calculatingImpact = $calculatingImpact;
 
         return $this;
     }
@@ -330,7 +327,7 @@ final class SeatRequestResource extends JsonResource
      * — the commute's next upcoming day on the weekdays she asked for.
      */
     /**
-     * @return array{level: string, pickupIsYourStop: bool, stopLabel: ?string, calculating: bool, addedMinutes: ?int, arrivesOnTime: ?bool, projectedArrivalLocal: ?string, lateMinutes: ?int, leg: string, dropoffLabel: ?string, stillLeaveAtLocal: ?string}
+     * @return array{level: string, pickupIsYourStop: bool, stopLabel: ?string, addedMinutes: ?int, arrivesOnTime: ?bool, projectedArrivalLocal: ?string, lateMinutes: ?int, leg: string, dropoffLabel: ?string, stillLeaveAtLocal: ?string}
      */
     private function fit(): array
     {
@@ -347,7 +344,6 @@ final class SeatRequestResource extends JsonResource
             $offer->direction,
             $this->routeImpact,
             $day?->departure_local?->format('H:i'),
-            $this->calculatingImpact,
         );
     }
 

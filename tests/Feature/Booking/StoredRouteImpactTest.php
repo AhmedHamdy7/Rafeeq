@@ -2,9 +2,11 @@
 
 use App\Domains\Booking\Jobs\RefreshRouteImpacts;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Commute\Models\CommuteLocation;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\ScheduleLock;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Geo\Contracts\GeoQueryEngine;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\QueryBudget;
@@ -56,48 +58,66 @@ it('reads driver home without measuring any route', function () {
     expect(array_values(array_filter($queries, fn (array $query): bool => str_contains($query['sql'], 'route_cache'))))->toBe([]);
 });
 
-it('says it is calculating until the impact is measured, then redraws home', function () {
+it('measures on the spot when nothing is saved yet', function () {
     Queue::fake([RefreshRouteImpacts::class]);
-    askFor($this->paxToken, $this->commuteId, $this->trip->id);
+    $id = askFor($this->paxToken, $this->commuteId, $this->trip->id);
+    askFor(verifiedPassenger('01223339999', device: 'pax-2'), $this->commuteId, $this->trip->id, ['pickupLat' => 30.0622, 'pickupLng' => 31.4000]);
 
-    $waiting = homeRequestRow($this->driverToken);
+    $rows = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
+        ->assertOk()->json('data.pendingRequests.items');
+    $listed = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/seat-requests?status=PENDING')
+        ->assertOk()->json('data');
 
-    expect($waiting['impact'])->toBeNull()
-        ->and($waiting['fit'])->toMatchArray(['calculating' => true, 'arrivesOnTime' => null, 'lateMinutes' => null, 'projectedArrivalLocal' => null])
-        ->and($waiting['fit']['addedMinutes'])->toBe($waiting['fit']['level'] === 'fits' ? 0 : null)
-        ->and(listedRequestRow($this->driverToken)['impact']['tripId'])->toBe($this->trip->id)
-        ->and(listedRequestRow($this->driverToken)['fit']['calculating'])->toBeFalse();
+    expect($rows)->toHaveCount(2)
+        ->and(collect($rows)->pluck('impact.tripId')->all())->toBe([$this->trip->id, $this->trip->id])
+        ->and(collect($rows)->keyBy('id')->toArray())->toEqual(collect($listed)->keyBy('id')->toArray())
+        ->and($rows[0]['fit'])->not->toHaveKey('calculating')
+        ->and(SeatRequest::query()->findOrFail($id)->route_impact)->toBeNull();
 
     Queue::assertPushed(RefreshRouteImpacts::class, fn (RefreshRouteImpacts $job): bool => $job->commuteOfferId === $this->commuteId);
-    app()->call([new RefreshRouteImpacts($this->commuteId), 'handle']);
-
-    $measured = homeRequestRow($this->driverToken);
-
-    expect($measured['impact']['tripId'])->toBe($this->trip->id)
-        ->and($measured['fit']['calculating'])->toBeFalse()
-        ->and($measured['fit']['arrivesOnTime'])->toBeTrue()
-        ->and($measured['fit']['addedMinutes'])->toBeInt();
 });
 
-it('gives no added minutes for a pickup off his road until measured', function () {
-    Queue::fake([RefreshRouteImpacts::class]);
-    askFor($this->paxToken, $this->commuteId, $this->trip->id, ['pickupLat' => 30.0622, 'pickupLng' => 31.4000]);
-
-    expect(homeRequestRow($this->driverToken)['fit'])->toMatchArray(['level' => 'costs', 'calculating' => true, 'addedMinutes' => null]);
-});
-
-it('goes back to calculating rather than showing an overdue figure', function () {
+it('measures on the spot rather than showing an overdue figure', function () {
     $id = askFor($this->paxToken, $this->commuteId, $this->trip->id);
     $measured = homeRequestRow($this->driverToken);
-    Queue::fake([RefreshRouteImpacts::class]);
-    SeatRequest::query()->whereKey($id)->toBase()->update(['route_impact_due_at' => now()->subMinute()]);
+    SeatRequest::query()->whereKey($id)->toBase()->update([
+        'route_impact' => json_encode([...$measured['impact'], 'addedMinutes' => 99]),
+        'route_impact_due_at' => now()->subMinute(),
+    ]);
     Cache::flush();
 
-    expect(homeRequestRow($this->driverToken)['fit']['calculating'])->toBeTrue();
-
-    app()->call([new RefreshRouteImpacts($this->commuteId), 'handle']);
-
     expect(homeRequestRow($this->driverToken))->toBe($measured);
+});
+
+it('shows the new figure as soon as the day changes, even with nothing working the queue', function () {
+    $id = askFor($this->paxToken, $this->commuteId, $this->trip->id);
+    $other = askFor(verifiedPassenger('01223339999', device: 'pax-2'), $this->commuteId, $this->trip->id, ['pickupLat' => 30.0622, 'pickupLng' => 31.4000]);
+    homeRequestRow($this->driverToken);
+
+    Queue::fake([RefreshRouteImpacts::class]);
+    approveSeat($this->driverToken, $other);
+
+    expect(SeatRequest::query()->findOrFail($id)->route_impact_due_at)->toBeNull()
+        ->and(homeRequestRow($this->driverToken)['impact'])->toBe(listedRequestRow($this->driverToken)['impact']);
+});
+
+it('sends no arrival figures for a route that cannot be measured', function () {
+    askFor($this->paxToken, $this->commuteId, $this->trip->id, ['pickupLat' => 30.0622, 'pickupLng' => 31.4000]);
+    CommuteLocation::query()->where('commute_offer_id', $this->commuteId)->where('type', 'destination')->firstOrFail()->delete();
+
+    foreach ([homeRequestRow($this->driverToken), listedRequestRow($this->driverToken)] as $row) {
+        expect($row['impact'])->toBeNull()
+            ->and($row['fit'])->toMatchArray(['level' => 'costs', 'addedMinutes' => null, 'arrivesOnTime' => null, 'lateMinutes' => null, 'projectedArrivalLocal' => null]);
+    }
+});
+
+it('still answers driver home when the routing provider fails', function () {
+    Queue::fake([RefreshRouteImpacts::class]);
+    askFor($this->paxToken, $this->commuteId, $this->trip->id);
+    $this->mock(GeoQueryEngine::class)->shouldReceive('routeBetween')->andThrow(new RuntimeException('provider down'));
+
+    expect(homeRequestRow($this->driverToken))->toMatchArray(['impact' => null])
+        ->and(homeRequestRow($this->driverToken)['fit']['arrivesOnTime'])->toBeNull();
 });
 
 it('measures again when another rider joins the day', function () {
@@ -111,18 +131,6 @@ it('measures again when another rider joins the day', function () {
 
     expect($after->route_impact_revision)->toBeGreaterThan($before->route_impact_revision)
         ->and(homeRequestRow($this->driverToken)['impact'])->toBe(listedRequestRow($this->driverToken)['impact']);
-});
-
-it('says it is calculating as soon as the day changes, even with nothing working the queue', function () {
-    askFor($this->paxToken, $this->commuteId, $this->trip->id);
-    $other = askFor(verifiedPassenger('01223339999', device: 'pax-2'), $this->commuteId, $this->trip->id, ['pickupLat' => 30.0622, 'pickupLng' => 31.4000]);
-    expect(homeRequestRow($this->driverToken)['fit']['calculating'])->toBeFalse();
-
-    Queue::fake([RefreshRouteImpacts::class]);
-    approveSeat($this->driverToken, $other);
-
-    expect(homeRequestRow($this->driverToken))->toMatchArray(['impact' => null])
-        ->and(homeRequestRow($this->driverToken)['fit']['calculating'])->toBeTrue();
 });
 
 it('measures again when the day is retimed', function () {
@@ -169,7 +177,7 @@ it('keeps the measurement through an undone decline unless the day changed meanw
     test()->flushHeaders()->withToken($this->driverToken)->postJson("/api/v1/undo/{$undo}")->assertOk();
 
     expect($revision() - $before)->toBe($measurements)
-        ->and(homeRequestRow($this->driverToken)['fit']['calculating'])->toBeFalse();
+        ->and(homeRequestRow($this->driverToken)['impact'])->not->toBeNull();
 })->with([
     'nothing changed' => [false, 0],
     'the day was retimed' => [true, 3],
