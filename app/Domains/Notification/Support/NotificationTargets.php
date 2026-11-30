@@ -13,11 +13,11 @@ use App\Domains\Card\Support\BookingCardState;
 use App\Domains\Card\Support\CardPriority;
 use App\Domains\Card\Support\ChangeProposalCardState;
 use App\Domains\Card\Support\DriveCardState;
+use App\Domains\Card\Support\PassengerBookingCard;
 use App\Domains\Card\Support\SeatOfferCardState;
 use App\Domains\Card\Support\SeatRequestCardState;
 use App\Domains\Card\ValueObjects\Card;
 use App\Domains\Commute\Enums\ChangeRiderResponse;
-use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ChangeProposal;
 use App\Domains\Commute\Models\ChangeProposalRider;
 use App\Domains\Commute\Models\ScheduledTrip;
@@ -150,24 +150,13 @@ final class NotificationTargets
     private static function bookings(array $ids, User $viewer): array
     {
         $rows = Booking::query()
-            ->join('scheduled_trips', 'scheduled_trips.id', '=', 'bookings.scheduled_trip_id')
-            ->whereIn('bookings.id', array_unique($ids))
-            ->get(['bookings.id', 'bookings.passenger_user_id', 'bookings.status', 'bookings.updated_at', 'scheduled_trips.status as trip_status', 'scheduled_trips.trip_date as trip_day']);
+            ->whereKey(array_unique($ids))
+            ->with(['scheduledTrip.commuteOffer', 'scheduledTrip.tripSession', 'attendance'])
+            ->get();
 
-        return self::keyed($rows, function (Booking $booking) use ($viewer): Card {
-            $tripStatus = ScheduledTripStatus::tryFrom((string) $booking->getAttribute('trip_status')) ?? ScheduledTripStatus::Scheduled;
-            $isToday = substr((string) $booking->getAttribute('trip_day'), 0, 10) === CarbonImmutable::now(self::TIMEZONE)->toDateString();
-
-            if ((string) $booking->passenger_user_id !== (string) $viewer->id) {
-                return BookingCardState::forDriver($booking->status, updatedAt: $booking->updated_at);
-            }
-
-            $phase = in_array($tripStatus, [ScheduledTripStatus::Preparing, ScheduledTripStatus::EnRoute, ScheduledTripStatus::InProgress], true)
-                ? BookingCardState::PHASE_EN_ROUTE
-                : BookingCardState::PHASE_SCHEDULED;
-
-            return BookingCardState::forPassenger($booking->status, $phase, $isToday, updatedAt: $booking->updated_at);
-        });
+        return self::keyed($rows, fn (Booking $booking): Card => (string) $booking->passenger_user_id === (string) $viewer->id
+            ? PassengerBookingCard::for($booking)
+            : BookingCardState::forDriver($booking->status, updatedAt: $booking->updated_at));
     }
 
     /**

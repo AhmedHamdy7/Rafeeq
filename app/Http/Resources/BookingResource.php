@@ -12,6 +12,7 @@ use App\Domains\Booking\Support\PastOutcome;
 use App\Domains\Booking\Support\PickupEta;
 use App\Domains\Booking\Support\ReturnOptions;
 use App\Domains\Card\Support\BookingCardState;
+use App\Domains\Card\Support\PassengerBookingCard;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Group\Enums\GroupMemberRole;
@@ -392,19 +393,11 @@ final class BookingResource extends JsonResource
      */
     private function card(Request $request): array
     {
-        $trip = $this->scheduledTrip;
-
         if ((string) $request->user()?->id === (string) $this->driver_profile_id) {
             return BookingCardState::forDriver($this->status, updatedAt: $this->updated_at)->toArray();
         }
 
-        return BookingCardState::forPassenger(
-            $this->status,
-            isToday: $trip?->trip_date?->toDateString() === now('Africa/Cairo')->toDateString(),
-            displacement: ChangedRide::displacement($this->resource),
-            updatedAt: $this->updated_at,
-            pausing: ChangedRide::pausedFrom($this->resource, $trip?->commuteOffer) !== null,
-        )->toArray();
+        return PassengerBookingCard::for($this->resource)->toArray();
     }
 
     private function arrivedAt(): ?CarbonImmutable

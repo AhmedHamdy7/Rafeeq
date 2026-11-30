@@ -1,6 +1,8 @@
 <?php
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
@@ -74,6 +76,70 @@ it('leads with the journey that leaves soonest', function () {
         ->and($card['attendance'])->toHaveKeys(['coming', 'away', 'awaiting', 'total'])
         // A trial ride, because that is what the helper asks for.
         ->and($card['isOneRide'])->toBeTrue();
+});
+
+it('sends the next journey fully resolved, with its card and no placeholder keys', function () {
+    $paxToken = verifiedPassenger('01112223344');
+    $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])
+        ->assertStatus(201)->json('data.id');
+    approveSeat($this->driverToken, $requestId);
+    test()->flushHeaders()->withToken($paxToken)->postJson("/api/v1/seat-requests/{$requestId}/seen")->assertOk();
+
+    $response = test()->flushHeaders()->withToken($paxToken)->getJson('/api/v1/home')->assertOk();
+    $data = json_decode($response->getContent())->data;
+    $journey = $response->json('data.nextJourney');
+
+    expect(unresolvedJsonPaths($data->nextJourney, 'nextJourney'))->toBe([])
+        ->and(array_keys($journey))->toEqualCanonicalizing([
+            'id', 'tripId', 'tripDate', 'commuteGroupId', 'membership', 'commitment', 'requestedDaysMask', 'commuteId',
+            'direction', 'originLabel', 'destinationLabel', 'price', 'paymentType', 'paymentStatus', 'meetingPoint',
+            'dropoffPoint', 'otherPartyUserId', 'cancelledAt', 'cancelledReason', 'tripCancelReason', 'wasAboard',
+            'outcomeSeenAt', 'pickupNote', 'cancellationFeePiastres', 'feeLinePiastres', 'feeLineReason',
+            'owedRidesPiastres', 'amountToPayPiastres', 'cashStatus', 'attendanceAnswer', 'runningLate', 'arrivedAt',
+            'arrivedAtLocal', 'arrivalDeltaMinutes', 'noShow', 'earlyDrop', 'createdAt', 'driverDelay', 'departureAt',
+            'departureLocal', 'pickupEta', 'pickupEtaLocal', 'dropoffEtaAt', 'dropoffEtaLocal', 'outcome', 'trip',
+            'status', 'seatsReserved', 'boardingCode', 'card', 'phase', 'tripSessionId', 'promisedDepartureAt',
+            'promisedDepartureLocal', 'estimatedArrivalAt', 'estimatedArrivalLocal', 'departsInMinutes', 'isToday',
+            'driverStartLocal', 'attendance', 'daysMask', 'pickup', 'dropoff', 'live', 'checkIn', 'canLeaveWithoutFee',
+            'endedAt', 'alternatives', 'completedAt', 'canRate', 'isSeen', 'sameCancellation', 'isOneRide', 'driver',
+            'vehicle',
+        ])
+        ->and(array_keys($journey['price']))->toBe(['seatPricePiastres', 'totalPiastres'])
+        ->and(array_keys($journey['card']))->toBe(['tag', 'reason', 'steps', 'stepIndex', 'stepLabel', 'priority', 'updatedAt'])
+        ->and($journey['card']['tag'])->toBe('BOOKED')
+        ->and($response->json('data.upNext.homeCard.card'))->toBe($journey['card']);
+});
+
+it('shows the same pausing card on the next journey and on up next', function () {
+    $paxToken = verifiedPassenger('01112223344');
+    $trip = ScheduledTrip::query()->where('commute_offer_id', $this->commuteId)->orderBy('departure_at')->skip(2)->firstOrFail();
+    $requestId = requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $trip->id])
+        ->assertStatus(201)->json('data.id');
+    approveSeat($this->driverToken, $requestId);
+    test()->flushHeaders()->withToken($paxToken)->postJson("/api/v1/seat-requests/{$requestId}/seen")->assertOk();
+
+    CommuteOffer::query()->whereKey($this->commuteId)->firstOrFail()
+        ->forceFill(['intake' => CommuteIntake::PausedForPause, 'paused_from' => $trip->trip_date->addDay()])->save();
+
+    $response = test()->flushHeaders()->withToken($paxToken)->getJson('/api/v1/home')->assertOk();
+    $bookingId = $response->json('data.nextJourney.id');
+
+    expect($response->json('data.nextJourney.card.reason'))->toBe('trip_pausing')
+        ->and($response->json('data.upNext.homeCard.card'))->toBe($response->json('data.nextJourney.card'))
+        ->and(test()->flushHeaders()->withToken($paxToken)->getJson("/api/v1/bookings/{$bookingId}")->assertOk()->json('data.card'))
+        ->toBe($response->json('data.nextJourney.card'));
+});
+
+it('sends the driver home requests fully resolved', function () {
+    $paxToken = verifiedPassenger('01112223344');
+    requestSeat($paxToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201);
+
+    $response = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/home')->assertOk();
+    $data = json_decode($response->getContent())->data;
+
+    expect(unresolvedJsonPaths($data))->toBe([])
+        ->and($response->json('data.pendingRequests.items.0'))->toHaveKeys(['id', 'card', 'passenger', 'pickup', 'dropoff'])
+        ->and($response->json('data.upNext.homeCard.request'))->toBe($response->json('data.pendingRequests.items.0'));
 });
 
 /**

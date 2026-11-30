@@ -11,7 +11,9 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Support\CancellationBatch;
 use App\Domains\Card\Support\HomePriority;
 use App\Domains\Card\Support\NextBoundary;
+use App\Domains\Card\Support\PassengerBookingCard;
 use App\Domains\Card\Support\PassengerHomeCards;
+use App\Domains\Card\ValueObjects\Card;
 use App\Domains\Card\ValueObjects\HomeCandidate;
 use App\Domains\Commute\Enums\CommuteIntake;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
@@ -118,7 +120,7 @@ final readonly class PassengerHome
             $chosen->setRelation('seatRequest', $asks['extra']);
         }
 
-        $journey = $chosen === null ? null : $this->journeyCard($request, $chosen);
+        [$journey, $journeyCard] = $chosen === null ? [null, null] : $this->journeyCard($request, $chosen);
         $demands = $this->watching($userId);
 
         return [
@@ -127,7 +129,7 @@ final readonly class PassengerHome
             'journey' => $journey,
             'asks' => $asks,
             'demands' => $demands,
-            'candidates' => PassengerHomeCards::candidates($journey, $boundary, $asks['requests'], $asks['offers'], $demands),
+            'candidates' => PassengerHomeCards::candidates($journey, $journeyCard, $boundary, $asks['requests'], $asks['offers'], $demands),
         ];
     }
 
@@ -432,7 +434,7 @@ final readonly class PassengerHome
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{0: array<string, mixed>, 1: Card}
      */
     private function journeyCard(Request $request, Booking $booking): array
     {
@@ -443,11 +445,13 @@ final readonly class PassengerHome
 
         $state = HomeJourney::for($booking, $this->ratings, $userId);
         $phase = $state->phase();
-        $resource = (new BookingResource($booking))->toArray($request);
+        $resource = (new BookingResource($booking))->resolve($request);
         $route = JourneyCard::route($offer);
+        $card = PassengerBookingCard::for($booking);
 
-        return [
+        return [[
             ...$resource,
+            'card' => $card->toArray(),
             'phase' => $phase,
             'tripSessionId' => $trip->tripSession === null ? null : (string) $trip->tripSession->id,
             ...$route,
@@ -478,7 +482,7 @@ final readonly class PassengerHome
                 'completedTrips' => $driver->completed_trips_count,
             ],
             'vehicle' => JourneyCard::vehicle($offer, $booking->status, $trip, (string) $booking->getKey()),
-        ];
+        ], $card];
     }
 
     /**

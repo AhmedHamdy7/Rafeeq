@@ -888,6 +888,44 @@ function aggregateQueryBudget(string $path): int
     return str_contains($path, '/public') ? DETAIL_QUERY_BUDGET : AGGREGATE_QUERY_BUDGET;
 }
 
+/**
+ * @return list<string>
+ */
+function unresolvedJsonPaths(mixed $node, string $path = 'data'): array
+{
+    if ($node instanceof stdClass) {
+        $fields = get_object_vars($node);
+
+        if ($fields === []) {
+            return ["{$path} is an empty object"];
+        }
+
+        $problems = [];
+
+        foreach ($fields as $key => $value) {
+            if (is_numeric($key)) {
+                $problems[] = "{$path} has the numeric key {$key}";
+            }
+
+            array_push($problems, ...unresolvedJsonPaths($value, "{$path}.{$key}"));
+        }
+
+        return $problems;
+    }
+
+    if (is_array($node)) {
+        $problems = [];
+
+        foreach ($node as $index => $value) {
+            array_push($problems, ...unresolvedJsonPaths($value, "{$path}.{$index}"));
+        }
+
+        return $problems;
+    }
+
+    return [];
+}
+
 function offerSeatsOnEveryDay(string $commuteId): string
 {
     return app(OfferSeatToWaitlistAction::class)->forWeekday(

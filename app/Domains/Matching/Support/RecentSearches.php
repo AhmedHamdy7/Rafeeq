@@ -7,6 +7,7 @@ use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Matching\Models\SearchHistory;
 use App\Http\Resources\RecentSearchResource;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\MissingValue;
 use Illuminate\Support\Collection;
 
 final class RecentSearches
@@ -53,6 +54,21 @@ final class RecentSearches
             if (count($rows) >= $limit) {
                 break;
             }
+        }
+
+        return self::withoutAbsentFields($rows);
+    }
+
+    /**
+     * @template TRows of array
+     *
+     * @param  TRows  $rows
+     * @return TRows
+     */
+    private static function withoutAbsentFields(array $rows): array
+    {
+        foreach ($rows as $index => $row) {
+            $rows[$index]['criteria'] = array_filter($row['criteria'], fn (mixed $value): bool => ! $value instanceof MissingValue);
         }
 
         return $rows;

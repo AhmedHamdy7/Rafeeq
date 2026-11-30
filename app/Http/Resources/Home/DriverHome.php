@@ -487,7 +487,7 @@ final readonly class DriverHome
 
         foreach ($requests as $seatRequest) {
             $seatRequest->setRelation('passenger', $people->get((string) $seatRequest->passenger_user_id));
-            $items[] = (new SeatRequestResource($seatRequest))->toArray($request);
+            $items[] = (new SeatRequestResource($seatRequest))->resolve($request);
         }
 
         return ['count' => $count, 'items' => $items];

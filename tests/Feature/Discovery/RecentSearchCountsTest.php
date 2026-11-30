@@ -66,3 +66,15 @@ it('carries at most five recent routes on Home', function () {
     expect($home['recentSearches'])->toHaveCount(5)
         ->and($home['recentSearches'][0])->toHaveKeys(['matchCount', 'routeMatchCount', 'demandId']);
 });
+
+it('leaves unused filters out of a recent route instead of sending empty objects', function () {
+    search($this->token)->assertOk();
+
+    foreach (['/api/v1/me/recent-searches' => 'data', '/api/v1/home' => 'data.recentSearches'] as $path => $key) {
+        $response = test()->flushHeaders()->withToken($this->token)->getJson($path)->assertOk();
+        $data = json_decode($response->getContent())->data;
+
+        expect(unresolvedJsonPaths($key === 'data' ? $data : $data->recentSearches))->toBe([])
+            ->and($response->json("{$key}.0.criteria"))->not->toHaveKeys(['minSeatsOpen', 'dates', 'audiencePreference', 'womenOnly', 'minRating', 'rules']);
+    }
+});

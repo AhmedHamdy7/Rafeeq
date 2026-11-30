@@ -11,6 +11,7 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Matching\Models\MatchNotification;
 use App\Domains\Notification\Enums\NotificationType;
+use App\Domains\Notification\Models\Notification;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Trip\Models\Attendance;
@@ -103,6 +104,42 @@ it('names a confirmed journey that has not started as scheduled, with its days, 
         ->and($card['canRate'])->toBeFalse()
         ->and($booking->status)->toBe(BookingStatus::Confirmed);
 });
+
+dataset('ride moments', [
+    'not set off' => [fn () => runLeavingIn(test()->tripId, -6), 'driver_running_late'],
+    'on the way' => [fn () => underway(test()->driverToken, test()->tripId), 'driver_on_the_way'],
+    'waiting at her stop' => [function (): void {
+        underway(test()->driverToken, test()->tripId);
+        asHomeDriver(test()->driverToken, 'POST', '/api/v1/trips/'.test()->tripId.'/wait-timers', [
+            'bookingId' => test()->bookingId, ...atPickupOf(test()->bookingId),
+        ])->assertStatus(201);
+    }, 'driver_waiting'],
+]);
+
+it('gives one card for a ride on Home, the booking and Activity', function (Closure $arrange, string $reason) {
+    $second = ScheduledTrip::query()->where('commute_offer_id', $this->commuteId)->orderBy('trip_date')->skip(1)->firstOrFail();
+    $secondBookingId = Booking::factory()->create([
+        'scheduled_trip_id' => $second->id,
+        'passenger_user_id' => $this->pax->id,
+        'driver_profile_id' => Booking::query()->findOrFail($this->bookingId)->driver_profile_id,
+        'status' => BookingStatus::Confirmed,
+    ])->id;
+
+    foreach ([$this->bookingId, $secondBookingId] as $id) {
+        Notification::factory()->create(['user_id' => $this->pax->id, 'channel' => 'in_app', 'type' => 'booking_cancelled', 'data' => ['bookingId' => $id]]);
+    }
+
+    $arrange();
+
+    $home = homeAs($this->paxToken);
+    $detail = asHomeDriver($this->paxToken, 'GET', "/api/v1/bookings/{$this->bookingId}")->assertOk()->json('data.card');
+    $activity = collect(asHomeDriver($this->paxToken, 'GET', '/api/v1/notifications?perPage=50')->assertOk()->json('data'))
+        ->first(fn (array $row): bool => ($row['target']['id'] ?? null) === $this->bookingId && $row['type'] === 'booking_cancelled');
+
+    expect($home['nextJourney']['card']['reason'])->toBe($reason)
+        ->and($detail)->toBe($home['nextJourney']['card'])
+        ->and($activity['target']['card'])->toBe($home['nextJourney']['card']);
+})->with('ride moments');
 
 /**
  * 🔴 The card's 07:05 and the grace clock's 07:05 are one number. If they drifted, she would be

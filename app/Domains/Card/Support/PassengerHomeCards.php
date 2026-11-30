@@ -3,7 +3,6 @@
 namespace App\Domains\Card\Support;
 
 use App\Domains\Booking\Actions\MarkSeatRequestSeenAction;
-use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatOfferSource;
 use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
@@ -31,18 +30,18 @@ final class PassengerHomeCards
      * @param  iterable<CommuteDemand>  $demands
      * @return list<HomeCandidate>
      */
-    public static function candidates(?array $journey, NextBoundary $boundary, iterable $requests, iterable $offers, iterable $demands): array
+    public static function candidates(?array $journey, ?Card $journeyCard, NextBoundary $boundary, iterable $requests, iterable $offers, iterable $demands): array
     {
         $candidates = [];
 
-        if ($journey !== null && ($status = BookingStatus::tryFrom(strtolower((string) ($journey['status'] ?? '')))) !== null) {
+        if ($journey !== null && $journeyCard !== null) {
             $departure = isset($journey['departureAt']) ? CarbonImmutable::parse((string) $journey['departureAt']) : null;
             $boundary->offer($departure);
 
             $candidates[] = new HomeCandidate(
                 CardKind::Booking->value,
                 (string) $journey['id'],
-                BookingCardState::forPassenger($status, (string) ($journey['phase'] ?? BookingCardState::PHASE_SCHEDULED), (bool) ($journey['isToday'] ?? false)),
+                $journeyCard,
                 $departure,
                 ['title' => [
                     'driverFirstName' => $journey['driver']['firstName'] ?? null,
