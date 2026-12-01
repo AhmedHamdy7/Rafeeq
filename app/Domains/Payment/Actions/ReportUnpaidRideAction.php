@@ -76,6 +76,20 @@ final readonly class ReportUnpaidRideAction
         return $completed === null ? null : CarbonImmutable::parse($completed);
     }
 
+    /**
+     * Whether the driver may still report this ride unpaid now: the same rule the report runs.
+     */
+    public function canReport(Booking $booking): bool
+    {
+        try {
+            $this->assertReportable($booking);
+        } catch (DomainException) {
+            return false;
+        }
+
+        return true;
+    }
+
     private function assertReportable(Booking $booking): void
     {
         if (! in_array($booking->status, [BookingStatus::Completed, BookingStatus::EndedEarly], true)) {

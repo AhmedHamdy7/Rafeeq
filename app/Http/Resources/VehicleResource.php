@@ -21,7 +21,7 @@ final class VehicleResource extends JsonResource
     private ?array $papers = null;
 
     /**
-     * @param  list<array{key: string, endsAt: string|null, state: string, checkedAt: string|null}>  $papers
+     * @param  list<array{key: string, endsAt: string|null, state: string, checkedAt: string|null, renewalEndsAt: string|null}>  $papers
      */
     public function withPapers(array $papers): self
     {

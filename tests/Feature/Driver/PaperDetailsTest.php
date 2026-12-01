@@ -438,3 +438,20 @@ it('opens the renewed licence photo from the renewal card', function () {
 
     Livewire::test(DriverApplications::class)->set('tab', 'renewals')->assertSeeHtml(route('admin.files.vehicle-document', carPaper()->id));
 });
+
+it('shows a renewal waiting for its check as checking, with the approved end date kept', function () {
+    [$token, $vehicle] = approvedWithCarPapers();
+    $typed = now()->addYear()->toDateString();
+
+    uploadCarPaper($token, 'registration', ['expiresAt' => $typed, 'plate' => $vehicle->plate_number, 'seats' => 4])->assertStatus(201);
+
+    $papers = collect(test()->flushHeaders()->withToken($token)->getJson("/api/v1/driver/vehicles/{$vehicle->id}")->assertOk()->json('data.papers'))->keyBy('key');
+
+    expect($papers['car_licence'])->toMatchArray([
+        'state' => 'checking',
+        'endsAt' => now()->addDays(20)->toDateString(),
+        'renewalEndsAt' => $typed,
+    ])
+        ->and($papers['driving_licence']['renewalEndsAt'])->toBeNull()
+        ->and($vehicle->fresh()->verification_status)->toBe(VehicleVerificationStatus::Approved);
+});

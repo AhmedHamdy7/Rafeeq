@@ -221,6 +221,12 @@ final class TestingController extends Controller
             'promised_arrival_at' => $trip->promised_arrival_at === null
                 ? null
                 : CarbonImmutable::instance($trip->promised_arrival_at)->addSeconds($seconds),
+            'estimated_arrival_at' => $trip->estimated_arrival_at === null
+                ? null
+                : CarbonImmutable::instance($trip->estimated_arrival_at)->addSeconds($seconds),
+            'promised_departure_at' => $trip->promised_departure_at === null
+                ? null
+                : CarbonImmutable::instance($trip->promised_departure_at)->addSeconds($seconds),
         ])->save();
 
         NavigationStop::query()

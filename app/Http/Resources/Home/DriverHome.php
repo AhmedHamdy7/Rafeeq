@@ -45,6 +45,8 @@ use App\Domains\Payment\Support\DebtStanding;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Trip\Actions\StartTripAction;
+use App\Domains\Trip\Support\DriverLiveBar;
+use App\Domains\Trip\Support\TripPlan;
 use App\Domains\Verification\Support\VerificationCentre;
 use App\Http\Resources\DriverRequestRows;
 use App\Http\Resources\DriverRun;
@@ -364,6 +366,7 @@ final readonly class DriverHome
                 ->unique('passenger_user_id')
                 ->count(),
             'card' => DriveCardState::forDriver($trip->status, $date === CarbonImmutable::now('Africa/Cairo')->toDateString(), $trip->updated_at)->toArray(),
+            ...$this->liveProgress($trip),
             'cantCome' => $cantCome->map(fn (Booking $booking): array => [
                 'bookingId' => (string) $booking->id,
                 'firstName' => $people->get((string) $booking->passenger_user_id)?->public_first_name,
@@ -692,6 +695,45 @@ final readonly class DriverHome
      * @param  array<string, mixed>|null  $nextRun
      * @return array<string, mixed>|null
      */
+    /**
+     * XH10Driving: the stop line and "Then Rana at Rehab Mall 2 · 7:20 AM", from the drive plan, so
+     * Home and the drive screen read the same stops. Empty until the run is under way.
+     *
+     * @return array{stops: list<array{label: string|null, done: bool}>, nextRider: array{firstName: string|null, label: string|null, plannedLocal: string|null}|null, live: array{phase: string, nextStop: array{label: string|null, etaMinutes: int|null, plannedLocal: string|null}|null, nextRiders: list<string>, waitingFor: array{firstName: string|null, graceEndsAt: string}|null, inCar: list<string>, onBoard: list<string>, arriveEtaLocal: string|null}|null}
+     */
+    private function liveProgress(ScheduledTrip $trip): array
+    {
+        if ($trip->tripSession === null || ! $trip->tripSession->current_status->isUnderway()) {
+            return ['stops' => [], 'nextRider' => null, 'live' => null];
+        }
+
+        $stops = [];
+        $nextRider = null;
+
+        $passedNext = false;
+
+        foreach (TripPlan::for($trip)['stops'] as $stop) {
+            $stops[] = ['label' => $stop['label'] === null ? null : (string) $stop['label'], 'done' => (bool) $stop['done']];
+
+            // "Then Rana at …" is the rider AFTER the stop he is driving to now.
+            if (! $passedNext) {
+                $passedNext = ! $stop['done'] && $stop['kind'] !== 'start';
+
+                continue;
+            }
+
+            if ($nextRider === null && $stop['kind'] === 'pickup' && ! $stop['done'] && $stop['riders'] !== []) {
+                $nextRider = [
+                    'firstName' => $stop['riders'][0]['firstName'] === null ? null : (string) $stop['riders'][0]['firstName'],
+                    'label' => $stop['label'] === null ? null : (string) $stop['label'],
+                    'plannedLocal' => $stop['plannedLocal'] === null ? null : (string) $stop['plannedLocal'],
+                ];
+            }
+        }
+
+        return ['stops' => $stops, 'nextRider' => $nextRider, 'live' => DriverLiveBar::for($trip)];
+    }
+
     private function runRoadDemand(Collection $commutes, ?array $nextRun): ?array
     {
         $offer = $nextRun === null ? null : $commutes->firstWhere('id', $nextRun['commuteId']);

@@ -23,6 +23,7 @@ final readonly class LiveActivities
 
     public static function queue(string $scheduledTripId): void
     {
+        DB::afterCommit(fn () => DriverLiveBar::changed($scheduledTripId));
         RefreshLiveActivities::dispatch($scheduledTripId)->afterCommit();
     }
 

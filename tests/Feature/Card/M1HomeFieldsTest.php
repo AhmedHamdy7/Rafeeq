@@ -105,7 +105,7 @@ it('lists the checklist groups on Driver Home', function () {
     expect(array_column($groups, 'key'))->toBe(['id_selfie', 'driving_licence', 'car_licence', 'car_photos'])
         ->and(array_keys($groups[0]))->toBe(['key', 'state', 'detail'])
         ->and($groups[0]['detail'])->toBeNull()
-        ->and($groups[1]['detail'])->toStartWith('Until ')
+        ->and($groups[1]['detail'])->toStartWith('until ')
         ->and($groups[2]['detail'])->toBe(Vehicle::sole()->plate_number);
 });
 

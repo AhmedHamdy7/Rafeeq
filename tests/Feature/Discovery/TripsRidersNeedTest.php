@@ -3,6 +3,7 @@
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Geo\Support\Polyline;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Actions\BuildDemandTripsAction;
 use App\Domains\Matching\Enums\CommuteDemandStatus;
@@ -135,4 +136,31 @@ it('reads the list within the aggregate budget', function () {
     $queries = QueryBudget::aggregateQueries(QueryBudget::capture(fn () => test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/trips-riders-need')->assertOk()));
 
     expect(count($queries))->toBeLessThanOrEqual(AGGREGATE_QUERY_BUDGET);
+});
+
+it('draws the trip on a map: ends, pickups in road order with their own times, the line and the seat price', function () {
+    rideDemand(['origin_lat' => 30.0594, 'origin_lng' => 31.4913]);
+    rideDemand(['origin_lat' => 30.0612, 'origin_lng' => 31.4935]);
+    rideDemand(['origin_lat' => 30.0600, 'origin_lng' => 31.4900]);
+    app(BuildDemandTripsAction::class)->execute();
+    $key = DemandTrip::query()->sole()->cluster_key;
+
+    $trip = $this->withToken($this->driverToken)->getJson("/api/v1/driver/trips-riders-need/{$key}")->assertOk()->json('data');
+    $times = array_column($trip['pickups'], 'plannedLocal');
+    $sorted = $times;
+    sort($sorted);
+
+    expect($trip['origin'])->toHaveKeys(['lat', 'lng'])
+        ->and($trip['destination'])->toBe(['lat' => 30.0714, 'lng' => 30.9716])
+        ->and(count(Polyline::decode($trip['polyline'])))->toBeGreaterThan(count($trip['pickups']) + 2)
+        ->and($trip['pickups'])->toHaveCount(3)
+        ->and($trip['pickups'][0])->toHaveKeys(['label', 'riders', 'lat', 'lng', 'plannedLocal', 'addedMinutes'])
+        ->and($trip['pickups'][0]['addedMinutes'])->toBe(0)
+        ->and($trip['pickups'][1]['addedMinutes'])->toBeGreaterThanOrEqual(1)
+        ->and($times)->toBe($sorted)
+        ->and(count(array_unique($times)))->toBeGreaterThan(1)
+        ->and($trip['keep']['seats'])->toBe(3)
+        ->and($trip['keep']['seatPricePiastres'])->toBeGreaterThan(0)
+        ->and($trip['keep']['perDrivePiastres'])->toBeLessThan($trip['keep']['seats'] * $trip['keep']['seatPricePiastres'])
+        ->and(json_encode($trip))->not->toContain('Mariam');
 });

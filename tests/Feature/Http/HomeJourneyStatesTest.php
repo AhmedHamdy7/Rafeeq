@@ -17,6 +17,7 @@ use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\TripSession;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\QueryBudget;
 
 /**
  * Every state of the passenger's Home card (F3P-01 → F3P-11) and the strips under it (HOME-1 →
@@ -660,4 +661,104 @@ it('shows one card for a commute the driver deleted, and seeing it clears every 
 
     expect(Booking::query()->where('passenger_user_id', $userId)->whereNull('outcome_seen_at')->count())->toBe(0)
         ->and(homeCard($recurringToken))->toBeNull();
+});
+
+it('gives her booking the same live fields as the Home card, from the same code', function () {
+    $booking = fn (): array => test()->flushHeaders()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->bookingId}")->assertOk()->json('data');
+    $same = function () use ($booking): void {
+        $card = homeCard($this->paxToken);
+        $mine = $booking();
+
+        expect($mine['phase'])->toBe($card['phase'])
+            ->and($mine['tripSessionId'])->toBe($card['tripSessionId'])
+            ->and($mine['live'])->toBe($card['live'])
+            ->and($mine['pickupWalkMinutes'])->toBe($card['pickup']['walkMinutes']);
+    };
+
+    $same();
+
+    runLeavingIn($this->tripId, 10);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/start")->assertStatus(201);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/status", ['status' => 'EN_ROUTE'])->assertOk();
+    $same();
+
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/wait-timers", ['bookingId' => $this->bookingId, ...atPickupOf($this->bookingId)])->assertStatus(201);
+    $same();
+
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+    $same();
+
+    expect($booking()['tripSessionId'])->not->toBeNull()
+        ->and($booking()['phase'])->toBe('on_board');
+});
+
+it('says how far is left to her drop-off while she is on board, along the stored road', function () {
+    runLeavingIn($this->tripId, 10);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/start")->assertStatus(201);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/status", ['status' => 'EN_ROUTE'])->assertOk();
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/wait-timers", ['bookingId' => $this->bookingId, ...atPickupOf($this->bookingId)])->assertStatus(201);
+
+    expect(homeCard($this->paxToken)['live']['remainingMeters'])->toBeNull();
+
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+
+    $pickup = Booking::query()->whereKey($this->bookingId)->sole();
+    reportPosition($this->driverToken, $this->tripId, [position((float) $pickup->pickup_lat, (float) $pickup->pickup_lng)])->assertOk();
+    $far = homeCard($this->paxToken)['live']['remainingMeters'];
+
+    reportPosition($this->driverToken, $this->tripId, [position((float) $pickup->dropoff_lat, (float) $pickup->dropoff_lng, 1)])->assertOk();
+    $there = homeCard($this->paxToken)['live']['remainingMeters'];
+
+    expect($far)->toBeInt()->toBeGreaterThan(0)
+        ->and($there)->toBeInt()->toBeLessThan($far)
+        ->and(test()->flushHeaders()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->bookingId}")->json('data.live.remainingMeters'))->toBe($there);
+});
+
+it('keeps the booking within its query budget with the live fields on', function () {
+    runLeavingIn($this->tripId, 10);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/start")->assertStatus(201);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/status", ['status' => 'EN_ROUTE'])->assertOk();
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/wait-timers", ['bookingId' => $this->bookingId, ...atPickupOf($this->bookingId)])->assertStatus(201);
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+    $show = fn () => test()->flushHeaders()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->bookingId}")->assertOk();
+    $show();
+
+    $queries = QueryBudget::capture($show);
+
+    expect(count($queries))->toBeLessThanOrEqual(28, implode("\n", array_column($queries, 'sql')));
+});
+
+it('counts her on-board progress along the stored road, pickup to drop-off', function () {
+    runLeavingIn($this->tripId, 10);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/start")->assertStatus(201);
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/status", ['status' => 'EN_ROUTE'])->assertOk();
+    asHomeDriver($this->driverToken, 'POST', "/api/v1/trips/{$this->tripId}/wait-timers", ['bookingId' => $this->bookingId, ...atPickupOf($this->bookingId)])->assertStatus(201);
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+    $booking = Booking::query()->whereKey($this->bookingId)->sole();
+
+    reportPosition($this->driverToken, $this->tripId, [position((float) $booking->pickup_lat, (float) $booking->pickup_lng)])->assertOk();
+    $start = homeCard($this->paxToken)['live'];
+
+    $midLat = ((float) $booking->pickup_lat + (float) $booking->dropoff_lat) / 2;
+    $midLng = ((float) $booking->pickup_lng + (float) $booking->dropoff_lng) / 2;
+    reportPosition($this->driverToken, $this->tripId, [position($midLat, $midLng, 1)])->assertOk();
+    $middle = homeCard($this->paxToken)['live'];
+
+    expect($start['progressPercent'])->toBeLessThanOrEqual(5)
+        ->and($middle['progressPercent'])->toBeGreaterThan($start['progressPercent'])
+        ->and($middle['progressPercent'])->toBeLessThan(99)
+        ->and($middle['remainingMeters'])->toBeLessThan($start['remainingMeters']);
+});
+
+it('gives her booking the stored road from her pickup to her drop-off', function () {
+    $booking = Booking::query()->whereKey($this->bookingId)->sole();
+    $polyline = test()->flushHeaders()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->bookingId}")->assertOk()->json('data.routePolyline');
+
+    $points = Polyline::decode($polyline);
+    $last = end($points);
+
+    expect($points)->not->toBeEmpty()
+        ->and(round($points[0]->lat, 3))->toBe(round((float) $booking->pickup_lat, 3))
+        ->and(round($last->lat, 4))->toBe(round((float) $booking->dropoff_lat, 4))
+        ->and(round($last->lng, 4))->toBe(round((float) $booking->dropoff_lng, 4));
 });

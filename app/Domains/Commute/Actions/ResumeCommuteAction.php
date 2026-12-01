@@ -50,15 +50,24 @@ final readonly class ResumeCommuteAction
         }
 
         if ($offer->intake === CommuteIntake::PausedForPause) {
-            return $this->cancelPause(TripPair::of($offer), $offer);
+            return $this->cancelPause(TripPair::of($offer), $offer, notify: true);
         }
 
         return $this->status->resume($offer);
     }
 
-    private function cancelPause(TripPair $pair, CommuteOffer $offer): CommuteOffer
+    /**
+     * Undo of a pause just set (D-29): the same as cancelling it, but nobody had been told yet, so
+     * nobody is told now.
+     */
+    public function undoPause(CommuteOffer $offer): CommuteOffer
     {
-        return DB::transaction(function () use ($pair, $offer): CommuteOffer {
+        return $this->cancelPause(TripPair::of($offer), $offer, notify: false);
+    }
+
+    private function cancelPause(TripPair $pair, CommuteOffer $offer, bool $notify): CommuteOffer
+    {
+        return DB::transaction(function () use ($pair, $offer, $notify): CommuteOffer {
             $offers = CommuteOffer::query()->whereKey($pair->ids())->orderBy('id')->lockForUpdate()->get()
                 ->filter(fn (CommuteOffer $one): bool => $one->intake === CommuteIntake::PausedForPause && $one->operation === CommuteOperation::Running);
 
@@ -98,7 +107,7 @@ final readonly class ResumeCommuteAction
 
             $offer->loadMissing('driverProfile.user');
 
-            foreach ($told as $userId => $passenger) {
+            foreach ($notify ? $told : [] as $userId => $passenger) {
                 Notifier::send($passenger, NotificationType::CommutePauseCancelled, params: [
                     'name' => (string) ($offer->driverProfile?->user?->public_first_name ?? ''),
                 ], data: ['commuteId' => (string) $offer->getKey()], dedupeKey: "commute_pause_cancelled:{$offer->getKey()}:{$userId}:".now()->timestamp);

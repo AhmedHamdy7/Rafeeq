@@ -27,6 +27,8 @@ final class WaitTimerResource extends JsonResource
              */
             'arrivedAt' => $this->arrived_at?->toIso8601String(),
             'arrivalDistanceMeters' => $this->arrival_distance_meters,
+            // How the arrival was recorded: `gps` (the car entered the pickup geofence) or `tap`.
+            'arrivalSource' => $this->arrival_source,
 
             /*
              * When her five minutes began: the later of the arrival and her own pickup time

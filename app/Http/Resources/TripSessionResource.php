@@ -39,6 +39,7 @@ final class TripSessionResource extends JsonResource
 
         return [
             'stops' => $this->when($drive !== null, fn (): array => self::stops($drive['stops'] ?? [])),
+            'endingEarly' => $this->when($drive !== null, fn (): array => self::endingEarly($drive['endingEarly'] ?? [])),
             'nextStop' => $this->when($drive !== null, fn (): ?array => $drive['nextStop'] === null ? null : [
                 'id' => (string) $drive['nextStop']['id'],
                 'label' => $drive['nextStop']['label'] === null ? null : (string) $drive['nextStop']['label'],
@@ -143,7 +144,7 @@ final class TripSessionResource extends JsonResource
 
     /**
      * @param  list<array<string, mixed>>  $stops
-     * @return list<array{id: string, kind: string, bookingId: string|null, label: string|null, plannedLocal: string|null, etaLocal: string|null, done: bool}>
+     * @return list<array{id: string, kind: string, bookingId: string|null, label: string|null, plannedLocal: string|null, etaLocal: string|null, done: bool, doneAtLocal: string|null}>
      */
     private static function stops(array $stops): array
     {
@@ -158,6 +159,35 @@ final class TripSessionResource extends JsonResource
                 'plannedLocal' => $stop['plannedLocal'] === null ? null : (string) $stop['plannedLocal'],
                 'etaLocal' => $stop['etaLocal'] === null ? null : (string) $stop['etaLocal'],
                 'done' => (bool) $stop['done'],
+                'doneAtLocal' => $stop['doneAtLocal'] === null ? null : (string) $stop['doneAtLocal'],
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $riders
+     * @return list<array{bookingId: string, firstName: string|null, nextSafeStop: array{label: string|null, etaMinutes: int|null, lat: float, lng: float}|null, pricePiastres: int, navigateUrl: string|null}>
+     */
+    private static function endingEarly(array $riders): array
+    {
+        $list = [];
+
+        foreach ($riders as $rider) {
+            $stop = $rider['nextSafeStop'];
+
+            $list[] = [
+                'bookingId' => (string) $rider['bookingId'],
+                'firstName' => $rider['firstName'] === null ? null : (string) $rider['firstName'],
+                'nextSafeStop' => $stop === null ? null : [
+                    'label' => $stop['label'] === null ? null : (string) $stop['label'],
+                    'etaMinutes' => $stop['etaMinutes'] === null ? null : (int) $stop['etaMinutes'],
+                    'lat' => (float) $stop['lat'],
+                    'lng' => (float) $stop['lng'],
+                ],
+                'pricePiastres' => (int) $rider['pricePiastres'],
+                'navigateUrl' => $rider['navigateUrl'] === null ? null : (string) $rider['navigateUrl'],
             ];
         }
 

@@ -96,8 +96,19 @@ final class FcmPushSender implements PushSender
             'notification' => ['title' => $title, 'body' => $body],
             'data' => (object) $data,
             'android' => ['priority' => 'high'],
-            'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
+            'apns' => ['payload' => ['aps' => ['sound' => 'default', ...self::category($data)]]],
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{category?: string}
+     */
+    private static function category(array $data): array
+    {
+        $category = PushCategory::for($data);
+
+        return $category === null ? [] : ['category' => $category];
     }
 
     /**

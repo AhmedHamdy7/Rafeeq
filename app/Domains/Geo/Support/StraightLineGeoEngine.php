@@ -32,6 +32,10 @@ final class StraightLineGeoEngine implements GeoQueryEngine
      */
     private const float ASSUMED_KMH = 28.0;
 
+    private const int STEP_METERS = 50;
+
+    private const int MAX_STEPS_PER_LEG = 800;
+
     public function distanceMeters(Coordinate $a, Coordinate $b): Distance
     {
         return Haversine::between($a, $b);
@@ -39,7 +43,7 @@ final class StraightLineGeoEngine implements GeoQueryEngine
 
     public function routeBetween(Coordinate $from, Coordinate $to, array $via = []): Route
     {
-        $points = [$from, ...$via, $to];
+        $points = self::dense([$from, ...$via, $to]);
 
         $distance = Haversine::alongPath($points);
 
@@ -49,6 +53,41 @@ final class StraightLineGeoEngine implements GeoQueryEngine
             durationSeconds: (int) round($distance->kilometres() / self::ASSUMED_KMH * 3600),
             points: $points,
         );
+    }
+
+    /**
+     * The stops joined by points every {@see self::STEP_METERS}, so a map draws a line along the way
+     * rather than a few far-apart pins, and a position can be placed on it. Still straight: no road is
+     * known here.
+     *
+     * @param  list<Coordinate>  $stops
+     * @return list<Coordinate>
+     */
+    public static function dense(array $stops): array
+    {
+        $points = [];
+
+        foreach ($stops as $index => $stop) {
+            if ($index === 0) {
+                $points[] = $stop;
+
+                continue;
+            }
+
+            $from = $stops[$index - 1];
+            $steps = (int) min(self::MAX_STEPS_PER_LEG, max(1, ceil(Haversine::between($from, $stop)->metres / self::STEP_METERS)));
+
+            for ($i = 1; $i < $steps; $i++) {
+                $points[] = new Coordinate(
+                    round($from->lat + ($stop->lat - $from->lat) * $i / $steps, 6),
+                    round($from->lng + ($stop->lng - $from->lng) * $i / $steps, 6),
+                );
+            }
+
+            $points[] = $stop;
+        }
+
+        return $points;
     }
 
     /**

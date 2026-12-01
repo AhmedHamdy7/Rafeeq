@@ -6,8 +6,12 @@ use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Geo\Support\Polyline;
+use App\Domains\Geo\Support\RouteRemainder;
 use App\Domains\Rating\Actions\SubmitRatingAction;
+use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
+use App\Domains\Trip\Actions\RecordTripLocationAction;
 use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
@@ -87,6 +91,11 @@ final class HomeJourney
     private ?CarbonImmutable $arrivedAt;
 
     private ?TripWaitTimer $timer;
+
+    private bool $segmentResolved = false;
+
+    /** @var array{road: list<Coordinate>, pickup: Coordinate, dropoff: Coordinate, pickupAlong: float, dropoffAlong: float}|null */
+    private ?array $segment = null;
 
     private function __construct(
         private readonly Booking $booking,
@@ -245,7 +254,7 @@ final class HomeJourney
     /**
      * F3P-04 → F3P-06. Null outside those three, which is what "before the driver starts" means.
      *
-     * @return array{pickupEtaAt: string|null, arrivalEtaAt: string|null, progressPercent: int|null, driverArrivedAt: string|null, graceStartsAt: string|null, graceEndsAt: string|null, boardedAt: string|null, stopsBeforeYou: int|null}|null
+     * @return array{pickupEtaAt: string|null, arrivalEtaAt: string|null, progressPercent: int|null, driverArrivedAt: string|null, graceStartsAt: string|null, graceEndsAt: string|null, boardedAt: string|null, stopsBeforeYou: int|null, comingFromLabel: string|null, remainingMeters: int|null}|null
      */
     public function live(): ?array
     {
@@ -283,7 +292,7 @@ final class HomeJourney
             $stopsBefore = 0;
         } else {
             $arrivalEta = $this->etaTo(NavigationStopKind::PassengerDropoff, $boardedAt, $now);
-            $progress = $this->progress($boardedAt, $arrivalEta, $now);
+            $progress = $this->onBoardProgress() ?? $this->progress($boardedAt, $arrivalEta, $now);
         }
 
         return [
@@ -296,7 +305,112 @@ final class HomeJourney
             'boardedAt' => $phase === self::ON_BOARD ? $boardedAt?->toIso8601String() : null,
             'stopsBeforeYou' => $stopsBefore,
             'comingFromLabel' => $phase === self::ON_BOARD ? null : $this->comingFromLabel(),
+            'remainingMeters' => $phase === self::ON_BOARD ? $this->remainingMeters() : null,
         ];
+    }
+
+    /**
+     * "18 km left": along the run's own stored road, from the car's last GPS point to her drop-off.
+     * No routing call: the road is the one the itinerary was built on.
+     */
+    private function remainingMeters(): ?int
+    {
+        $segment = $this->herSegment();
+        $session = $this->trip->tripSession;
+
+        if ($segment === null || $session === null) {
+            return null;
+        }
+
+        $position = app(RecordTripLocationAction::class)->current($session);
+
+        if ($position === null) {
+            return null;
+        }
+
+        $car = RouteRemainder::from($segment['road'], new Coordinate($position->lat, $position->lng));
+
+        return (int) round(max(0.0, $car->remainingMetres - $segment['dropoffAlong']));
+    }
+
+    /**
+     * On board: how much of her own ride is behind her, along the stored road,
+     * `1 − remainingMeters ÷ (pickup → drop-off)`. Null when either is unknown, and the clock decides.
+     */
+    private function onBoardProgress(): ?int
+    {
+        $segment = $this->herSegment();
+        $remaining = $this->remainingMeters();
+
+        if ($segment === null || $remaining === null) {
+            return null;
+        }
+
+        $length = $segment['pickupAlong'] - $segment['dropoffAlong'];
+
+        if ($length <= 0.0) {
+            return null;
+        }
+
+        return (int) max(0, min(self::PROGRESS_CEILING, floor((1 - $remaining / $length) * 100)));
+    }
+
+    /**
+     * Her part of the run's stored road, pickup to drop-off, encoded. No routing call.
+     */
+    public function routePolyline(): ?string
+    {
+        $segment = $this->herSegment();
+
+        if ($segment === null) {
+            return null;
+        }
+
+        $fromPickup = RouteRemainder::from($segment['road'], $segment['pickup'])->points;
+        $afterDropoff = count(RouteRemainder::from($fromPickup, $segment['dropoff'])->points) - 1;
+
+        return Polyline::encode([...array_slice($fromPickup, 0, count($fromPickup) - $afterDropoff), $segment['dropoff']]);
+    }
+
+    /**
+     * @return array{road: list<Coordinate>, pickup: Coordinate, dropoff: Coordinate, pickupAlong: float, dropoffAlong: float}|null
+     */
+    private function herSegment(): ?array
+    {
+        if ($this->segmentResolved) {
+            return $this->segment;
+        }
+
+        $this->segmentResolved = true;
+
+        $polyline = $this->trip->itinerary_polyline ?? $this->trip->commuteOffer?->route_polyline;
+        $pickup = $this->herPoint(NavigationStopKind::PassengerPickup, $this->booking->pickup_lat, $this->booking->pickup_lng);
+        $dropoff = $this->herPoint(NavigationStopKind::PassengerDropoff, $this->booking->dropoff_lat, $this->booking->dropoff_lng);
+
+        if ($polyline === null || ! Polyline::isReadable($polyline) || $pickup === null || $dropoff === null) {
+            return $this->segment = null;
+        }
+
+        $road = Polyline::decode($polyline);
+
+        return $this->segment = [
+            'road' => $road,
+            'pickup' => $pickup,
+            'dropoff' => $dropoff,
+            'pickupAlong' => RouteRemainder::from($road, $pickup)->remainingMetres,
+            'dropoffAlong' => RouteRemainder::from($road, $dropoff)->remainingMetres,
+        ];
+    }
+
+    private function herPoint(NavigationStopKind $kind, mixed $lat, mixed $lng): ?Coordinate
+    {
+        $stop = $this->stops->first(fn (NavigationStop $stop): bool => $stop->booking_id === $this->booking->getKey() && $stop->kind === $kind);
+
+        if ($stop !== null && $stop->lat !== null) {
+            return new Coordinate((float) $stop->lat, (float) $stop->lng);
+        }
+
+        return $lat === null ? null : new Coordinate((float) $lat, (float) $lng);
     }
 
     public function driverStartLocal(): ?string

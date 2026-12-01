@@ -17,11 +17,20 @@ final class DriverPapers
      */
     public static function for(User $driver, ?Vehicle $vehicle): array
     {
-        $verifications = UserVerification::query()
+        $all = UserVerification::query()
             ->where('user_id', $driver->id)
             ->whereIn('type', [VerificationType::DrivingLicence->value, VerificationType::GovernmentId->value])
-            ->where('status', VerificationStatus::Approved->value)
-            ->get(['type', 'expires_at', 'reviewed_at']);
+            ->whereIn('status', [VerificationStatus::Approved->value, VerificationStatus::Pending->value])
+            ->with('documents')
+            ->get();
+        $verifications = $all->where('status', VerificationStatus::Approved);
+        $renewingLicence = $all->first(fn (UserVerification $verification): bool => $verification->type === VerificationType::DrivingLicence
+            && $verification->status === VerificationStatus::Pending);
+        $carRenewal = $vehicle?->registration_renewal_submitted_at === null ? null : $vehicle->documents
+            ->filter(fn (VehicleDocument $document): bool => (bool) $document->is_renewal && in_array($document->type->value, VehicleDocument::REGISTRATION_TYPES, true))
+            ->map(fn (VehicleDocument $document): ?string => $document->details['expiresAt'] ?? null)
+            ->filter()
+            ->max();
 
         $registration = $vehicle?->documents
             ->filter(fn (VehicleDocument $document): bool => in_array($document->type->value, VehicleDocument::REGISTRATION_TYPES, true) && $document->expires_at !== null)
@@ -32,8 +41,14 @@ final class DriverPapers
         $identity = $verifications->firstWhere('type', VerificationType::GovernmentId);
 
         return [
-            self::paper('car_licence', $registration?->expires_at, $registration?->updated_at),
-            self::paper('driving_licence', $licence?->expires_at ?? $driver->driverProfile?->licence_expiry, $licence?->reviewed_at),
+            self::paper('car_licence', $registration?->expires_at, $registration?->updated_at, $vehicle?->registration_renewal_submitted_at !== null, $carRenewal),
+            self::paper(
+                'driving_licence',
+                $licence?->expires_at ?? $driver->driverProfile?->licence_expiry,
+                $licence?->reviewed_at,
+                $renewingLicence !== null,
+                $renewingLicence?->documents->map(fn ($document): ?string => $document->details['expiresAt'] ?? null)->filter()->max(),
+            ),
             self::paper('national_id', $identity?->expires_at, $identity?->reviewed_at),
         ];
     }
@@ -47,7 +62,8 @@ final class DriverPapers
         $soonest = null;
 
         foreach ($papers as $paper) {
-            if ($paper['endsAt'] === null || $paper['state'] === 'valid') {
+            // A renewal waiting for its check is already handled: no "ends soon" nag about it.
+            if ($paper['endsAt'] === null || in_array($paper['state'], ['valid', 'checking'], true)) {
                 continue;
             }
 
@@ -66,18 +82,24 @@ final class DriverPapers
     /**
      * @return array{key: string, endsAt: string|null, state: string, checkedAt: string|null}
      */
-    private static function paper(string $key, ?CarbonInterface $endsAt, ?CarbonInterface $checkedAt): array
+    /**
+     * `endsAt` is always the APPROVED date: a renewal waiting for its check never extends it, and
+     * never shortens it either, so it cannot stop him driving while the approved paper is valid.
+     */
+    private static function paper(string $key, ?CarbonInterface $endsAt, ?CarbonInterface $checkedAt, bool $renewing = false, ?string $renewalEndsAt = null): array
     {
         return [
             'key' => $key,
             'endsAt' => $endsAt?->toDateString(),
             'state' => match (true) {
+                $renewing => 'checking',
                 $endsAt === null => 'valid',
                 $endsAt->isPast() => 'expired',
                 $endsAt->lte(now()->addDays(PaperReminders::warningDays())) => 'ends_soon',
                 default => 'valid',
             },
             'checkedAt' => $checkedAt?->toIso8601String(),
+            'renewalEndsAt' => $renewing ? $renewalEndsAt : null,
         ];
     }
 }

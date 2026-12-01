@@ -15,6 +15,7 @@ use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Trip\Actions\BuildNavigationItineraryAction;
 use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Models\NavigationStop;
+use App\Http\Resources\JourneyCard;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -43,15 +44,45 @@ final class TripPlan
 
         $leaveAt = CarbonImmutable::parse($plan['leaveAt']);
 
+        $plan['stops'] = self::doneNow($trip, $plan['stops']);
+
         return [
             ...$plan,
             'leaveInMinutes' => (int) max(0, round(CarbonImmutable::now()->diffInMinutes($leaveAt, absolute: false))),
+            'cardState' => [
+                'status' => $trip->status,
+                'isToday' => $trip->trip_date->toDateString() === CarbonImmutable::now(EveningCheck::TIMEZONE)->toDateString(),
+                'updatedAt' => $trip->updated_at,
+            ],
         ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $stops
+     * @return list<array<string, mixed>>
+     */
+    private static function doneNow(ScheduledTrip $trip, array $stops): array
+    {
+        $reached = NavigationStop::query()
+            ->where('scheduled_trip_id', $trip->getKey())
+            ->whereNotNull('reached_at')
+            ->pluck('id')
+            ->map(fn (mixed $id): string => (string) $id)
+            ->flip();
+        $started = $trip->tripSession?->started_at !== null;
+
+        foreach ($stops as $index => $stop) {
+            $ids = $stop['stopIds'] ?? [];
+            $stops[$index]['done'] = ($stop['kind'] === 'start' && $started)
+                || ($ids !== [] && collect($ids)->every(fn (string $id): bool => $reached->has($id)));
+        }
+
+        return $stops;
     }
 
     public static function key(ScheduledTrip $trip): string
     {
-        return "trip-plan:{$trip->getKey()}:{$trip->plan_version}:{$trip->itinerary_version}";
+        return "trip-plan:v2:{$trip->getKey()}:{$trip->plan_version}:{$trip->itinerary_version}";
     }
 
     /**
@@ -94,6 +125,7 @@ final class TripPlan
             'arriveByLocal' => RideDayTimes::local($trip, $arriveBy),
             ...$money,
             'next' => self::next($trip),
+            'skipped' => self::skipped($trip),
             'googleMapsUrl' => DirectionsLink::forStops(array_map(fn (array $stop): Coordinate => $stop['point'], $planStops))->url,
             'planVersion' => (int) $trip->plan_version,
         ];
@@ -183,12 +215,14 @@ final class TripPlan
                     'plannedAt' => $planned?->toIso8601String(),
                     'plannedLocal' => $planned === null ? null : $planned->setTimezone(EveningCheck::TIMEZONE)->format('Y-m-d H:i:s'),
                     'done' => $stop->reached_at !== null,
+                    'stopIds' => [(string) $stop->getKey()],
                     'riders' => [],
                     'point' => $point,
                 ];
                 $last = array_key_last($plan);
             } else {
                 $plan[$last]['done'] = $plan[$last]['done'] && $stop->reached_at !== null;
+                $plan[$last]['stopIds'][] = (string) $stop->getKey();
 
                 if ($kind === 'end') {
                     $plan[$last]['kind'] = 'end';
@@ -221,6 +255,38 @@ final class TripPlan
         return $plan;
     }
 
+    /**
+     * Riders who can't come on this run (TCantCome): she answered "away" for the day, or cancelled her
+     * seat on the day itself. Her stop stays on the plan; this says whose it was and that it is skipped.
+     *
+     * @return list<array{bookingId: string, firstName: string|null, label: string|null, lat: float|null, lng: float|null, plannedLocal: string|null}>
+     */
+    private static function skipped(ScheduledTrip $trip): array
+    {
+        $date = $trip->trip_date->toDateString();
+
+        return Booking::query()
+            ->where('scheduled_trip_id', $trip->getKey())
+            ->where(fn ($query) => $query
+                ->where(fn ($away) => $away->where('status', BookingStatus::Confirmed->value)->where('attendance_answer', AttendanceAnswer::Away->value))
+                ->orWhere('status', BookingStatus::CancelledByPassenger->value))
+            ->with('passenger')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Booking $booking): bool => $booking->attendance_answer === AttendanceAnswer::Away
+                || $booking->cancelled_at?->setTimezone(EveningCheck::TIMEZONE)->toDateString() === $date)
+            ->map(fn (Booking $booking): array => [
+                'bookingId' => (string) $booking->getKey(),
+                'firstName' => $booking->passenger?->public_first_name,
+                'label' => $booking->pickup_label,
+                'lat' => $booking->pickup_lat === null ? null : (float) $booking->pickup_lat,
+                'lng' => $booking->pickup_lng === null ? null : (float) $booking->pickup_lng,
+                'plannedLocal' => $booking->agreed_pickup_at === null ? null : CarbonImmutable::instance($booking->agreed_pickup_at)->setTimezone(EveningCheck::TIMEZONE)->format('Y-m-d H:i:s'),
+            ])
+            ->values()
+            ->all();
+    }
+
     private static function leg(ScheduledTrip $trip): string
     {
         return $trip->commuteOffer?->direction === CommuteDirection::Return ? 'return' : 'going';
@@ -251,7 +317,7 @@ final class TripPlan
             ->where('departure_at', '>', $trip->departure_at)
             ->whereKeyNot($trip->getKey())
             ->whereHas('bookings', fn ($query) => $query->where('status', BookingStatus::Confirmed->value))
-            ->with(['commuteOffer', 'bookings' => fn ($query) => $query->where('status', BookingStatus::Confirmed->value)->with('passenger')])
+            ->with(['commuteOffer.locations', 'bookings' => fn ($query) => $query->where('status', BookingStatus::Confirmed->value)->with('passenger')])
             ->orderBy('departure_at')
             ->first();
 
@@ -265,6 +331,7 @@ final class TripPlan
             'tripId' => (string) $next->getKey(),
             'leg' => self::leg($next),
             'leaveAtLocal' => RideDayTimes::local($next, $leaveAt),
+            'fromLabel' => JourneyCard::route($next->commuteOffer)['originLabel'],
             'riders' => $next->bookings->map(fn (Booking $booking): ?string => $booking->passenger?->public_first_name)->filter()->values()->all(),
         ];
     }

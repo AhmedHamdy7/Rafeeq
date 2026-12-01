@@ -12,14 +12,14 @@ use Carbon\CarbonImmutable;
 final class DriveView
 {
     /**
-     * @return array{stops: list<array<string, mixed>>, nextStop: array<string, mixed>|null, graceEndsAt: string|null, graceEndsAtLocal: string|null}
+     * @return array{stops: list<array<string, mixed>>, endingEarly: list<array<string, mixed>>, nextStop: array<string, mixed>|null, graceEndsAt: string|null, graceEndsAtLocal: string|null}
      */
     public static function for(TripSession $session): array
     {
         $trip = $session->scheduledTrip;
 
         if ($trip === null) {
-            return ['stops' => [], 'nextStop' => null, 'graceEndsAt' => null, 'graceEndsAtLocal' => null];
+            return ['stops' => [], 'endingEarly' => [], 'nextStop' => null, 'graceEndsAt' => null, 'graceEndsAtLocal' => null];
         }
 
         $trip->loadMissing(['tripSession', 'commuteSchedule']);
@@ -29,7 +29,12 @@ final class DriveView
         $late = (int) $trip->running_late_minutes;
         $now = CarbonImmutable::now();
 
-        $rows = $stops->map(function (NavigationStop $stop) use ($live, $trip, $late): array {
+        $startedAt = $session->started_at === null ? null : CarbonImmutable::instance($session->started_at);
+
+        $rows = $stops->map(function (NavigationStop $stop) use ($live, $trip, $late, $startedAt): array {
+            $doneAt = $stop->reached_at === null
+                ? ($stop->kind === NavigationStopKind::DriverStart ? $startedAt : null)
+                : CarbonImmutable::instance($stop->reached_at);
             $eta = $live->isLive ? $live->etaFor($stop) : ($stop->eta_at === null ? null : CarbonImmutable::instance($stop->eta_at)->addMinutes($late));
 
             return [
@@ -39,7 +44,8 @@ final class DriveView
                 'label' => $stop->label,
                 'plannedLocal' => RideDayTimes::local($trip, $stop->eta_at === null ? null : CarbonImmutable::instance($stop->eta_at)->addMinutes($late)),
                 'etaLocal' => RideDayTimes::local($trip, $eta),
-                'done' => $stop->reached_at !== null,
+                'done' => $doneAt !== null,
+                'doneAtLocal' => RideDayTimes::local($trip, $doneAt),
             ];
         })->values()->all();
 
@@ -55,11 +61,12 @@ final class DriveView
 
         return [
             'stops' => $rows,
+            'endingEarly' => EndingEarly::for($session),
             'nextStop' => $next === null ? null : [
                 'id' => (string) $next->getKey(),
                 'label' => $next->label,
                 'kind' => $next->kind->value,
-                'etaMinutes' => $nextEta === null ? null : (int) max(0, ceil($now->diffInSeconds($nextEta, absolute: false) / 60)),
+                'etaMinutes' => $nextEta === null || ! $live->fromGps ? null : (int) max(0, ceil($now->diffInSeconds($nextEta, absolute: false) / 60)),
                 'etaLocal' => RideDayTimes::local($trip, $nextEta),
             ],
             'graceEndsAt' => $graceEnds?->toIso8601String(),

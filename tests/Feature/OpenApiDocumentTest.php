@@ -226,6 +226,7 @@ it('generates a document describing every /v1 route', function () {
         'DELETE /v1/trips/{trip}/live-activity',
         'GET /v1/trips/{trip}/running-late-preview',
         'POST /v1/trips/{trip}/running-late',
+        'GET /v1/trips/{trip}/cash',
         'POST /v1/trips/{trip}/cash',
         'POST /v1/trips/{trip}/wait-timers/{booking}/extend',
         'GET /v1/chat/quick-replies',

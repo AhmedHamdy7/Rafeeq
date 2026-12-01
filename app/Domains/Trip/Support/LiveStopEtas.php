@@ -33,6 +33,7 @@ final readonly class LiveStopEtas
         public bool $isLive,
         public ?CarbonImmutable $startedAt,
         public array $arrivals = [],
+        public bool $fromGps = false,
     ) {}
 
     /**
@@ -124,6 +125,7 @@ final readonly class LiveStopEtas
             true,
             $startedAt,
             $arrivals,
+            $distance !== null,
         );
     }
 

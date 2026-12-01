@@ -997,6 +997,7 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('trips/{trip}/live-activity', [LiveActivityController::class, 'destroyForTrip']);
         Route::get('trips/{trip}/running-late-preview', [DriveDayController::class, 'runningLatePreview']);
         Route::post('trips/{trip}/running-late', [DriveDayController::class, 'runningLate'])->middleware('idempotent');
+        Route::get('trips/{trip}/cash', [DriveDayController::class, 'cashSummary']);
         Route::post('trips/{trip}/cash', [DriveDayController::class, 'cash']);
         Route::post('bookings/{booking}/unpaid-report', [DriveDayController::class, 'unpaidReport']);
 

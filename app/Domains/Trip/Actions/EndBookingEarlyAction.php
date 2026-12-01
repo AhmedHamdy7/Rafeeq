@@ -20,6 +20,8 @@ use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\DriverLiveBar;
+use App\Domains\Trip\Support\EndingEarly;
 use App\Domains\Trip\Support\LiveActivities;
 use App\Domains\Trip\Support\NextSafeStop;
 use App\Http\Controllers\Api\V1\Trip\TripLocationController;
@@ -139,6 +141,8 @@ final readonly class EndBookingEarlyAction
                 ->update(['reached_at' => now()]);
 
             $this->tellTheDriver($session, $booking, $safeStop);
+            EndingEarly::remember($booking, $safeStop);
+            DB::afterCommit(fn () => DriverLiveBar::changed((string) $session->scheduled_trip_id));
 
             LiveActivities::endBookingLater((string) $booking->getKey());
 

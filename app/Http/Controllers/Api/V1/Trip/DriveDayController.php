@@ -43,6 +43,15 @@ final class DriveDayController extends Controller
         return ApiResponse::success($action->execute($this->driven($request, $trip), (int) $request->validated('minutes')));
     }
 
+    /**
+     * GET /v1/trips/{trip}/cash — the run's cash and riders as the POST answers them (TDone, TDoneOwed).
+     */
+    #[ApiErrors(ErrorCode::NotFound)]
+    public function cashSummary(Request $request, string $trip): JsonResponse
+    {
+        return ApiResponse::success(new CashSummaryResource(CashSummary::for($this->driven($request, $trip))));
+    }
+
     #[ApiErrors(ErrorCode::BookingNotCancellable, ErrorCode::ValidationFailed, ErrorCode::NotFound)]
     public function cash(TickCashRequest $request, string $trip, TickCashAction $action): JsonResponse
     {

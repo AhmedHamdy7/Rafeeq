@@ -42,6 +42,8 @@ use App\Domains\Matching\Support\RoadPickups;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
+use App\Domains\Undo\Enums\UndoableAction;
+use App\Domains\Undo\Support\Undo;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Support\VerificationCentre;
 use App\Http\Controllers\Controller;
@@ -98,7 +100,7 @@ final class CommuteController extends Controller
     public function show(Request $request, string $commute): JsonResponse
     {
         return ApiResponse::success(new CommuteOfferResource(
-            $this->owned($request, $commute)->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'scheduledTrips'])
+            $this->owned($request, $commute)->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle', 'scheduledTrips'])
         ));
     }
 
@@ -157,7 +159,7 @@ final class CommuteController extends Controller
         });
 
         return ApiResponse::success(
-            new CommuteOfferResource($offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])),
+            new CommuteOfferResource($offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle', 'vehicle'])),
             status: 201,
         );
     }
@@ -192,7 +194,7 @@ final class CommuteController extends Controller
         });
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle', 'vehicle'])
         ));
     }
 
@@ -216,7 +218,7 @@ final class CommuteController extends Controller
         $offer = $action->execute($offer, $request->validated());
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
         ));
     }
 
@@ -242,7 +244,7 @@ final class CommuteController extends Controller
         $offer = $action->execute($offer, $request->validated());
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
         ));
     }
 
@@ -326,7 +328,7 @@ final class CommuteController extends Controller
         $offer = $action->execute($this->notPausedByStaff($this->owned($request, $commute)));
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'scheduledTrips'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle', 'scheduledTrips'])
         ));
     }
 
@@ -341,11 +343,26 @@ final class CommuteController extends Controller
     #[ApiErrors(ErrorCode::CommuteNotPausable, ErrorCode::ValidationFailed, ErrorCode::NotFound)]
     public function pause(PauseCommuteRequest $request, string $commute, SchedulePauseAction $action): JsonResponse
     {
-        $offer = $action->execute($this->owned($request, $commute), $request->from());
+        $owned = $this->owned($request, $commute);
+        $from = $request->from();
+
+        // A pause that starts today applies at once and cancels bookings: that one has no Undo.
+        if ($from <= CarbonImmutable::now('Africa/Cairo')->toDateString()) {
+            $offer = $action->execute($owned, $from);
+
+            return ApiResponse::success(new CommuteOfferResource(
+                $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
+            ), meta: ['undo' => null]);
+        }
+
+        [$offer, $undo] = Undo::run($request->user(), UndoableAction::CommutePause, fn (): array => [
+            $action->execute($owned, $from),
+            ['commuteId' => (string) $owned->getKey()],
+        ]);
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
-        ));
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
+        ), meta: ['undo' => $undo->toUndo()]);
     }
 
     #[ApiErrors(
@@ -365,7 +382,7 @@ final class CommuteController extends Controller
         $offer = $action->execute($this->notPausedByStaff($this->owned($request, $commute)));
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
         ));
     }
 
@@ -411,7 +428,7 @@ final class CommuteController extends Controller
         $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
 
         return ApiResponse::success(new CommuteOfferResource(
-            $action->execute($this->owned($request, $commute), $enabled)->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
+            $action->execute($this->owned($request, $commute), $enabled)->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle', 'vehicle'])
         ));
     }
 
@@ -431,7 +448,7 @@ final class CommuteController extends Controller
         [$offer, $undo] = $action->execute($request->user(), $offer);
 
         return ApiResponse::success(new CommuteOfferResource(
-            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules'])
+            $offer->load(['locations', 'schedule', 'weekdaySchedules', 'rules', 'vehicle'])
         ), meta: ['undo' => $undo->toUndo()]);
     }
 

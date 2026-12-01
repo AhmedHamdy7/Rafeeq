@@ -23,7 +23,7 @@ use Illuminate\Http\JsonResponse;
 final class ContentController extends Controller
 {
     /**
-     * GET /v1/content/{key} — one text. `key` is one of help, help_verification, help_contributions, help_cancellations, support_contact, terms, privacy, guidelines.
+     * GET /v1/content/{key} — one text. `key` is one of help, help_verification, help_contributions, help_cancellations, help_seat_requests, help_price, help_cancel_ride, help_missed_pickups, help_ratings, help_driver_fee, help_cancel_drive, help_no_show, help_reliability, support_contact, terms, privacy, guidelines.
      * 404 until staff have written it.
      */
     #[ApiErrors(ErrorCode::NotFound)]

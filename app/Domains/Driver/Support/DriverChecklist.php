@@ -98,7 +98,7 @@ final class DriverChecklist
             }
         }
 
-        $groups = self::groups($items, $photos, $profile, self::licenceExpiry($verifications, $profile), $vehicle);
+        $groups = self::groups($items, $photos, $profile, self::licenceEndKnown($verifications, $profile), $vehicle);
 
         return [
             'overall' => $overall,
@@ -521,6 +521,33 @@ final class DriverChecklist
         $days = PaperReminders::warningDays();
 
         return $expiry->isBetween(now(), now()->addDays($days));
+    }
+
+    /**
+     * The licence end date as far as anybody knows it, for the checklist line: the reviewed date,
+     * then what he typed, then the date sent with the licence photo.
+     *
+     * @param  Collection<string, UserVerification>  $verifications
+     */
+    private static function licenceEndKnown($verifications, ?DriverProfile $profile): ?CarbonInterface
+    {
+        $licence = $verifications->get(VerificationType::DrivingLicence->value);
+
+        return $licence?->expires_at
+            ?? $profile?->licence_expiry
+            ?? self::typedLicenceEnd($licence);
+    }
+
+    private static function typedLicenceEnd(?UserVerification $licence): ?CarbonInterface
+    {
+        $today = now('Africa/Cairo')->toDateString();
+        $date = $licence?->documents
+            ->whereNull('purged_at')
+            ->map(fn ($document): ?string => $document->details['expiresAt'] ?? null)
+            ->filter(fn (?string $date): bool => $date !== null && $date > $today)
+            ->min();
+
+        return $date === null ? null : CarbonImmutable::parse($date);
     }
 
     /**

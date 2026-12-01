@@ -4,6 +4,7 @@ namespace App\Domains\Undo\Enums;
 
 use App\Domains\Undo\Actions\RevertCommuteDayCancelAction;
 use App\Domains\Undo\Actions\RevertCommuteDeleteAction;
+use App\Domains\Undo\Actions\RevertCommutePauseAction;
 use App\Domains\Undo\Actions\RevertCommuteSwapAction;
 use App\Domains\Undo\Actions\RevertSeatRequestApproveAction;
 use App\Domains\Undo\Actions\RevertSeatRequestCounterofferAction;
@@ -25,6 +26,8 @@ enum UndoableAction: string
 
     case CommuteDelete = 'commute.delete';
 
+    case CommutePause = 'commute.pause';
+
     /**
      * @return class-string<RevertsAction>
      */
@@ -38,6 +41,7 @@ enum UndoableAction: string
             self::CommuteSwap => RevertCommuteSwapAction::class,
             self::CommuteDayCancel => RevertCommuteDayCancelAction::class,
             self::CommuteDelete => RevertCommuteDeleteAction::class,
+            self::CommutePause => RevertCommutePauseAction::class,
         };
     }
 }

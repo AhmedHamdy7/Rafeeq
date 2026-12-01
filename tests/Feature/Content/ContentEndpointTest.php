@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Admin\Models\ContentPage;
+use Database\Seeders\HelpTopicsSeeder;
 
 /**
  * GET /v1/content/{key}: the texts staff write on the dashboard, for Help & legal.
@@ -27,5 +28,26 @@ it('is readable before sign-in, for terms, privacy and the help topics', functio
     foreach (['terms', 'privacy', 'help_verification', 'help_contributions', 'help_cancellations'] as $key) {
         ContentPage::factory()->create(['key' => $key, 'body_ar' => 'ع', 'body_en' => 'e']);
         $this->getJson("/api/v1/content/{$key}")->assertOk()->assertJsonPath('data.key', $key)->assertJsonPath('data.en', 'e');
+    }
+});
+
+it('serves the nine help topics from their seeder without touching a text staff already wrote', function () {
+    ContentPage::factory()->create(['key' => 'help_price', 'body_ar' => 'ع', 'body_en' => 'written by staff']);
+
+    $this->seed(HelpTopicsSeeder::class);
+
+    foreach (array_keys(HelpTopicsSeeder::TOPICS) as $key) {
+        expect(ContentPage::KEYS)->toContain($key);
+        $this->getJson("/api/v1/content/{$key}")->assertOk()->assertJsonPath('data.key', $key);
+    }
+
+    $this->getJson('/api/v1/content/help_price')->assertJsonPath('data.en', 'written by staff');
+    $this->getJson('/api/v1/content/help_seat_requests')
+        ->assertJsonPath('data.en', HelpTopicsSeeder::TOPICS['help_seat_requests']['en'])
+        ->assertJsonPath('data.version', 1);
+
+    foreach (HelpTopicsSeeder::TOPICS as $text) {
+        expect(strtolower($text['en']))->not->toContain('commute')
+            ->and($text['ar'])->not->toContain('مشوار');
     }
 });

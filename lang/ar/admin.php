@@ -694,6 +694,7 @@ return [
             'trip__wait_extend_seconds' => 'مدة «انتظر دقيقتين»',
             'trip__running_late_max_minutes' => 'أقصى تأخير للسائق إجمالاً',
             'trip__dropoff_geofence_meters' => 'مسافة النزول التلقائي',
+            'trip__pickup_geofence_meters' => 'مسافة الوصول التلقائي إلى نقطة الركوب',
             'trip__dropoff_dwell_seconds' => 'مدة بقاء السيارة قرب نقطة النزول',
             'trip__safe_stop_max_meters' => 'أبعد نقطة نزول آمنة مقترحة',
             'trip__live_activity_min_interval_seconds' => 'أقل مدة بين تحديثات شاشة القفل',

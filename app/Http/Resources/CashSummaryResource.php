@@ -27,6 +27,8 @@ final class CashSummaryResource extends JsonResource
                 'leaveAtLocal' => $next['leaveAtLocal'] === null ? null : (string) $next['leaveAtLocal'],
                 'riders' => self::names($next['riders']),
             ],
+            'arrivedAtLocal' => $summary['arrivedAtLocal'] === null ? null : (string) $summary['arrivedAtLocal'],
+            'arrivalDeltaMinutes' => $summary['arrivalDeltaMinutes'] === null ? null : (int) $summary['arrivalDeltaMinutes'],
             'riders' => self::riders($summary['riders']),
         ];
     }
@@ -47,6 +49,9 @@ final class CashSummaryResource extends JsonResource
                 'owedPiastres' => (int) $rider['owedPiastres'],
                 'owedFromDate' => $rider['owedFromDate'] === null ? null : (string) $rider['owedFromDate'],
                 'cashStatus' => (string) $rider['cashStatus'],
+                'ratedStars' => $rider['ratedStars'] === null ? null : (int) $rider['ratedStars'],
+                'unpaidReported' => (bool) $rider['unpaidReported'],
+                'canReportUnpaid' => (bool) $rider['canReportUnpaid'],
             ];
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Domains\Card\Support\DriveCardState;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -34,8 +35,11 @@ final class TripPlanResource extends JsonResource
                 'tripId' => (string) $next['tripId'],
                 'leg' => (string) $next['leg'],
                 'leaveAtLocal' => $next['leaveAtLocal'] === null ? null : (string) $next['leaveAtLocal'],
+                'fromLabel' => $next['fromLabel'] === null ? null : (string) $next['fromLabel'],
                 'riders' => self::names($next['riders']),
             ],
+            'skipped' => self::skipped($plan['skipped']),
+            'card' => DriveCardState::forDriver($plan['cardState']['status'], (bool) $plan['cardState']['isToday'], $plan['cardState']['updatedAt'])->toArray(),
             'googleMapsUrl' => $plan['googleMapsUrl'] === null ? null : (string) $plan['googleMapsUrl'],
             'planVersion' => (int) $plan['planVersion'],
         ];
@@ -93,6 +97,27 @@ final class TripPlanResource extends JsonResource
      * @param  list<mixed>  $names
      * @return list<string>
      */
+    /**
+     * @return list<array{bookingId: string, firstName: string|null, label: string|null, lat: float|null, lng: float|null, plannedLocal: string|null}>
+     */
+    private static function skipped(array $riders): array
+    {
+        $list = [];
+
+        foreach ($riders as $rider) {
+            $list[] = [
+                'bookingId' => (string) $rider['bookingId'],
+                'firstName' => $rider['firstName'] === null ? null : (string) $rider['firstName'],
+                'label' => $rider['label'] === null ? null : (string) $rider['label'],
+                'lat' => $rider['lat'] === null ? null : (float) $rider['lat'],
+                'lng' => $rider['lng'] === null ? null : (float) $rider['lng'],
+                'plannedLocal' => $rider['plannedLocal'] === null ? null : (string) $rider['plannedLocal'],
+            ];
+        }
+
+        return $list;
+    }
+
     private static function names(array $names): array
     {
         $list = [];

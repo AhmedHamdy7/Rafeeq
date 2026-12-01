@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-30 · **353 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-11-30 · **354 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**353 endpoints live** and tested, across the 47 designed screens:
+**354 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -1841,8 +1841,9 @@ on purpose: it is the screen that explains what is missing.
 `driving_licence`, `car_licence` (part `vehicle_registration`) and `car_photos` (parts `front` · `back` · `inside` ·
 `plate`, uploaded with `POST /driver/vehicles/{vehicle}/documents` as `type` `car_photo_front` · `car_photo_back` ·
 `car_photo_inside` · `car_photo_plate`). Each `{key, state, detail, parts[] {key, state}, editable, editableUntil, rejection}`;
-`detail` (localized, or `null` when nothing is known) is the line under the item (VAllDone): `driving_licence` "Until
-Mar 2029" from the licence end date; `car_licence` and `car_photos` the car's plate, else its make and model;
+`detail` (localized, or `null` when nothing is known) is the line under the item (VAllDone): `driving_licence` "until
+Mar 2029" (lower case: it is shown mid-line, "Driving licence · until Mar 2029") from the licence end date: the
+reviewed date, else the typed one, else the `expiresAt` sent with the licence photo; `car_licence` and `car_photos` the car's plate, else its make and model;
 `id_selfie` always `null`.
 `state` is `missing` · `added` · `checking` · `approved` · `action_needed` · `expired`. `editable` stays `true` until
 he submits (`editableUntil` is `null`: there is no deadline). The application **sends itself** when the last required
@@ -2026,7 +2027,11 @@ moment with none active, and never one with two.
 #### `GET /driver/vehicles/{vehicle}` — active, profile complete
 
 One car (D-35): the vehicle (as in the list) plus `papers[] {key: car_licence|driving_licence|national_id,
-endsAt, state: valid|ends_soon|expired, checkedAt}`. `ends_soon` is within `driver.paper_warning_days` (30).
+endsAt, state: valid|ends_soon|expired|checking, checkedAt, renewalEndsAt}`. `ends_soon` is within
+`driver.paper_warning_days` (30). `checking` means a renewal he sent is waiting for a person: `endsAt` stays the
+approved date (he drives until then) and `renewalEndsAt` is the date he typed on the renewal (`null` otherwise, or
+when he typed none). A paper being checked is never listed as ending soon. A driving licence renewal can only be sent
+once the old one has lapsed, so `checking` on `driving_licence` comes after `expired`.
 `404` for somebody else's car. `driver_item_expiring` now comes twice per paper, at 30 and at 7 days before it
 ends (`data.daysLeft`); an approved renewal sends `paper_renewed` with the new date. He keeps driving until the
 old end date.
@@ -2147,7 +2152,8 @@ In **one transaction** they save the Going schedule and create (or update) its l
 reversed route, the same days and seats, and its leave times. `return.enabled: false` drops a draft
 Return. The Return needs the Going's road: without a route (none saved above and no `PUT /commutes/{commute}/route` yet) a `return` answers
 `422 COMMUTE_INCOMPLETE` with `missing: [route]`, and nothing is saved. `perDay` keys are `sat` … `fri`.
-The commute then carries **`seatsMax`** (the car's approved seats, `null` until reviewed),
+The commute then carries **`seatsMax`** (the car's approved seats, `null` until reviewed; every commute response
+loads the car, so it is never `null` only because it was left out),
 **`firstTrips`** (the first three dates) and **`firstTripSkipped`** (the one day too soon to fill, under
 `commute.first_trip_min_hours` (24) away, or `null`): "First trips · Tue 20 Oct · Thu 22 Oct · Sun 25 Oct".
 
@@ -2338,9 +2344,12 @@ going {arriveByLocal, riders}, wayBack {leaveAtLocal, riders} | null, free {from
 keepPerDrivePiastres}`. Most riders first. `near` defaults to `anywhere`; with a point it keeps the trips starting near it.
 Labels are area and place names, never what a rider typed; riders are counted, never named.
 
-`GET /driver/trips-riders-need/{clusterKey}` adds `pickups[] {label, riders, plannedLocal}`, `day[] {kind (leave · arrive
-· free · leave_back · back), local, hours?}`, `firstDrives[] {date}`, `tooSoon {date} | null` (the day too soon to fill)
-and `keep {perDrivePiastres, perWeekPiastres}`. `404` once the riders are gone.
+`GET /driver/trips-riders-need/{clusterKey}` adds `origin {lat, lng}`, `destination {lat, lng}`, `polyline` (an encoded
+line through the start, the pickups and the end, for the map; not a driven road), `pickups[] {label, riders, lat, lng,
+plannedLocal, addedMinutes}` in road order (each pickup's own time; `addedMinutes` is the drive from the stop before),
+`day[] {kind (leave · arrive · free · leave_back · back), local, hours?}`, `firstDrives[] {date}`, `tooSoon {date} | null`
+(the day too soon to fill) and `keep {perDrivePiastres, perWeekPiastres, seats, seatPricePiastres}` (`seats` is the
+riders a car of four would carry, `seatPricePiastres` one seat's price on this road). `404` once the riders are gone.
 
 `POST /driver/trips-riders-need/{clusterKey}/draft` → `201 {commuteId, status, wayBack {enabled: false, riders,
 leaveAtLocal}}`: a draft trip with that road, pickups, days and time, ready to check and publish. When it is published,
@@ -2377,7 +2386,9 @@ lose them from that day.
   drives go on (`operation` stays `RUNNING`), riders booked from `from` get **`commute_pausing`**, and the fee is
   charged **now**: the driver-cancel tiers above, priced from the tap, on the confirmed seats of the **first drive
   day on or after `from`, both directions**. Later days are free; no riders on that day → free. A reliability
-  event is recorded only when there is a fee. `from` today applies at once.
+  event is recorded only when there is a fee. `from` today applies at once. A pause from a later day answers
+  `meta.undo` (1.13): Undo reopens requests, tells nobody and refunds the fee. A pause from today answers
+  `meta.undo: null`.
 - **On `from`** the `commutes:apply-pauses` sweep sets `operation: PAUSED`; bookings from that day become
   `CANCELLED_BY_DRIVER` with `cancelledReason: commute_paused` — no second fee, nothing on the rider's record, and
   **no waiting list**. Weekly riders are remembered with their weekdays for the way back.
@@ -3908,6 +3919,13 @@ leaves out paused commutes. `past` is newest first: `COMPLETED`, `CANCELLED` and
 Visible to its passenger or its driver; **404 for anybody else**, because a 403 would confirm the
 id exists. Carries the same History fields as `GET /my-bookings`, so the past trip screen is one call.
 
+**Ride day (M4, her own booking only):** `phase`, `tripSessionId` (for the private trip channel), `live` and
+`pickupWalkMinutes`, built by the same code as `GET /home` → `nextJourney`, so the two always agree: `phase` and
+`live` are exactly `nextJourney.phase` and `nextJourney.live` (`live` is `null` outside the live phases), and
+`pickupWalkMinutes` is `nextJourney.pickup.walkMinutes`. `routePolyline` (encoded, or `null`) is her part of the run's
+stored road, her pickup to her drop-off, for the on-board map (no routing call; `null` unless the booking is
+confirmed). Absent when the driver reads the booking.
+
 The detail also carries (P-32, step 4):
 
 | Field | Meaning |
@@ -4418,6 +4436,12 @@ Cached by `planVersion`, which moves on any change (a booking, a skip, running l
 - `collectPiastres` = seats + fee lines + owed rides; `keepPiastres` = his share of the seats + owed rides (the
   YuGo fee on an owed ride was counted on its own drive). Times include `runningLateMinutes`.
 - `googleMapsUrl` is built from the stops in order. `traffic` is `normal` or `heavy`.
+- `card` is the run's A-01 card (1.15, `tag` `BOOKED` · `LIVE` · …), worked out on each read, so TToday and TLive
+  show the tag without the app computing one.
+- `next.fromLabel` is where the next run of the day starts ("Way back · 5:10 PM · Laila · from Smart Village B6").
+- `skipped[] {bookingId, firstName, label, lat, lng, plannedLocal}` are the riders who can't come on this run (they
+  answered away or skipped it, or cancelled on the day): their stop is gone from `stops`, and this says whose it was
+  (TCantCome, "Mall 2 · skipped", "Rana can't come today"). `plannedLocal` is their agreed pickup time, or `null`.
 
 #### `GET /trips/{trip}/running-late-preview?minutes=5|10|15` · `POST /trips/{trip}/running-late` — driver only
 
@@ -4433,7 +4457,13 @@ one. Each rider may then cancel today for free; that cancel counts against him a
 
 `{ "bookingId", "paid": true|false }` sets one cash tick (D-27); repeating it changes nothing. Answers the drive's
 cash summary: `{tripId, collectedPiastres, expectedPiastres, keepPiastres, feePiastres, next, riders[] {bookingId,
-firstName, expectedPiastres, owedPiastres, owedFromDate, cashStatus}}` ("EGP 170 of 255 · You keep EGP 204"). Ticking
+firstName, expectedPiastres, owedPiastres, owedFromDate, cashStatus, ratedStars, unpaidReported, canReportUnpaid},
+arrivedAtLocal, arrivalDeltaMinutes}` ("EGP 170 of 255 · You keep EGP 204"). **`GET /trips/{trip}/cash`** answers the
+same shape without changing anything, for TDone and TDoneOwed after the app is reopened. `ratedStars` is the stars he
+gave that rider for this ride (`null` until he rates), `unpaidReported` whether he reported it unpaid, and
+`canReportUnpaid` whether he still may (the same rule the report runs). `arrivedAtLocal` is when the run reached its
+end (the end stop, else the completion), and `arrivalDeltaMinutes` its difference from the promised arrival (negative =
+early: "Arrived 7:54 AM · 6 min before 8:00 AM"); both `null` until it has arrived. Ticking
 paid on a ride that carried owed rides marks them collected. Rider who did not pay: `POST /bookings/{booking}/unpaid-report` (4.7).
 One-tap rating after the drive is `POST /bookings/{booking}/rating` with stars only (4.13).
 
@@ -4495,9 +4525,14 @@ stopping the journey rather than cancelling a booking, and never behind the same
 The trip session (4.9). `TRIP_NOT_STARTED` (409) if the run has not begun — a real answer rather
 than an empty session.
 
-This read also has the drive (D-22): `stops[] {id, kind, bookingId, label, plannedLocal, etaLocal, done}`,
-`nextStop {id, label, kind, etaMinutes, etaLocal}` and `graceEndsAt` · `graceEndsAtLocal` (the running wait timer's
-end, "you can mark it at 7:20 AM"; `null` with none running).
+This read also has the drive (D-22): `stops[] {id, kind, bookingId, label, plannedLocal, etaLocal, done, doneAtLocal}`
+(`doneAtLocal`: when the stop was reached, `null` until then; `driver_start` is done, at the start time, once the run
+starts), `nextStop {id, label, kind, etaMinutes, etaLocal}` (`etaMinutes` is `null` until the car's first GPS point;
+`etaLocal` is the planned time until then) and `graceEndsAt` · `graceEndsAtLocal` (the running wait timer's
+end, "you can mark it at 7:20 AM"; `null` with none running), and `endingEarly[] {bookingId, firstName, nextSafeStop
+{label, etaMinutes, lat, lng}, pricePiastres, navigateUrl}`: riders who got off early on this run while it is under way,
+with the safe stop worked out when they asked (the same values as the `passenger_ended_early` push), so TEndEarly
+survives the app being reopened. `nextSafeStop` and `navigateUrl` are `null` when there was none.
 
 #### `GET /trips/{trip}/attendance` — active, profile complete, **driver only**
 
@@ -4828,6 +4863,7 @@ another after ninety seconds is a run somebody may ask about.
 |---|---|
 | `startedAt` | When the row was written (the arrival). |
 | `arrivedAt` / `arrivalDistanceMeters` | "I've arrived", as the server checked it: when, and how far from her pickup the car was. |
+| `arrivalSource` | How the arrival was recorded: `gps` (the car entered her pickup geofence, `trip.pickup_geofence_meters`, 150 m) or `tap` ("Arrived 7:14 AM · by GPS"). `null` on timers from before 2026-12-05. |
 | `graceStartsAt` | When her five minutes began: the later of the arrival and her pickup time. |
 | `expiresAt` | `graceStartsAt` + the grace. Count down to this. |
 | `remainingSeconds` | The server's answer now. **Negative once expired** — the screen keeps showing the timer with "grace ended", and how long ago it ended is what the driver decides on. |
@@ -4864,6 +4900,11 @@ An **array**, because a phone that loses signal buffers and sends the backlog. `
 | `accepted` | How many were kept. |
 | `rejected` | How many were dropped as implausible. **Log this** — the usual cause is a wrong device clock, and the driver will never notice. |
 | `rejectedReason` | `"CLOCK_SKEW"` when **every** point in the batch was dropped because its `recordedAt` is in the future or from before the run could have begun: tell the driver his phone's clock is wrong. `null` otherwise. |
+
+**Arrival by GPS (M4):** a point within `trip.pickup_geofence_meters` (150 m, capped at the tap's arrival radius)
+of a confirmed rider's pickup, with no wait timer yet on this run, marks the driver arrived and starts her wait timer,
+exactly as the "I've arrived" tap does (she is told the driver arrived). A tap after that returns the same timer
+instead of `409`; two taps still answer `409 WAIT_TIMER_ALREADY_RUNNING`.
 
 Points are dropped, not refused, when they are from the future (beyond a 2-minute skew), from
 before the run could have begun, or the phone's accuracy figure is hopeless (over 500m). A batch
@@ -5050,7 +5091,7 @@ they explain.
 | `nextJourney.daysMask` | The days she rides — her requested days, or the commute's days. Sat 1 … Fri 64. |
 | `nextJourney.pickup` | `{label, at, local, lat, lng, isExact}` — "Your agreed pickup · Rehab Gate 2 · 07:05". `label`/`lat`/`lng`/`isExact` are `meetingPoint`'s (fuzzed, label `null`, until confirmed). **`at` is her pickup time** — departure plus the drive to her stop — and is the same instant her arrival grace counts from. `meetingPoint` stays. |
 | `nextJourney.dropoff` | `{label, lat, lng, isExact, promisedArrivalAt, promisedArrivalLocal, estimatedArrivalAt, estimatedArrivalLocal}`. The promise is the day's; `null` when the driver promised no arrival (always on a Return). The estimate is when the run is expected at her drop-off. |
-| `nextJourney.live` | `{pickupEtaAt, arrivalEtaAt, progressPercent, driverArrivedAt, graceStartsAt, graceEndsAt, boardedAt, stopsBeforeYou}` (`graceStartsAt` / `graceEndsAt`: her 5-minute grace on arrived, as on `GET /trips/{trip}/location`; `null` in other phases. `stopsBeforeYou`: stops before her pickup on en-route, `0` on arrived, `null` on board), **only** while `phase` is `driver_en_route` / `driver_arrived` / `on_board`, or `driver_delayed` on a run that has started (filled as en route); `null` otherwise. `pickupEtaAt` + `progressPercent` (to her pickup) on en-route; `driverArrivedAt` and `progressPercent: 100` on arrived; `arrivalEtaAt` + `progressPercent` (to her drop-off) + `boardedAt` on board. `pickupEtaAt` is the same live time as `navigation-route` (routed from the car's latest position, 4.9); otherwise ETAs are counted from the last stop the car reached plus the itinerary's measured leg times, never in the past; `null` when no itinerary was built. `progressPercent` stops at 99 until the car is recorded there. **Poll `/home` every 30 s while `live` is not null**, and not otherwise. |
+| `nextJourney.live` | `{pickupEtaAt, arrivalEtaAt, progressPercent, driverArrivedAt, graceStartsAt, graceEndsAt, boardedAt, stopsBeforeYou, comingFromLabel, remainingMeters}` (`graceStartsAt` / `graceEndsAt`: her 5-minute grace on arrived, as on `GET /trips/{trip}/location`; `null` in other phases. `stopsBeforeYou`: stops before her pickup on en-route, `0` on arrived, `null` on board), **only** while `phase` is `driver_en_route` / `driver_arrived` / `on_board`, or `driver_delayed` on a run that has started (filled as en route); `null` otherwise. `pickupEtaAt` + `progressPercent` (to her pickup) on en-route; `driverArrivedAt` and `progressPercent: 100` on arrived; `arrivalEtaAt` + `progressPercent` (to her drop-off) + `boardedAt` on board. `pickupEtaAt` is the same live time as `navigation-route` (routed from the car's latest position, 4.9); otherwise ETAs are counted from the last stop the car reached plus the itinerary's measured leg times, never in the past; `null` when no itinerary was built. `progressPercent` stops at 99 until the car is recorded there. **Poll `/home` every 30 s while `live` is not null**, and not otherwise. |
 | `nextJourney.canLeaveWithoutFee` | Show **Leave Without Fee** only when `true`. It calls `POST /bookings/{booking}/exit-without-fee` (4.9) — the same server finding, so it is never refused when this is `true`. Also `true` mid-run when the driver has not arrived 5 min after her pickup time, or the car has passed her stop. |
 | `nextJourney.checkIn` | `{answer, canAnswer, freeUntil, freeUntilLocal}` (P-22). `answer` is `coming` or `null`. Show **Yes, I'm coming** (`POST /bookings/{booking}/attendance {answer: "coming"}`) and **Skip tomorrow** (`POST /bookings/{booking}/skip`) while `canAnswer`. Skipping before `freeUntil` (12 h before departure) is free; after it, it is a late cancel. |
 | `nextJourney.driverStartLocal` | The driver's planned leave time, plus any running-late minutes (P-21): "Nour starts about 7:05 AM". |
@@ -5058,6 +5099,8 @@ they explain.
 | `watching` | `{count, items[]}`: her watched routes (P-08), newest first, at most 5: `{demandId, originLabel, destinationLabel, state: watching, matchCount}`. `matchCount` counts the trips found for it that still take requests. `count` is every active watch. |
 | `recentSearches[]` | Up to 5 rows of `GET /me/recent-searches` (P-03), with both counts. Show them when she has some; otherwise show `GET /places/popular`. |
 | `canceledTrip` | Today's drive the driver cancelled after it started (owner decision 8), until the day ends or she books another: `{bookingId, tripId, commuteId, originLabel, destinationLabel, driverName, date, departureAt, departureLocal, cancelledAt, searchedFrom}`, or `null`. |
+| `nextJourney.live.progressPercent` | 0–99, the bar under the card. Before boarding: the car's way to her pickup, time elapsed over time expected. **On board:** her own ride along the stored road, `1 − remainingMeters ÷ (her pickup → her drop-off)`; the clock only when no position has arrived yet. |
+| `nextJourney.live.remainingMeters` | While she is on board: metres left to her drop-off, along the run's stored road from the car's last GPS point ("18 km left"). No routing call. `null` in the other phases, or before the car sends a position. |
 | `nextJourney.live.comingFromLabel` | The last stop the driver passed, or his start label (P-24): "Nour is coming from Rehab Gate 10". `null` once she is on board. |
 | `nextJourney.endedAt` | When it was cancelled / expired / she exited; `null` otherwise. With `cancellationFeePiastres` (`0` → "no fee to you" / "no penalty"). |
 | `nextJourney.alternatives[]` | Up to 2, **only** on `cancelled_by_driver` / `expired` / `exited`, else `[]`: `{commuteId, tripId, departureAt, departureLocal, originLabel, destinationLabel, seatsAvailable, driver{publicFirstName}}`. The first two of `GET /bookings/{booking}/alternatives` (refreshed every 5 min); suggestions, nothing booked. "Find Alternative" opens that endpoint for the full list. |
@@ -5129,6 +5172,8 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `nextRun.keepPiastres` | **What is hers** once the platform's fee is settled. Two figures because with cash they are different numbers and she needs both. Both sum what was frozen per booking, so a price change tomorrow moves neither. |
 | `nextRun.passengers[]` | `bookingId`, `person` (5.1), `commitment`, `requestedDaysMask`, `seatsReserved`, `pickup`, `attendanceStatus`. |
 | `nextRun.card` | The run's drive card (1.15), as on `GET /driver/drives` rows, for the Next drive row under a fee or paper card. |
+| `nextRun.stops[]` · `nextRun.nextRider` | While the run is under way (XH10Driving): `stops[] {label, done}` from the drive plan, for the stop line (the same done state as `GET /trips/{trip}`: the start is done once the run starts, a pickup once its riders are checked in), and `nextRider {firstName, label, plannedLocal}`, the next rider still to collect ("Then Rana at Rehab Mall 2 · 7:20 AM"), or `null`. `[]` and `null` before the run starts. |
+| `nextRun.live` | While the run is under way, the driver's live bar (TLiveBar, TLiveBarWait, TLiveBarDrop); `null` otherwise: `{phase: to_pickup · waiting · to_dropoff, nextStop {label, etaMinutes (`null` until the first GPS point), plannedLocal}, nextRiders[] (first names at the next pickup), waitingFor {firstName, graceEndsAt} (only while waiting), inCar[] (riders already in from the stop he waits at, "Mariam is in"), onBoard[] (everyone in the car), arriveEtaLocal}`. Read from the same drive view as `GET /trips/{trip}` and the lock screen. It may lag up to 15 s; any check-in, wait, drop-off or position refreshes it at once. |
 | `nextRun.cantCome[]` | Riders who cancelled this run on its own day (H14 "Rana can't come today"): `{bookingId, firstName, pickupLabel}`. Empty otherwise. |
 | `nextRun.passengers[].pickup` | `{lat, lng}` exactly — she has to drive there, and she approved it. **`null` means the standard meeting point**, i.e. the run's origin. |
 | `nextRun.passengers[].attendanceStatus` | Her evening answer (`coming`), or `null` when she has not answered. A rider who skipped is no longer in the list. |
@@ -5833,6 +5878,7 @@ What the platform tells a member on its own initiative. Every message lands in t
 > the Firebase service account installed, every push goes through FCM HTTP v1 — `notification`
 > (title/body) plus `data`: the ids below **and `type` + `category`** (the same values the inbox
 > returns), all strings — route a tap on `data.type`, e.g. `{"type":"seat_requested","category":"booking","seatRequestId":"…","notificationId":"…"}`.
+> **iOS buttons (M4):** on the pushes the app draws buttons on, the APNs payload carries `aps.category` set to the push type: `pickup_suggested`, `seat_offered`, `evening_check`, `leave_now`, `driver_running_late`, `leave_now_driver`, and `seat_requested` only when the request fits (`data.fits` `1` with a `seatRequestId`). Every other push has no category.
 > The other keys are **exactly the inbox row's `data`**, same names and values, for every type: the
 > push and the row are written from one array, so one mapper serves both. **`notificationId`** is the
 > inbox row's `id`, so a tap can mark it read; it is missing only when her in-app setting for that
@@ -6903,7 +6949,7 @@ test run gives `active_trip_cancelled`. Check one in first (`POST /trips/{trip}/
 
 The texts staff write on the dashboard's **Content** page. **Public**: no token needed, so Terms and Privacy open from the Phone screen.
 
-`GET /content/{key}` — `key` is one of `help`, `help_verification`, `help_contributions`, `help_cancellations`, `support_contact`, `terms`, `privacy`, `guidelines`.
+`GET /content/{key}` — `key` is one of `help`, `help_verification`, `help_contributions`, `help_cancellations`, `support_contact`, `terms`, `privacy`, `guidelines`, and the short help topics `help_seat_requests`, `help_price`, `help_cancel_ride`, `help_missed_pickups`, `help_ratings` (passenger) and `help_driver_fee`, `help_cancel_drive`, `help_no_show`, `help_reliability` (driver; `help_ratings` and `help_reliability` suit both). Each topic is a title line, a blank line and `- ` bullets, in plain text. Staff can edit every one on the dashboard; the first text comes from the app's rules (fees, windows, ladders). `404` until a text is written.
 
 ```json
 {
@@ -7224,7 +7270,12 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
-| 2026-11-30 | ✅ **Checklist lines (VAllDone).** `GET /driver/verification` `groups[]` and `GET /driver/home` `verification.groups[]` add `detail`: "Until Mar 2029" on the driving licence, the plate (or make and model) on the car, `null` on ID and selfie. |
+| 2026-12-01 | 🐞 **Ride-day fixes (F).** `etaMinutes` on `GET /trips/{trip}` `nextStop` and `GET /driver/home` `nextRun.live.nextStop` is `null` until the car's first GPS point (it read `0`). `GET /driver/home` `nextRun.stops[].done` and `GET /driver/trips/{trip}/plan` `stops[].done` follow each stop as it is done (they stayed as first read). The start stop is done once the run starts, in all three. |
+| 2026-12-01 | ❓ **Help topics (M6 · H).** `GET /content/{key}` takes 9 new keys: `help_seat_requests`, `help_price`, `help_cancel_ride`, `help_missed_pickups`, `help_ratings`, `help_driver_fee`, `help_cancel_drive`, `help_no_show`, `help_reliability`. Same shape (`key`, `version`, `ar`, `en`); written from the app's rules and editable on the dashboard. |
+| 2026-12-01 | 🗺️ **Trips riders need, papers being checked (M5 · H).** `GET /driver/trips-riders-need/{clusterKey}` adds `origin`, `destination`, `polyline`, pickup `lat`, `lng`, `addedMinutes` (in road order, each with its own `plannedLocal`), and `keep.seats`, `keep.seatPricePiastres`. `GET /driver/vehicles/{vehicle}` `papers[]` add `state: checking` (a renewal waiting for a person; `endsAt` keeps the approved date) and `renewalEndsAt`. `POST /commutes/{commute}/pause` answers `meta.undo` for a pause that starts on a later day (`null` from today). `seatsMax` is filled on every commute response. |
+| 2026-11-30 | 🚗 **Driver ride day (M4).** `GET /driver/trips/{trip}/plan` adds `card`, `next.fromLabel` and `skipped[]`. `POST /trips/{trip}/location` marks the arrival at a pickup by GPS (150 m geofence); wait timers add `arrivalSource` (`gps` · `tap`), and a tap after a GPS arrival is a no-op. `GET /trips/{trip}` adds `endingEarly[]` and `stops[].doneAtLocal`. **New `GET /trips/{trip}/cash`**, and the cash summary adds `ratedStars`, `unpaidReported`, `canReportUnpaid`, `arrivedAtLocal`, `arrivalDeltaMinutes`. `/driver/home` `nextRun` adds `stops[]`, `nextRider` and `live` while the run is under way. |
+| 2026-11-30 | 🚌 **Passenger ride day (M4).** `GET /bookings/{booking}` (her own) adds `phase`, `tripSessionId`, `live`, `pickupWalkMinutes` and `routePolyline`, from the same code as `nextJourney`. `live` adds `remainingMeters` (on board, along the stored road from the last GPS point) on both, and on board `progressPercent` is her share of her own ride along that road. iOS pushes with buttons carry `aps.category`. |
+| 2026-11-30 | ✅ **Checklist lines (VAllDone).** `GET /driver/verification` `groups[]` and `GET /driver/home` `verification.groups[]` add `detail`: "until Mar 2029" on the driving licence, the plate (or make and model) on the car, `null` on ID and selfie. |
 | 2026-11-30 | 🔎 **Find and ask (M2).** Seat requests add `bookingId` (her approved request's next ride). `alternatives` on a declined or expired request adds `earliestDepartureLocal` and `latestDepartureLocal`, and is now `null` instead of absent elsewhere. Search results and the trip page add `returnCount`. A seat offer's Home card `title`, its Activity `target` and the `offer.closed` event add `seatRequestId`. The guide's `GET /search/commutes` now documents `arriveBy` (`arrivalWindowStart`/`End` are only for older builds). |
 | 2026-11-30 | 📱 **Vodafone Cash on iPhone (MPayVodafoneIos).** `GET /account/debt` `paymentMethods[]` add `instructionsIos` (localized, `null` except on `vodafone_cash`). |
 | 2026-11-30 | 🪪 **Typed details optional, draft car, record and settings fields (M3, M6).** `PUT /driver/application/licence`: every field optional; the licence photo's `expiresAt` sets `licenceExpiry`. `missing` no longer lists `national_id`, `licence_number` or `licence_expiry`. `POST /driver/vehicles`: every field optional (a draft car with `{}`); the car-licence details and `car_photo_plate`'s new `plate` fill the draft car. `GET /commutes/{commute}/price` prices a draft with no car (`tier`, `approvedSeats` `null`). `GET /notifications/preferences` groups add `section {key, title}`. `GET /account/reliability` events add `minutesLate` and `stopLabel` (`DRIVER_LATE`) and `noticeHours` (cancels). `GET /account/record` `recent[]` adds `hoursBefore`, `ordinal`, `driverFirstName`, `reason`. **Breaking:** `ladder` is replaced by `ladders {lateCancel, missedPickup, lateBoarding}`. The commute `rules` section now shows its real shape. |

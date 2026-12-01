@@ -603,6 +603,7 @@ return [
         'wait_extend_seconds' => 120,
         'running_late_max_minutes' => 30,
         'dropoff_geofence_meters' => 150,
+        'pickup_geofence_meters' => 150,
         'dropoff_dwell_seconds' => 30,
         'safe_stop_max_meters' => 1500,
         'live_activity_min_interval_seconds' => 15,

@@ -32,11 +32,11 @@ use App\Domains\Commute\Support\SeatPricing;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Enums\CorridorStatus;
 use App\Domains\Geo\Enums\PlaceType;
 use App\Domains\Geo\Models\Corridor;
 use App\Domains\Geo\Models\Place;
-use App\Domains\Geo\Support\StraightLineGeoEngine;
 use App\Domains\Geo\ValueObjects\BoundingBox;
 use App\Domains\Group\Enums\CommuteGroupStatus;
 use App\Domains\Group\Enums\GroupMemberRole;
@@ -103,6 +103,7 @@ class DatabaseSeeder extends Seeder
         $this->seedMariamsBooking($mariam, $offer, $trip, $group);
         $this->seedVerificationQueue($admin);
         $this->seedOpenSafetyCase($mariam, $nour);
+        $this->call(HelpTopicsSeeder::class);
 
         $this->announceCredentials($admin, $nour, $mariam);
     }
@@ -661,7 +662,7 @@ class DatabaseSeeder extends Seeder
      */
     private static function seededRoute(Place $origin, Place $destination): array
     {
-        $route = app(StraightLineGeoEngine::class)->routeBetween(
+        $route = app(GeoQueryEngine::class)->routeBetween(
             new Coordinate(lat: (float) $origin->lat, lng: (float) $origin->lng),
             new Coordinate(lat: (float) $destination->lat, lng: (float) $destination->lng),
         );

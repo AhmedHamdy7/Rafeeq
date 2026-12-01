@@ -697,6 +697,7 @@ return [
             'trip__wait_extend_seconds' => '“Wait 2 more min” adds',
             'trip__running_late_max_minutes' => 'Most a driver may run late in total',
             'trip__dropoff_geofence_meters' => 'Drop-off distance for an automatic drop-off',
+            'trip__pickup_geofence_meters' => 'Pickup distance for an automatic arrival',
             'trip__dropoff_dwell_seconds' => 'Time the car stays near a drop-off before it counts',
             'trip__safe_stop_max_meters' => 'Farthest safe stop offered for getting off early',
             'trip__live_activity_min_interval_seconds' => 'Least time between lock-screen updates',

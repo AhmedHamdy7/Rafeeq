@@ -52,7 +52,8 @@ it('shows the drive plan with stops in order, riders, money and a maps link', fu
     $plan = plan($this->driverToken, $this->trip->id);
 
     expect($plan['leg'])->toBe('going')
-        ->and($plan)->toHaveKeys(['leaveAt', 'leaveAtLocal', 'leaveInMinutes', 'traffic', 'stops', 'arriveByLocal', 'collectPiastres', 'seatsCollectPiastres', 'keepPiastres', 'feePiastres', 'next', 'googleMapsUrl', 'planVersion'])
+        ->and($plan)->toHaveKeys(['leaveAt', 'leaveAtLocal', 'leaveInMinutes', 'traffic', 'stops', 'arriveByLocal', 'collectPiastres', 'seatsCollectPiastres', 'keepPiastres', 'feePiastres', 'next', 'googleMapsUrl', 'planVersion', 'card', 'skipped'])
+        ->and($plan['card']['tag'])->toBe('BOOKED')
         ->and($plan['stops'][0]['kind'])->toBe('start')
         ->and(end($plan['stops'])['kind'])->toBe('end');
 
@@ -104,7 +105,11 @@ it('drops a rider who can’t come from the stops, the cash and the times', func
 
     expect($riders)->toBe([$this->bookingId])
         ->and($after['collectPiastres'])->toBe($before['collectPiastres'] - $price)
-        ->and(collect($after['stops'])->pluck('label'))->not->toContain('Rehab Mall 2');
+        ->and(collect($after['stops'])->pluck('label'))->not->toContain('Rehab Mall 2')
+        ->and($after['skipped'])->toHaveCount(1)
+        ->and($after['skipped'][0])->toMatchArray(['bookingId' => $this->secondBookingId, 'label' => 'Rehab Mall 2'])
+        ->and($after['skipped'][0])->toHaveKeys(['firstName', 'lat', 'lng', 'plannedLocal'])
+        ->and($before['skipped'])->toBe([]);
 });
 
 it('previews running late per rider, tells riders, adds up to the cap and counts one late drive', function () {
@@ -209,4 +214,16 @@ it('sends the driver one leave reminder instead of trip_starts_soon', function (
     expect(drivePushes(NotificationType::LeaveNowDriver))->toHaveCount(1)
         ->and($driverSoon)->toBeEmpty()
         ->and(drivePushes(NotificationType::LeaveNowDriver)[0]->payload['params']['riders'])->not->toBe('');
+});
+
+it('names where the next run of the day starts from', function () {
+    $laterId = readyCommute($this->driverToken, Vehicle::sole()->id, [], ['promisedArrivalTime' => '18:00:00']);
+    test()->withToken($this->driverToken)->postJson("/api/v1/commutes/{$laterId}/publish")->assertOk();
+    $later = ScheduledTrip::query()->where('commute_offer_id', $laterId)->where('trip_date', '2026-10-15')->sole();
+    approveSeat($this->driverToken, requestSeat(verifiedPassenger('01112223366', device: 'pax-3'), $laterId, ['scheduledTripId' => $later->id])->assertStatus(201)->json('data.id'));
+
+    $next = plan($this->driverToken, $this->trip->id)['next'];
+
+    expect($next['tripId'])->toBe($later->id)
+        ->and($next['fromLabel'])->toBeString()->not->toBe('');
 });

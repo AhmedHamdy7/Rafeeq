@@ -19,11 +19,13 @@ use App\Domains\Group\Enums\GroupMemberRole;
 use App\Domains\Group\Enums\GroupMemberStatus;
 use App\Domains\Group\Models\GroupMember;
 use App\Domains\Identity\Models\User;
+use App\Domains\Rating\Actions\SubmitRatingAction;
 use App\Domains\Rating\Models\Rating;
 use App\Domains\Safety\Support\OtherParty;
 use App\Domains\Trip\Enums\NavigationStopKind;
 use App\Domains\Trip\Support\AttendanceDisputes;
 use App\Domains\Trip\Support\DriverDelay;
+use App\Domains\Trip\Support\LeaveNowReminders;
 use App\Domains\Trip\Support\RideDayTimes;
 use App\Domains\Trip\Support\RunningLate;
 use App\Domains\Trip\Support\TripPlan;
@@ -60,6 +62,18 @@ final class BookingResource extends JsonResource
     private const int FUZZ_DECIMALS = 3;
 
     private bool $withReturnOptions = false;
+
+    private bool $withLive = false;
+
+    /**
+     * The ride-day fields `GET /home` → `nextJourney` carries, from the same `HomeJourney`.
+     */
+    public function withLive(): self
+    {
+        $this->withLive = true;
+
+        return $this;
+    }
 
     public function withReturnOptions(): self
     {
@@ -383,7 +397,25 @@ final class BookingResource extends JsonResource
                 ...ChangedRide::for($this->resource),
                 'card' => $this->card($request),
             ]),
+            $this->mergeWhen($this->withLive && $request->user()?->id === $this->passenger_user_id && $this->relationLoaded('scheduledTrip'), fn (): array => $this->liveFields($request)),
             'trip' => new ScheduledTripResource($this->whenLoaded('scheduledTrip')),
+        ];
+    }
+
+    /**
+     * @return array{phase: string, tripSessionId: string|null, live: array<string, mixed>|null, pickupWalkMinutes: int, routePolyline: string|null}
+     */
+    private function liveFields(Request $request): array
+    {
+        $state = HomeJourney::for($this->resource, app(SubmitRatingAction::class), (string) $request->user()->id);
+        $session = $this->resource->scheduledTrip->tripSession;
+
+        return [
+            'phase' => $state->phase(),
+            'tripSessionId' => $session === null ? null : (string) $session->id,
+            'live' => $state->live(),
+            'pickupWalkMinutes' => LeaveNowReminders::walkMinutes($this->resource),
+            'routePolyline' => $this->status === BookingStatus::Confirmed ? $state->routePolyline() : null,
         ];
     }
 

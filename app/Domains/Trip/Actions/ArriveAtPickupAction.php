@@ -53,6 +53,10 @@ final readonly class ArriveAtPickupAction
 
     public const int LATEST_POINT_MAX_AGE_SECONDS = 120;
 
+    public const string TAP = 'tap';
+
+    public const string GPS = 'gps';
+
     public function driverAt(TripSession $session, mixed $lat, mixed $lng): Coordinate
     {
         if ($lat !== null && $lng !== null) {
@@ -68,14 +72,21 @@ final readonly class ArriveAtPickupAction
         return new Coordinate($latest->lat, $latest->lng);
     }
 
-    public function execute(TripSession $session, Booking $booking, Coordinate $driverAt): TripWaitTimer
+    public function execute(TripSession $session, Booking $booking, Coordinate $driverAt, string $source = self::TAP): TripWaitTimer
     {
         $this->assertCanArrive($session);
 
         // Loaded once here: strict mode turns a lazy load further down into an exception.
         $booking->loadMissing('scheduledTrip.commuteOffer.locations');
 
-        if ($this->timers->running($session, $booking->id) !== null) {
+        $running = $this->timers->running($session, $booking->id);
+
+        if ($running !== null) {
+            // GPS got there first: the driver's tap after it changes nothing.
+            if ($running->arrival_source === self::GPS) {
+                return $running;
+            }
+
             throw DomainException::of(ErrorCode::WaitTimerAlreadyRunning);
         }
 
@@ -96,13 +107,13 @@ final readonly class ArriveAtPickupAction
 
         $graceStartsAt = $pickupAt !== null && $pickupAt->greaterThan($arrivedAt) ? $pickupAt : $arrivedAt;
 
-        return DB::transaction(function () use ($session, $booking, $arrivedAt, $distance, $graceStartsAt): TripWaitTimer {
+        return DB::transaction(function () use ($session, $booking, $arrivedAt, $distance, $graceStartsAt, $source): TripWaitTimer {
             if ($session->current_status !== TripSessionStatus::AtPickup
                 && $session->current_status->canTransitionTo(TripSessionStatus::AtPickup)) {
                 $this->advance->execute($session, TripSessionStatus::AtPickup);
             }
 
-            return $this->timers->start($session, $booking, $arrivedAt, $distance, $graceStartsAt);
+            return $this->timers->start($session, $booking, $arrivedAt, $distance, $graceStartsAt, $source);
         });
     }
 

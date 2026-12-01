@@ -51,6 +51,7 @@ final readonly class WaitTimerAction
         ?CarbonImmutable $arrivedAt = null,
         ?int $arrivalDistanceMeters = null,
         ?CarbonImmutable $graceStartsAt = null,
+        ?string $arrivalSource = null,
     ): TripWaitTimer {
         $this->assertUnderway($session);
 
@@ -75,6 +76,8 @@ final readonly class WaitTimerAction
             'arrival_distance_meters' => $arrivalDistanceMeters,
             'grace_starts_at' => $graceStartsAt,
         ]);
+
+        $timer->arrival_source = $arrivalSource;
 
         /*
          * Set rather than left to the column default. The database would store 0 either

@@ -18,6 +18,7 @@ use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Support\DropoffGeofence;
 use App\Domains\Trip\Support\LiveActivities;
 use App\Domains\Trip\Support\LiveLocationStore;
+use App\Domains\Trip\Support\PickupGeofence;
 use App\Domains\Trip\Support\TripSettings;
 use App\Domains\Trip\ValueObjects\TripPosition;
 use Carbon\CarbonInterface;
@@ -78,11 +79,13 @@ final readonly class RecordTripLocationAction
         $latest = end($accepted);
 
         $droppedOff = [];
+        $arrived = [];
 
-        $moved = Cache::lock("trip:{$session->id}:location", 10)->block(5, function () use ($session, $accepted, $latest, &$droppedOff): bool {
+        $moved = Cache::lock("trip:{$session->id}:location", 10)->block(5, function () use ($session, $accepted, $latest, &$droppedOff, &$arrived): bool {
             $this->store->buffer($session->id, $accepted);
 
             $droppedOff = DropoffGeofence::reached($session, $accepted);
+            $arrived = PickupGeofence::reached($session, $accepted);
 
             $last = TripSession::query()->whereKey($session->id)->value('last_location_at');
 
@@ -115,6 +118,21 @@ final readonly class RecordTripLocationAction
 
             if ($booking !== null) {
                 app(DropOffPassengerAction::class)->execute($session, $booking, (string) $booking->driver_profile_id);
+            }
+        }
+
+        foreach ($arrived as $arrival) {
+            $booking = Booking::query()->find($arrival['bookingId']);
+
+            if ($booking === null) {
+                continue;
+            }
+
+            try {
+                $arrive = app(ArriveAtPickupAction::class);
+                $arrive->execute($session->refresh(), $booking, new Coordinate($arrival['at']->lat, $arrival['at']->lng), ArriveAtPickupAction::GPS);
+            } catch (DomainException) {
+                // Not arrivable from here (already waiting, run state): the tap still works.
             }
         }
 

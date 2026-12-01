@@ -9,6 +9,8 @@ use App\Domains\Commute\Support\SeatPriceQuote;
 use App\Domains\Driver\Enums\VehicleTier;
 use App\Domains\Geo\Support\Geohash;
 use App\Domains\Geo\Support\Haversine;
+use App\Domains\Geo\Support\Polyline;
+use App\Domains\Geo\Support\StraightLineGeoEngine;
 use App\Domains\Identity\Enums\UserPlaceKind;
 use App\Domains\Identity\Models\UserPlace;
 use App\Domains\Matching\Actions\BuildDemandTripsAction;
@@ -122,14 +124,27 @@ final class TripsRidersNeed
         $legs = $item['wayBack'] === null ? 1 : 2;
         $days = count(DaysMask::fromBits($trip->days_mask)->bits());
         $pickups = [];
+        $origin = $trip->origin();
+        $previous = $origin;
+        $clock = $leaveGoing;
 
-        foreach ($trip->pickups as $pickup) {
+        foreach (self::inRoadOrder($trip) as $index => $pickup) {
+            $point = new Coordinate((float) $pickup['lat'], (float) $pickup['lng']);
+            $added = $index === 0 ? 0 : self::legMinutes($previous, $point);
+            $clock += $index === 0 ? self::legMinutes($origin, $point) : $added;
+            $previous = $point;
+
             $pickups[] = [
-                'label' => $pickup['label'] ?? null,
+                'label' => $pickup['label'] ?? $trip->origin_label,
                 'riders' => (int) ($pickup['riders'] ?? 0),
-                'plannedLocal' => self::clock($leaveGoing),
+                'lat' => (float) $pickup['lat'],
+                'lng' => (float) $pickup['lng'],
+                'plannedLocal' => self::clock($clock),
+                'addedMinutes' => $added,
             ];
         }
+
+        $road = [$origin, ...array_map(fn (array $pickup): Coordinate => new Coordinate($pickup['lat'], $pickup['lng']), $pickups), $trip->destination()];
 
         $firstDrives = [];
 
@@ -151,11 +166,16 @@ final class TripsRidersNeed
 
         return [
             ...$item,
+            'origin' => ['lat' => $origin->lat, 'lng' => $origin->lng],
+            'destination' => ['lat' => $trip->destination()->lat, 'lng' => $trip->destination()->lng],
+            'polyline' => Polyline::encode(StraightLineGeoEngine::dense($road)),
             'pickups' => $pickups,
             'day' => $day,
             'firstDrives' => $firstDrives,
             'tooSoon' => $first['tooSoon'] === null ? null : ['date' => $first['tooSoon']],
             'keep' => [
+                'seats' => (int) min(self::SEATS, $trip->riders),
+                'seatPricePiastres' => self::quote($trip)->seatPricePiastres,
                 'perDrivePiastres' => $item['keepPerDrivePiastres'],
                 'perWeekPiastres' => $item['keepPerDrivePiastres'] * $legs * $days,
             ],
@@ -199,6 +219,11 @@ final class TripsRidersNeed
 
     private static function keepPerSeat(DemandTrip $trip): int
     {
+        return self::quote($trip)->driverSharePiastres;
+    }
+
+    private static function quote(DemandTrip $trip): SeatPriceQuote
+    {
         $tier = VehicleTier::Standard;
 
         return SeatPriceQuote::compute(
@@ -210,7 +235,28 @@ final class TripsRidersNeed
             commissionRatePercent: PricingSettings::commissionRatePercent(),
             minCommissionPiastres: PricingSettings::minCommissionPiastres(),
             roundingStepPiastres: PricingSettings::roundingStepPiastres(),
-        )->driverSharePiastres;
+        );
+    }
+
+    /**
+     * The pickups as the car meets them: by how far along the way from the start each one is.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function inRoadOrder(DemandTrip $trip): array
+    {
+        $pickups = array_values(array_filter($trip->pickups, fn ($pickup): bool => is_array($pickup) && isset($pickup['lat'], $pickup['lng'])));
+        $origin = $trip->origin();
+
+        usort($pickups, fn (array $a, array $b): int => Haversine::between($origin, new Coordinate((float) $a['lat'], (float) $a['lng']))->metres
+            <=> Haversine::between($origin, new Coordinate((float) $b['lat'], (float) $b['lng']))->metres);
+
+        return $pickups;
+    }
+
+    private static function legMinutes(Coordinate $from, Coordinate $to): int
+    {
+        return (int) max(1, ceil(Haversine::between($from, $to)->metres * self::ROAD_FACTOR_PERCENT / 100 / 500));
     }
 
     private static function driveMinutes(DemandTrip $trip): int

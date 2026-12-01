@@ -41,6 +41,11 @@ final class RideDaySettings
         return max(1, self::get('trip.dropoff_geofence_meters'));
     }
 
+    public static function pickupGeofenceMeters(): int
+    {
+        return max(1, self::get('trip.pickup_geofence_meters'));
+    }
+
     public static function dropoffDwellSeconds(): int
     {
         return max(1, self::get('trip.dropoff_dwell_seconds'));

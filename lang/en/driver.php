@@ -3,7 +3,7 @@
 return [
 
     'checklist' => [
-        'until' => 'Until :date',
+        'until' => 'until :date',
     ],
 
     /*

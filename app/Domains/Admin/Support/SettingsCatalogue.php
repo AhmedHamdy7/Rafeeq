@@ -99,6 +99,7 @@ final class SettingsCatalogue
         'trip.wait_extend_seconds' => ['group' => 'trip', 'min' => 30, 'max' => 600, 'unit' => 'seconds'],
         'trip.running_late_max_minutes' => ['group' => 'trip', 'min' => 5, 'max' => 120, 'unit' => 'minutes'],
         'trip.dropoff_geofence_meters' => ['group' => 'trip', 'min' => 30, 'max' => 1_000, 'unit' => 'meters'],
+        'trip.pickup_geofence_meters' => ['group' => 'trip', 'min' => 30, 'max' => 1_000, 'unit' => 'meters'],
         'trip.dropoff_dwell_seconds' => ['group' => 'trip', 'min' => 5, 'max' => 600, 'unit' => 'seconds'],
         'trip.safe_stop_max_meters' => ['group' => 'trip', 'min' => 200, 'max' => 10_000, 'unit' => 'meters'],
         'trip.live_activity_min_interval_seconds' => ['group' => 'trip', 'min' => 5, 'max' => 300, 'unit' => 'seconds'],

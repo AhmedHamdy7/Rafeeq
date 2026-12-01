@@ -27,9 +27,9 @@ use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Geo\Actions\SearchPlacesAction;
+use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Models\Corridor;
 use App\Domains\Geo\Models\Place;
-use App\Domains\Geo\Support\StraightLineGeoEngine;
 use App\Domains\Geo\ValueObjects\BoundingBox;
 use App\Domains\Identity\Actions\EnrollInitialRoleAction;
 use App\Domains\Identity\Enums\AccountStatus;
@@ -902,7 +902,7 @@ class DemoDataSeeder extends Seeder
      */
     private static function seededRoute(Place $origin, Place $destination): array
     {
-        $route = app(StraightLineGeoEngine::class)->routeBetween(
+        $route = app(GeoQueryEngine::class)->routeBetween(
             new Coordinate(lat: (float) $origin->lat, lng: (float) $origin->lng),
             new Coordinate(lat: (float) $destination->lat, lng: (float) $destination->lng),
         );

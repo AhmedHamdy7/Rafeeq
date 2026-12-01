@@ -212,3 +212,32 @@ it('refuses a variable that is not a service account, without repeating it', fun
         'FIREBASE_CREDENTIALS_JSON is neither the service-account JSON nor base64 of it.',
     );
 });
+
+it('sets the iOS category on the pushes the app shows buttons on', function (array $data, ?string $category) {
+    Http::fake([
+        'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.token', 'expires_in' => 3600]),
+        'fcm.googleapis.com/*' => Http::response(['name' => 'projects/rafeeq-test/messages/1']),
+    ]);
+
+    (new FcmPushSender($this->credentials))->send('device-token', 'Title', 'Body', $data);
+
+    Http::assertSent(function (Request $request) use ($category): bool {
+        if (! str_contains($request->url(), 'fcm.googleapis.com')) {
+            return false;
+        }
+
+        $aps = json_decode($request->body(), true)['message']['apns']['payload']['aps'];
+
+        return ($aps['category'] ?? null) === $category && $aps['sound'] === 'default';
+    });
+})->with([
+    'evening check' => [['type' => 'evening_check'], 'evening_check'],
+    'pickup suggested' => [['type' => 'pickup_suggested'], 'pickup_suggested'],
+    'seat offered' => [['type' => 'seat_offered'], 'seat_offered'],
+    'leave now' => [['type' => 'leave_now'], 'leave_now'],
+    'driver running late' => [['type' => 'driver_running_late'], 'driver_running_late'],
+    'leave now driver' => [['type' => 'leave_now_driver'], 'leave_now_driver'],
+    'a request that fits' => [['type' => 'seat_requested', 'fits' => '1', 'seatRequestId' => '01J'], 'seat_requested'],
+    'a request that does not fit' => [['type' => 'seat_requested', 'fits' => '0', 'seatRequestId' => '01J'], null],
+    'a push without buttons' => [['type' => 'drive_tomorrow'], null],
+]);

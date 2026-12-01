@@ -117,7 +117,7 @@ final class BookingController extends Controller
     {
         return ApiResponse::success(
             // The same history fields as the list, so the past trip screen needs one call.
-            new BookingResource($this->visible($request, $booking)->load(['scheduledTrip', 'scheduledTrip.commuteOffer.vehicle', ...BookingResource::historyRelations($request->user()), ...BookingResource::pickupEtaRelations()]))->withReturnOptions()
+            new BookingResource($this->visible($request, $booking)->load(['scheduledTrip', 'scheduledTrip.commuteOffer.vehicle', 'scheduledTrip.tripSession', 'scheduledTrip.navigationStops', 'attendance', ...BookingResource::historyRelations($request->user()), ...BookingResource::pickupEtaRelations()]))->withReturnOptions()->withLive()
         );
     }
 

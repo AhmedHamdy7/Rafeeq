@@ -45,6 +45,9 @@ it('creates the going trip and its linked return in one call', function () {
 
     $return = CommuteOffer::query()->where('return_of_commute_id', $going)->sole();
 
+    expect(setupAs($token)->getJson("/api/v1/commutes/{$going}")->assertOk()->json('data.seatsMax'))
+        ->toBe((int) Vehicle::sole()->approved_seats);
+
     expect($data['schedule']['daysMask'])->toBe(42)
         ->and($data['seatsMax'])->toBe(3)
         ->and($data['returnCommute']['id'])->toBe($return->id)

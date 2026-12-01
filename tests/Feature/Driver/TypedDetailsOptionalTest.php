@@ -146,3 +146,20 @@ it('refuses a plate photo whose plate another car already has', function () {
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'DRIVER_DUPLICATE_DETECTED');
 });
+
+it('reads the licence line from the date sent with the licence photo alone', function () {
+    $token = signIn(phone: '01012345678', devicePublicId: 'dev-1')['session']['accessToken'];
+    completeBasicProfile($token);
+
+    test()->withToken($token)->postJson('/api/v1/account/verifications/driving_licence/documents', [
+        'kind' => 'licence_front',
+        'file' => UploadedFile::fake()->image('licence_front.jpg', 1200, 800),
+        'expiresAt' => '2029-03-01',
+    ])->assertStatus(201);
+    test()->withToken($token)->postJson('/api/v1/driver/application')->assertStatus(201);
+
+    $licence = collect(test()->withToken($token)->getJson('/api/v1/driver/verification')->assertOk()->json('data.groups'))->firstWhere('key', 'driving_licence');
+
+    expect(DriverProfile::query()->sole()->licence_expiry)->toBeNull()
+        ->and($licence['detail'])->toBe('until Mar 2029');
+});

@@ -13,7 +13,9 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\PausedRider;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Notification\Models\Notification;
+use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtEntry;
+use App\Domains\Payment\Support\DebtLedger;
 use App\Domains\Reliability\Models\ReliabilityEvent;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
@@ -89,6 +91,8 @@ it('closes new requests at once, charges the fee now, tells the riders and keeps
         expect($offer->intake)->toBe(CommuteIntake::PausedForPause)
             ->and($offer->paused_from->toDateString())->toBe($this->from);
     }
+
+    passUndoWindow();
 
     expect(msDriverFees())->toBe(intdiv($this->price * 10, 100))
         ->and(ReliabilityEvent::query()->where('cause', 'pause')->count())->toBe(1)
@@ -211,4 +215,41 @@ it('shows the passenger her pause notice on the booking', function () {
         ->and($booking['lastRideBeforePause']['pickupLocal'])->toMatch('/^\d{2}:\d{2}$/')
         ->and($booking['alternatives'])->toHaveKeys(['count', 'fromDate'])
         ->and($booking['card']['reason'])->toBe('trip_pausing');
+});
+
+it('undoes a scheduled pause: open again, no pause date, the fee voided and nobody told', function () {
+    msLeaveIn((string) $this->firstOff->id, 12 * 60);
+    $driverId = (string) CommuteOffer::query()->findOrFail($this->pair['going'])->driver_profile_id;
+    $balanceBefore = DebtLedger::balanceOf($driverId, DebtSide::Driver);
+    $feesBefore = msDriverFees();
+
+    $response = $this->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->pair['going']}/pause", ['from' => $this->from])->assertOk();
+    $token = $response->json('meta.undo.token');
+
+    expect($token)->toBeString()
+        ->and(msDriverFees())->toBeGreaterThan($feesBefore);
+
+    $this->withToken($this->driverToken)->postJson("/api/v1/undo/{$token}")->assertOk();
+
+    foreach ([$this->pair['going'], $this->pair['return']] as $id) {
+        $offer = CommuteOffer::query()->findOrFail($id);
+        expect($offer->intake)->toBe(CommuteIntake::Open)
+            ->and($offer->paused_from)->toBeNull()
+            ->and((int) $offer->pause_fee_piastres)->toBe(0);
+    }
+
+    passUndoWindow();
+
+    expect(DebtLedger::balanceOf($driverId, DebtSide::Driver))->toBe($balanceBefore)
+        ->and(Notification::query()->where('type', 'commute_pausing')->exists())->toBeFalse()
+        ->and(ReliabilityEvent::query()->whereNull('reversed_at')->where('cause', 'pause')->exists())->toBeFalse()
+        ->and(Notification::query()->where('type', 'commute_pause_cancelled')->exists())->toBeFalse();
+});
+
+it('has no undo on a pause that starts today', function () {
+    $today = CarbonImmutable::now('Africa/Cairo')->toDateString();
+
+    $this->withToken($this->driverToken)->postJson("/api/v1/commutes/{$this->pair['going']}/pause", ['from' => $today])
+        ->assertOk()
+        ->assertJsonPath('meta.undo', null);
 });

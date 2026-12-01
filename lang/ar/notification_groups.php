@@ -3,14 +3,14 @@
 return [
     'sections' => [
         'passenger' => 'الركوب',
-        'driver' => 'السواقة',
+        'driver' => 'القيادة',
     ],
     'subsections' => [
         'rides' => 'الرحلات',
         'requests_routes' => 'الطلبات والطرق',
-        'drives' => 'السواقة',
+        'drives' => 'القيادة',
         'riders' => 'الركاب',
-        'money_account' => 'الفلوس والحساب',
+        'money_account' => 'المال والحساب',
     ],
     'groups' => [
         'ride_day' => ['label' => 'يوم المشوار', 'description' => 'اتحركي دلوقتي، السواق في الطريق، عند نقطة الركوب'],
