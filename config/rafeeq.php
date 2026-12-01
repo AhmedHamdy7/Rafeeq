@@ -1108,6 +1108,9 @@ return [
          */
         'route_cache_days' => 30,
 
+        'read_budget_ms' => 1500,
+        'provider_breaker_seconds' => 30,
+
         'walk_meters_per_minute' => 80,
         'walk_detour_factor_percent' => 130,
         'walk_cache_days' => 30,

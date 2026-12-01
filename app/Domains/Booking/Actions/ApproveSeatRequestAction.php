@@ -19,6 +19,7 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\CommuteGuards;
 use App\Domains\Commute\Support\ScheduleLock;
+use App\Domains\Geo\Support\RouteLookups;
 use App\Domains\Group\Actions\AddMemberToGroupAction;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
@@ -349,11 +350,11 @@ final readonly class ApproveSeatRequestAction
      */
     private function daysBreakingThePromise(SeatRequest $request, array $tripIds): array
     {
-        $locked = ScheduledTrip::query()
+        $locked = $tripIds === [] ? [] : app(RouteLookups::class)->remember('locked-days:'.implode(',', $tripIds), fn () => ScheduledTrip::query()
             ->whereIn('id', $tripIds)
-            ->with('commuteOffer.locations')
             ->get()
-            ->filter(fn (ScheduledTrip $trip): bool => ScheduleLock::isLocked($trip));
+            ->filter(fn (ScheduledTrip $trip): bool => ScheduleLock::isLocked($trip))
+            ->load('commuteOffer.locations'));
 
         $pickup = new Coordinate((float) $request->requested_pickup_lat, (float) $request->requested_pickup_lng);
         $dropoff = new Coordinate((float) $request->requested_dropoff_lat, (float) $request->requested_dropoff_lng);
@@ -444,14 +445,14 @@ final readonly class ApproveSeatRequestAction
          */
         $horizon = now()->addDays((int) config('rafeeq.booking.recurring_horizon_days'));
 
-        return ScheduledTrip::query()
+        return app(RouteLookups::class)->remember('upcoming-days:'.$request->commute_offer_id, fn () => ScheduledTrip::query()
             ->where('commute_offer_id', $request->commute_offer_id)
             ->where('status', ScheduledTripStatus::Scheduled->value)
             ->where('departure_at', '>', now())
             ->where('departure_at', '<=', $horizon)
             ->orderBy('trip_date')
             ->orderBy('id')
-            ->get();
+            ->get());
     }
 
     /**

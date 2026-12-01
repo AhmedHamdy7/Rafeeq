@@ -10,6 +10,7 @@ use App\Domains\Commute\Jobs\RecomputeTripDeparture;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
+use App\Domains\Geo\Support\RouteLookups;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -93,6 +94,14 @@ final readonly class BuildNavigationItineraryAction
      * @return Collection<int, NavigationStop>
      */
     public function forTrip(ScheduledTrip $trip): Collection
+    {
+        return app(RouteLookups::class)->remember('itinerary:'.$trip->getKey().':'.$trip->itinerary_version, fn (): Collection => $this->builtFor($trip));
+    }
+
+    /**
+     * @return Collection<int, NavigationStop>
+     */
+    private function builtFor(ScheduledTrip $trip): Collection
     {
         if ($trip->itinerary_built_version >= $trip->itinerary_version && $trip->itinerary_built_version > 0) {
             return NavigationStop::query()
@@ -293,6 +302,14 @@ final readonly class BuildNavigationItineraryAction
      * @return list<array{bookingId: string, kind: NavigationStopKind, point: Coordinate, label: string|null, reachedAt: CarbonImmutable|null}>
      */
     private function confirmedPassengerPoints(ScheduledTrip $trip): array
+    {
+        return app(RouteLookups::class)->remember('confirmed-points:'.$trip->getKey(), fn (): array => $this->loadConfirmedPassengerPoints($trip));
+    }
+
+    /**
+     * @return list<array{bookingId: string, kind: NavigationStopKind, point: Coordinate, label: string|null, reachedAt: CarbonImmutable|null}>
+     */
+    private function loadConfirmedPassengerPoints(ScheduledTrip $trip): array
     {
         $bookings = Booking::query()
             ->where('scheduled_trip_id', $trip->getKey())

@@ -201,7 +201,7 @@ final class SeatRequestController extends Controller
 
         $rows = SeatRequestResource::collection($requests->items());
 
-        $driverRows->measured($rows->collection);
+        $driverRows->savedOrMeasured($rows->collection);
 
         return ApiResponse::paginated($requests, $rows, [
             'counts' => DriverInbox::counts((string) $request->user()->id),
@@ -221,7 +221,7 @@ final class SeatRequestController extends Controller
 
         $row = new SeatRequestResource($mine);
 
-        $driverRows->measured([$row]);
+        $driverRows->savedOrMeasured([$row]);
 
         return ApiResponse::success($row);
     }

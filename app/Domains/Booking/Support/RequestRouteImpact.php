@@ -8,6 +8,7 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
+use App\Domains\Geo\Support\RouteLookups;
 use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\ValueObjects\Coordinate;
@@ -28,6 +29,15 @@ final readonly class RequestRouteImpact
             return null;
         }
 
+        if (! $day->relationLoaded('commuteOffer') && $request->relationLoaded('commuteOffer') && (string) $request->commuteOffer?->getKey() === (string) $day->commute_offer_id) {
+            $day->setRelation('commuteOffer', $request->commuteOffer);
+        }
+
+        return app(RouteLookups::class)->measuring(fn (): ?array => $this->measure($request, $day));
+    }
+
+    private function measure(SeatRequest $request, ScheduledTrip $day): ?array
+    {
         $pickup = new Coordinate((float) $request->requested_pickup_lat, (float) $request->requested_pickup_lng);
         $dropoff = new Coordinate((float) $request->requested_dropoff_lat, (float) $request->requested_dropoff_lng);
 

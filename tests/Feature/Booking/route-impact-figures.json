@@ -1,0 +1,222 @@
+{
+    "home": {
+        "A near, locked day": {
+            "impact": {
+                "tripDate": "2026-12-07",
+                "addedMinutes": 2,
+                "addedMetres": 931,
+                "maxDetourMinutes": 30,
+                "withinLimit": true,
+                "tier": "on_way",
+                "extraMinutes": 1,
+                "promisedArrivalLocal": "2026-12-07 08:02:00",
+                "projectedArrivalLocal": "2026-12-07 09:01:28",
+                "canAccept": false,
+                "blockReason": "promised_arrival"
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "A near, locked day",
+                "addedMinutes": 2,
+                "arrivesOnTime": false,
+                "projectedArrivalLocal": "09:01",
+                "lateMinutes": 60,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        },
+        "B far, locked day": {
+            "impact": {
+                "tripDate": "2026-12-07",
+                "addedMinutes": 15,
+                "addedMetres": 6947,
+                "maxDetourMinutes": 30,
+                "withinLimit": false,
+                "tier": null,
+                "extraMinutes": 9,
+                "promisedArrivalLocal": "2026-12-07 08:02:00",
+                "projectedArrivalLocal": "2026-12-07 09:14:20",
+                "canAccept": false,
+                "blockReason": "promised_arrival"
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "B far, locked day",
+                "addedMinutes": 15,
+                "arrivesOnTime": false,
+                "projectedArrivalLocal": "09:14",
+                "lateMinutes": 73,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        },
+        "C later day": {
+            "impact": {
+                "tripDate": "2026-12-08",
+                "addedMinutes": 0,
+                "addedMetres": 50,
+                "maxDetourMinutes": 30,
+                "withinLimit": true,
+                "tier": "on_way",
+                "extraMinutes": 1,
+                "promisedArrivalLocal": "2026-12-08 09:00:00",
+                "projectedArrivalLocal": "2026-12-08 08:59:29",
+                "canAccept": true,
+                "blockReason": null
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "C later day",
+                "addedMinutes": 0,
+                "arrivesOnTime": true,
+                "projectedArrivalLocal": "08:59",
+                "lateMinutes": 0,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        },
+        "D every week": {
+            "impact": {
+                "tripDate": "2026-12-07",
+                "addedMinutes": 1,
+                "addedMetres": 491,
+                "maxDetourMinutes": 30,
+                "withinLimit": true,
+                "tier": "on_way",
+                "extraMinutes": 1,
+                "promisedArrivalLocal": "2026-12-07 08:02:00",
+                "projectedArrivalLocal": "2026-12-07 09:00:30",
+                "canAccept": true,
+                "blockReason": null
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "D every week",
+                "addedMinutes": 1,
+                "arrivesOnTime": false,
+                "projectedArrivalLocal": "09:00",
+                "lateMinutes": 59,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        }
+    },
+    "list": {
+        "A near, locked day": {
+            "impact": {
+                "tripDate": "2026-12-07",
+                "addedMinutes": 2,
+                "addedMetres": 931,
+                "maxDetourMinutes": 30,
+                "withinLimit": true,
+                "tier": "on_way",
+                "extraMinutes": 1,
+                "promisedArrivalLocal": "2026-12-07 08:02:00",
+                "projectedArrivalLocal": "2026-12-07 09:01:28",
+                "canAccept": false,
+                "blockReason": "promised_arrival"
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "A near, locked day",
+                "addedMinutes": 2,
+                "arrivesOnTime": false,
+                "projectedArrivalLocal": "09:01",
+                "lateMinutes": 60,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        },
+        "B far, locked day": {
+            "impact": {
+                "tripDate": "2026-12-07",
+                "addedMinutes": 15,
+                "addedMetres": 6947,
+                "maxDetourMinutes": 30,
+                "withinLimit": false,
+                "tier": null,
+                "extraMinutes": 9,
+                "promisedArrivalLocal": "2026-12-07 08:02:00",
+                "projectedArrivalLocal": "2026-12-07 09:14:20",
+                "canAccept": false,
+                "blockReason": "promised_arrival"
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "B far, locked day",
+                "addedMinutes": 15,
+                "arrivesOnTime": false,
+                "projectedArrivalLocal": "09:14",
+                "lateMinutes": 73,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        },
+        "C later day": {
+            "impact": {
+                "tripDate": "2026-12-08",
+                "addedMinutes": 0,
+                "addedMetres": 50,
+                "maxDetourMinutes": 30,
+                "withinLimit": true,
+                "tier": "on_way",
+                "extraMinutes": 1,
+                "promisedArrivalLocal": "2026-12-08 09:00:00",
+                "projectedArrivalLocal": "2026-12-08 08:59:29",
+                "canAccept": true,
+                "blockReason": null
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "C later day",
+                "addedMinutes": 0,
+                "arrivesOnTime": true,
+                "projectedArrivalLocal": "08:59",
+                "lateMinutes": 0,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        },
+        "D every week": {
+            "impact": {
+                "tripDate": "2026-12-07",
+                "addedMinutes": 1,
+                "addedMetres": 491,
+                "maxDetourMinutes": 30,
+                "withinLimit": true,
+                "tier": "on_way",
+                "extraMinutes": 1,
+                "promisedArrivalLocal": "2026-12-07 08:02:00",
+                "projectedArrivalLocal": "2026-12-07 09:00:30",
+                "canAccept": true,
+                "blockReason": null
+            },
+            "fit": {
+                "level": "costs",
+                "pickupIsYourStop": false,
+                "stopLabel": "D every week",
+                "addedMinutes": 1,
+                "arrivesOnTime": false,
+                "projectedArrivalLocal": "09:00",
+                "lateMinutes": 59,
+                "leg": "going",
+                "dropoffLabel": null,
+                "stillLeaveAtLocal": null
+            }
+        }
+    }
+}

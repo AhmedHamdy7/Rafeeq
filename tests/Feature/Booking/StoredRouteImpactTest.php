@@ -62,6 +62,7 @@ it('measures on the spot when nothing is saved yet', function () {
     Queue::fake([RefreshRouteImpacts::class]);
     $id = askFor($this->paxToken, $this->commuteId, $this->trip->id);
     askFor(verifiedPassenger('01223339999', device: 'pax-2'), $this->commuteId, $this->trip->id, ['pickupLat' => 30.0622, 'pickupLng' => 31.4000]);
+    SeatRequest::query()->toBase()->update(['route_impact' => null, 'route_impact_due_at' => null]);
 
     $rows = test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/home')
         ->assertOk()->json('data.pendingRequests.items');
@@ -115,6 +116,7 @@ it('still answers driver home when the routing provider fails', function () {
     Queue::fake([RefreshRouteImpacts::class]);
     askFor($this->paxToken, $this->commuteId, $this->trip->id);
     $this->mock(GeoQueryEngine::class)->shouldReceive('routeBetween')->andThrow(new RuntimeException('provider down'));
+    SeatRequest::query()->toBase()->update(['route_impact' => null, 'route_impact_due_at' => null]);
 
     expect(homeRequestRow($this->driverToken))->toMatchArray(['impact' => null])
         ->and(homeRequestRow($this->driverToken)['fit']['arrivesOnTime'])->toBeNull();

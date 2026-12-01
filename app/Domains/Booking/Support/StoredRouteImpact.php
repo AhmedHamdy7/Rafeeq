@@ -10,10 +10,14 @@ use App\Domains\Card\Support\CardChanges;
 use App\Domains\Commute\Models\CommuteLocation;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Commute\Support\ScheduleLock;
+use App\Domains\Geo\Exceptions\RouteUnmeasurable;
+use App\Domains\Geo\Support\RouteLookups;
 use App\Http\Resources\SeatRequestResource;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+
+use function Illuminate\Support\defer;
 
 final readonly class StoredRouteImpact
 {
@@ -43,6 +47,10 @@ final readonly class StoredRouteImpact
                     || ($request->wasChanged('status') && ! self::isFresh($request)))) {
                 self::queue((string) $request->commute_offer_id);
             }
+
+            if ($request->wasRecentlyCreated && $request->status === SeatRequestStatus::Pending) {
+                self::measureAfterResponse((string) $request->getKey());
+            }
         });
 
         ScheduledTrip::saved(function (ScheduledTrip $trip): void {
@@ -66,6 +74,11 @@ final readonly class StoredRouteImpact
 
             RefreshRouteImpacts::dispatch($commuteOfferId);
         });
+    }
+
+    public static function measureAfterResponse(string $seatRequestId): void
+    {
+        DB::afterCommit(fn () => defer(fn () => app(self::class)->refreshOne($seatRequestId)));
     }
 
     public static function queueForDay(string $scheduledTripId): void
@@ -109,13 +122,36 @@ final readonly class StoredRouteImpact
         $requests = SeatRequest::query()
             ->where('commute_offer_id', $commuteOfferId)
             ->where('status', SeatRequestStatus::Pending)
-            ->with(['scheduledTrip.commuteOffer.locations', 'commuteOffer.locations', 'commuteOffer.scheduledTrips' => SeatRequestResource::driverRelations()['commuteOffer.scheduledTrips']])
+            ->with(self::relations())
             ->orderBy('id')
             ->get();
 
-        foreach ($requests as $request) {
-            $this->store($request);
+        app(RouteLookups::class)->measuring(function () use ($requests): void {
+            foreach ($requests as $request) {
+                $this->store($request);
+            }
+        });
+    }
+
+    public function refreshOne(string $seatRequestId): void
+    {
+        $request = SeatRequest::query()
+            ->whereKey($seatRequestId)
+            ->where('status', SeatRequestStatus::Pending)
+            ->with(self::relations())
+            ->first();
+
+        if ($request !== null && ! self::isFresh($request)) {
+            app(RouteLookups::class)->measuring(fn () => $this->store($request));
         }
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private static function relations(): array
+    {
+        return ['scheduledTrip.commuteOffer.locations', 'commuteOffer.locations', 'commuteOffer.scheduledTrips' => SeatRequestResource::driverRelations()['commuteOffer.scheduledTrips']];
     }
 
     private function store(SeatRequest $request): void
@@ -126,7 +162,12 @@ final readonly class StoredRouteImpact
         $revision = (int) $row()->value('route_impact_revision');
 
         $day = (new SeatRequestResource($request))->dayInView();
-        $impact = $this->impact->for($request, $day);
+
+        try {
+            $impact = $this->impact->for($request, $day);
+        } catch (RouteUnmeasurable) {
+            return;
+        }
 
         $written = $row()->where('route_impact_revision', $revision)->update([
             'route_impact' => $impact === null ? null : json_encode($impact),

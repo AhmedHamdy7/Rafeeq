@@ -22,6 +22,7 @@ use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\CachingGeoEngine;
 use App\Domains\Geo\Support\GoogleRoutesGeoEngine;
 use App\Domains\Geo\Support\PlaceLearning;
+use App\Domains\Geo\Support\RouteLookups;
 use App\Domains\Geo\Support\StraightLineGeoEngine;
 use App\Domains\Identity\Contracts\OtpSender;
 use App\Domains\Identity\Support\HttpSmsOtpSender;
@@ -121,6 +122,7 @@ class AppServiceProvider extends ServiceProvider
          * estimates rather than taking publishing or booking down.
          */
         $this->app->scoped(NextBoundary::class);
+        $this->app->scoped(RouteLookups::class);
 
         $this->app->singleton(GeoQueryEngine::class, fn () => new CachingGeoEngine(
             match (config('rafeeq.geo.engine')) {

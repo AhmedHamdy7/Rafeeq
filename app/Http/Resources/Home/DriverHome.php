@@ -544,7 +544,7 @@ final readonly class DriverHome
             $rows[] = new SeatRequestResource($seatRequest);
         }
 
-        $this->driverRows->savedOrMeasured($rows);
+        $this->driverRows->savedOrMeasured($rows, quietly: true);
 
         return array_map(fn (SeatRequestResource $row): array => $row->resolve($request), $rows);
     }

@@ -47,27 +47,48 @@ final readonly class CachingGeoEngine implements GeoQueryEngine
     public function routeBetween(Coordinate $from, Coordinate $to, array $via = []): Route
     {
         $key = self::cacheKey($from, $to, $via);
+        $lookups = app(RouteLookups::class);
+
+        if (($known = $lookups->known($key)) !== null) {
+            return $known;
+        }
 
         $cached = RouteCache::query()->whereKey($key)->first();
 
         if ($cached !== null && $cached->expires_at->isFuture()) {
             // Counted so cache efficiency is observable rather than assumed —
             // a cache nobody measures is a cache nobody knows is broken.
-            $cached->increment('hit_count');
+            $lookups->hit($cached);
+            $route = self::fromCache($cached);
+            $lookups->keep($key, $route);
 
-            return new Route(
-                polyline: $cached->polyline,
-                distance: Distance::fromMetres($cached->distance_meters),
-                durationSeconds: $cached->duration_seconds,
-                fetchedAt: $cached->fetched_at === null ? null : CarbonImmutable::instance($cached->fetched_at),
-            );
+            return $route;
         }
+
+        $lookups->assertMayAskProvider();
 
         $route = $this->engine->routeBetween($from, $to, $via);
 
+        if ($route->isFallback) {
+            $lookups->providerFailed();
+
+            return $route;
+        }
+
         $this->remember($key, $from, $to, $route, now()->addDays((int) config('rafeeq.geo.route_cache_days')));
+        $lookups->keep($key, $route);
 
         return $route;
+    }
+
+    private static function fromCache(RouteCache $cached): Route
+    {
+        return new Route(
+            polyline: $cached->polyline,
+            distance: Distance::fromMetres($cached->distance_meters),
+            durationSeconds: $cached->duration_seconds,
+            fetchedAt: $cached->fetched_at === null ? null : CarbonImmutable::instance($cached->fetched_at),
+        );
     }
 
     /**
@@ -90,14 +111,9 @@ final readonly class CachingGeoEngine implements GeoQueryEngine
         $cached = RouteCache::query()->whereKey($key)->first();
 
         if ($cached !== null && $cached->expires_at->isFuture()) {
-            $cached->increment('hit_count');
+            app(RouteLookups::class)->hit($cached);
 
-            return new Route(
-                polyline: $cached->polyline,
-                distance: Distance::fromMetres($cached->distance_meters),
-                durationSeconds: $cached->duration_seconds,
-                fetchedAt: $cached->fetched_at === null ? null : CarbonImmutable::instance($cached->fetched_at),
-            );
+            return self::fromCache($cached);
         }
 
         $route = $this->engine->routeArrivingBy($from, $to, $via, $arriveBy);
@@ -114,14 +130,9 @@ final readonly class CachingGeoEngine implements GeoQueryEngine
         $cached = RouteCache::query()->whereKey($key)->first();
 
         if ($cached !== null && $cached->expires_at->isFuture()) {
-            $cached->increment('hit_count');
+            app(RouteLookups::class)->hit($cached);
 
-            return new Route(
-                polyline: $cached->polyline,
-                distance: Distance::fromMetres($cached->distance_meters),
-                durationSeconds: $cached->duration_seconds,
-                fetchedAt: $cached->fetched_at === null ? null : CarbonImmutable::instance($cached->fetched_at),
-            );
+            return self::fromCache($cached);
         }
 
         $route = $this->engine->routeLeavingAt($from, $to, $via, $departAt);
@@ -138,14 +149,9 @@ final readonly class CachingGeoEngine implements GeoQueryEngine
         $cached = RouteCache::query()->whereKey($key)->first();
 
         if ($cached !== null && $cached->expires_at->isFuture()) {
-            $cached->increment('hit_count');
+            app(RouteLookups::class)->hit($cached);
 
-            return new Route(
-                polyline: $cached->polyline,
-                distance: Distance::fromMetres($cached->distance_meters),
-                durationSeconds: $cached->duration_seconds,
-                fetchedAt: $cached->fetched_at === null ? null : CarbonImmutable::instance($cached->fetched_at),
-            );
+            return self::fromCache($cached);
         }
 
         $route = $this->engine->walkingRoute($from, $to, $stopKey);

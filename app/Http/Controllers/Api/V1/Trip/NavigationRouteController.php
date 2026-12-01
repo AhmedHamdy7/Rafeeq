@@ -7,6 +7,7 @@ use App\Domains\Booking\Support\RequestRouteImpact;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Geo\Exceptions\RouteUnmeasurable;
 use App\Domains\Geo\Support\DrawableRoad;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
@@ -113,9 +114,15 @@ final class NavigationRouteController extends Controller
             $pending->requested_dropoff_label,
         );
 
+        try {
+            $measured = $impact->for($pending, $day);
+        } catch (RouteUnmeasurable) {
+            $measured = null;
+        }
+
         return ApiResponse::success([
             ...NavigationRouteResource::preview($itinerary),
-            'impact' => $impact->for($pending, $day),
+            'impact' => $measured,
             'alsoOnLinked' => LinkedRiders::forSeatRequest($pending),
         ]);
     }

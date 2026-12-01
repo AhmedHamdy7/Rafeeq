@@ -12,6 +12,7 @@ use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\DrawableRoad;
 use App\Domains\Geo\Support\Polyline;
+use App\Domains\Geo\Support\RouteLookups;
 use App\Domains\Geo\ValueObjects\Route;
 use App\Domains\Group\Models\CommuteGroup;
 use App\Domains\Group\Models\GroupMember;
@@ -181,6 +182,11 @@ final readonly class PickupDetour
      * approved point and undercount the run.
      */
     private static function approvedCustomPickupMinutes(CommuteOffer $offer): float
+    {
+        return app(RouteLookups::class)->remember('approved-pickup-minutes:'.$offer->id, fn (): float => self::loadApprovedCustomPickupMinutes($offer));
+    }
+
+    private static function loadApprovedCustomPickupMinutes(CommuteOffer $offer): float
     {
         $seatRequests = SeatRequest::query()
             ->where('commute_offer_id', $offer->id)

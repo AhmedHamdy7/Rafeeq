@@ -232,7 +232,7 @@ final class GoogleRoutesGeoEngine implements GeoQueryEngine
         }
 
         try {
-            $response = Http::timeout($this->timeoutSeconds)
+            $response = Http::timeout(app(RouteLookups::class)->providerTimeout($this->timeoutSeconds))
                 ->withHeaders([
                     'X-Goog-Api-Key' => $this->apiKey,
                     'X-Goog-FieldMask' => self::FIELD_MASK,
