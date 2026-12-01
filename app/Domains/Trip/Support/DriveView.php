@@ -29,9 +29,11 @@ final class DriveView
         $late = (int) $trip->running_late_minutes;
         $now = CarbonImmutable::now();
 
+        $hints = $stops->filter(fn (NavigationStop $stop): bool => in_array($stop->kind, [NavigationStopKind::DriverStart, NavigationStopKind::DriverEnd], true))
+            ->pluck('label')->all();
         $startedAt = $session->started_at === null ? null : CarbonImmutable::instance($session->started_at);
 
-        $rows = $stops->map(function (NavigationStop $stop) use ($live, $trip, $late, $startedAt): array {
+        $rows = $stops->map(function (NavigationStop $stop) use ($live, $trip, $late, $startedAt, $hints): array {
             $doneAt = $stop->reached_at === null
                 ? ($stop->kind === NavigationStopKind::DriverStart ? $startedAt : null)
                 : CarbonImmutable::instance($stop->reached_at);
@@ -42,6 +44,7 @@ final class DriveView
                 'kind' => $stop->kind->value,
                 'bookingId' => $stop->booking_id === null ? null : (string) $stop->booking_id,
                 'label' => $stop->label,
+                'shortLabel' => ShortLabel::of($stop->label, $hints),
                 'plannedLocal' => RideDayTimes::local($trip, $stop->eta_at === null ? null : CarbonImmutable::instance($stop->eta_at)->addMinutes($late)),
                 'etaLocal' => RideDayTimes::local($trip, $eta),
                 'done' => $doneAt !== null,
@@ -65,6 +68,7 @@ final class DriveView
             'nextStop' => $next === null ? null : [
                 'id' => (string) $next->getKey(),
                 'label' => $next->label,
+                'shortLabel' => ShortLabel::of($next->label, $hints),
                 'kind' => $next->kind->value,
                 'etaMinutes' => $nextEta === null || ! $live->fromGps ? null : (int) max(0, ceil($now->diffInSeconds($nextEta, absolute: false) / 60)),
                 'etaLocal' => RideDayTimes::local($trip, $nextEta),

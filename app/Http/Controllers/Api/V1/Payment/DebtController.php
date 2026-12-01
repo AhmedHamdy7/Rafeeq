@@ -17,11 +17,13 @@ use App\Domains\Payment\Support\DebtStatements;
 use App\Domains\Payment\Support\FeePaymentMethods;
 use App\Domains\Payment\Support\PaymentReference;
 use App\Domains\Payment\Support\SettlementWeek;
+use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Payment\AppealFeeRequest;
 use App\Http\Requests\Payment\DebtStatementRequest;
+use App\Http\Requests\Payment\SayUnpaidRidePaidRequest;
 use App\Http\Requests\Payment\SubmitDebtPaymentRequest;
 use App\Http\Resources\CouponResource;
 use App\Http\Resources\DebtEntryResource;
@@ -140,6 +142,24 @@ final class DebtController extends Controller
         $appeal = $action->execute($request->user(), $entry, (string) $request->validated('reason'));
 
         return ApiResponse::success(new FeeAppealResource($appeal), status: 201);
+    }
+
+    /**
+     * POST /v1/unpaid-rides/{unpaidRide}/paid — her "I paid" on a ride the driver reported unpaid (P-41).
+     * The ride goes on hold while YuGo checks, until `disputeBy`. 201 with the unpaid ride.
+     */
+    #[ApiErrors(ErrorCode::ValidationFailed, ErrorCode::NotFound)]
+    public function unpaidRidePaid(SayUnpaidRidePaidRequest $request, string $unpaidRide, DisputeUnpaidRideAction $dispute): JsonResponse
+    {
+        $ride = UnpaidRide::query()
+            ->whereKey($unpaidRide)
+            ->where('passenger_user_id', $request->user()->id)
+            ->first() ?? throw DomainException::of(ErrorCode::NotFound);
+
+        return ApiResponse::success(
+            new UnpaidRideResource($dispute->execute($request->user(), $ride, (string) ($request->validated('note') ?? ''))),
+            status: 201,
+        );
     }
 
     /**

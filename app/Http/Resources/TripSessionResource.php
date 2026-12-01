@@ -43,6 +43,7 @@ final class TripSessionResource extends JsonResource
             'nextStop' => $this->when($drive !== null, fn (): ?array => $drive['nextStop'] === null ? null : [
                 'id' => (string) $drive['nextStop']['id'],
                 'label' => $drive['nextStop']['label'] === null ? null : (string) $drive['nextStop']['label'],
+                'shortLabel' => $drive['nextStop']['shortLabel'] === null ? null : (string) $drive['nextStop']['shortLabel'],
                 'kind' => (string) $drive['nextStop']['kind'],
                 'etaMinutes' => $drive['nextStop']['etaMinutes'] === null ? null : (int) $drive['nextStop']['etaMinutes'],
                 'etaLocal' => $drive['nextStop']['etaLocal'] === null ? null : (string) $drive['nextStop']['etaLocal'],
@@ -144,7 +145,7 @@ final class TripSessionResource extends JsonResource
 
     /**
      * @param  list<array<string, mixed>>  $stops
-     * @return list<array{id: string, kind: string, bookingId: string|null, label: string|null, plannedLocal: string|null, etaLocal: string|null, done: bool, doneAtLocal: string|null}>
+     * @return list<array{id: string, kind: string, bookingId: string|null, label: string|null, shortLabel: string|null, plannedLocal: string|null, etaLocal: string|null, done: bool, doneAtLocal: string|null}>
      */
     private static function stops(array $stops): array
     {
@@ -156,6 +157,7 @@ final class TripSessionResource extends JsonResource
                 'kind' => (string) $stop['kind'],
                 'bookingId' => $stop['bookingId'] === null ? null : (string) $stop['bookingId'],
                 'label' => $stop['label'] === null ? null : (string) $stop['label'],
+                'shortLabel' => $stop['shortLabel'] === null ? null : (string) $stop['shortLabel'],
                 'plannedLocal' => $stop['plannedLocal'] === null ? null : (string) $stop['plannedLocal'],
                 'etaLocal' => $stop['etaLocal'] === null ? null : (string) $stop['etaLocal'],
                 'done' => (bool) $stop['done'],

@@ -15,8 +15,12 @@ final readonly class FcmLiveActivitySender implements LiveActivitySender
         $collapse = "live-{$activity->getKey()}";
 
         if ($activity->platform === 'ios') {
+            if ($activity->fcm_token === null) {
+                return;
+            }
+
             $this->fcm->sendMessage([
-                'token' => $activity->push_token,
+                'token' => $activity->fcm_token,
                 'apns' => [
                     'live_activity_token' => $activity->push_token,
                     'headers' => ['apns-priority' => '10', 'apns-collapse-id' => $collapse],

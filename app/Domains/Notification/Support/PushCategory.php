@@ -16,6 +16,8 @@ final class PushCategory
         'leave_now',
         'driver_running_late',
         'leave_now_driver',
+        'time_change_received',
+        'time_change_reminder',
     ];
 
     /**

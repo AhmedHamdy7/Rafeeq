@@ -430,3 +430,38 @@ it('finds a trip’s proposals with the commuteId filter, from either leg', func
     expect(test()->flushHeaders()->withToken($this->driverToken)->getJson("/api/v1/driver/change-proposals?commuteId={$this->returnId}")->json('data'))->toHaveCount(1)
         ->and(test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/change-proposals?commuteId=01JABCDEFGHJKMNPQRSTVWXYZ0')->json('data'))->toBe([]);
 });
+
+it('gives her the pickup and seat price on the proposal, the change on her booking and a card on Home', function () {
+    Booking::query()->where('passenger_user_id', $this->sara->id)->update(['pickup_label' => 'Rehab Gate 2']);
+    $id = sendChange()->assertStatus(201)->json('data.id');
+    $token = riderToken($this->sara, '');
+    $booking = Booking::query()
+        ->join('scheduled_trips', 'scheduled_trips.id', '=', 'bookings.scheduled_trip_id')
+        ->where('bookings.passenger_user_id', $this->sara->id)
+        ->where('scheduled_trips.commute_offer_id', $this->goingId)
+        ->orderBy('scheduled_trips.trip_date')
+        ->select('bookings.*')
+        ->first();
+
+    $view = test()->flushHeaders()->withToken($token)->getJson("/api/v1/change-proposals/{$id}")->assertOk()->json('data');
+    $change = test()->flushHeaders()->withToken($token)->getJson("/api/v1/bookings/{$booking->id}")->assertOk()->json('data.timeChange');
+    $home = test()->flushHeaders()->withToken($token)->getJson('/api/v1/home')->assertOk()->json('data.upNext.homeCard');
+
+    expect($view['myPickup']['label'])->toBe('Rehab Gate 2')
+        ->and($view['pricePiastres'])->toBe((int) $booking->price_snapshot_piastres)
+        ->and($change)->toMatchArray([
+            'proposalId' => $id,
+            'status' => 'pending',
+            'response' => null,
+            'effectiveFrom' => $this->effectiveFrom,
+            'newArrivalLocal' => '09:30:00',
+            'answerBy' => $view['answerBy'],
+        ])
+        ->and($home['kind'])->toBe('change_proposal')
+        ->and($home['id'])->toBe($id)
+        ->and($home['card']['reason'])->toBe('time_change');
+
+    test()->flushHeaders()->withToken($token)->postJson("/api/v1/change-proposals/{$id}/respond", ['response' => 'keep'])->assertOk();
+
+    expect(test()->flushHeaders()->withToken($token)->getJson("/api/v1/bookings/{$booking->id}")->json('data.timeChange.response'))->toBe('keep');
+});

@@ -8,6 +8,7 @@ use App\Domains\Commute\Actions\CreateCommuteOfferAction;
 use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Notification\Enums\NotificationType;
+use App\Domains\Notification\Support\ChatThreadEvents;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Safety\Support\EscortCoverage;
 use App\Domains\Shared\Exceptions\DomainException;
@@ -111,10 +112,10 @@ final readonly class StartTripAction
             ->where('status', BookingStatus::Confirmed)
             ->with('passenger')
             ->get()
-            ->each(fn (Booking $booking) => Notifier::send($booking->passenger, NotificationType::TripStarted,
-                ['name' => $driverName],
-                ['tripId' => $trip->id],
-            ));
+            ->each(function (Booking $booking) use ($driverName, $trip): void {
+                Notifier::send($booking->passenger, NotificationType::TripStarted, ['name' => $driverName], ['tripId' => $trip->id]);
+                ChatThreadEvents::announce($booking, ChatThreadEvents::RideStarted, now());
+            });
     }
 
     /**

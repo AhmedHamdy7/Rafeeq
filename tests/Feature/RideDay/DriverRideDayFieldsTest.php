@@ -4,9 +4,11 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Geo\Models\Area;
 use App\Domains\Geo\Models\SafeStop;
 use App\Domains\Geo\Support\Polyline;
 use App\Domains\Shared\ValueObjects\Coordinate;
+use App\Domains\Trip\Support\ShortLabel;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\QueryBudget;
 
@@ -109,7 +111,7 @@ it('shows the stop line and the next rider on Driver Home while the run is live'
     $live = rideDayAs($this->driverToken)->getJson('/api/v1/driver/home')->assertOk()->json('data.nextRun');
     $plan = rideDayAs($this->driverToken)->getJson("/api/v1/driver/trips/{$this->tripId}/plan")->assertOk()->json('data');
 
-    expect($live['stops'])->toBe(collect($plan['stops'])->map(fn (array $stop): array => ['label' => $stop['label'], 'done' => $stop['done']])->all())
+    expect($live['stops'])->toBe(collect($plan['stops'])->map(fn (array $stop): array => ['label' => $stop['label'], 'shortLabel' => $stop['shortLabel'], 'done' => $stop['done']])->all())
         ->and($live['nextRider'])->toHaveKeys(['firstName', 'label', 'plannedLocal']);
 
     $pickups = collect($plan['stops'])->where('kind', 'pickup')->values();
@@ -224,3 +226,35 @@ it('marks the start done once the run starts and the pickup done as it happens, 
         ->and($home()[$pickupIndex]['done'])->toBeTrue()
         ->and($plan()[$pickupIndex]['done'])->toBeTrue();
 });
+
+it('gives every stop list a short name: the place without its area', function () {
+    Area::factory()->create(['name_en' => 'Rehab City', 'name_ar' => 'الرحاب']);
+    $secondToken = verifiedPassenger('01112223355', device: 'pax-2');
+    approveSeat($this->driverToken, requestSeat($secondToken, $this->commuteId, [
+        'scheduledTripId' => $this->tripId,
+        'pickup' => ['lat' => 30.0640, 'lng' => 31.3000, 'label' => 'Rehab Mall 2'],
+    ])->assertStatus(201)->json('data.id'));
+    underway($this->driverToken, $this->tripId);
+
+    $short = fn (array $stops): ?string => collect($stops)->firstWhere('label', 'Rehab Mall 2')['shortLabel'] ?? null;
+
+    expect($short(rideDayAs($this->driverToken)->getJson('/api/v1/driver/home')->assertOk()->json('data.nextRun.stops')))->toBe('Mall 2')
+        ->and($short(rideDayAs($this->driverToken)->getJson("/api/v1/driver/trips/{$this->tripId}/plan")->assertOk()->json('data.stops')))->toBe('Mall 2')
+        ->and($short(rideDayAs($this->driverToken)->getJson("/api/v1/trips/{$this->tripId}")->assertOk()->json('data.stops')))->toBe('Mall 2');
+});
+
+it('shortens a label to its place part and keeps an area name whole', function (?string $label, array $hints, ?string $short) {
+    Area::factory()->create(['name_en' => 'Smart Village', 'name_ar' => 'القرية الذكية']);
+
+    expect(ShortLabel::of($label, $hints))->toBe($short);
+})->with([
+    ['Rehab Gate 10', ['Rehab City'], 'Gate 10'],
+    ['Smart Village B6', [], 'B6'],
+    ['Rehab City', ['Rehab Gate 2'], 'Rehab City'],
+    ['Rehab Gate 2', ['Rehab Gate 2', 'Smart Village B6'], 'Gate 2'],
+    ['Smart Village', [], 'Smart Village'],
+    ['Ring Road, Suez Road exit', [], 'Suez Road exit'],
+    ['Rehab City · Gate 3', [], 'Gate 3'],
+    ['Gate 3', ['Rehab City'], 'Gate 3'],
+    [null, [], null],
+]);

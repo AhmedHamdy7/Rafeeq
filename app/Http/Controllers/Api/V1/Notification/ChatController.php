@@ -16,18 +16,22 @@ use App\Domains\Notification\Models\Message;
 use App\Domains\Notification\Support\ChatThreadEvents;
 use App\Domains\Notification\Support\ChatWindow;
 use App\Domains\Notification\Support\QuickReplies;
+use App\Domains\Rating\Actions\SubmitRatingAction;
 use App\Domains\Safety\Models\BlockedUser;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
+use App\Domains\Trip\Support\EveningCheck;
 use App\Http\Controllers\Controller;
 use App\Http\OpenApi\ApiErrors;
 use App\Http\Requests\Notification\QuickRepliesRequest;
 use App\Http\Requests\Notification\ReportChatMessageRequest;
 use App\Http\Requests\Notification\SendChatMessageRequest;
 use App\Http\Resources\ChatMessageResource;
+use App\Http\Resources\HomeJourney;
 use App\Http\Resources\JourneyCard;
 use App\Http\Resources\PersonSummary;
 use App\Http\Responses\ApiResponse;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -71,8 +75,37 @@ final class ChatController extends Controller
             'seatRequestId' => $booking->seat_request_id,
             'otherParty' => $this->otherPartyCard($request, $otherId, $otherId === $booking->driver_profile_id),
             'commute' => $this->commuteCard($booking->scheduledTrip->commuteOffer, $booking->scheduledTrip),
-            'events' => ChatThreadEvents::forBooking($booking),
+            'events' => ChatThreadEvents::forBooking($booking, (string) $request->user()->id === (string) $booking->driver_profile_id),
+            'live' => $this->live($booking),
         ]);
+    }
+
+    /**
+     * @return array{phase: string, etaMinutes: int|null, pickupLabel: string|null, pickupLocal: string|null}|null
+     */
+    private function live(Booking $booking): ?array
+    {
+        $trip = $booking->scheduledTrip;
+        $trip->loadMissing('tripSession');
+        $session = $trip->tripSession;
+
+        if ($session === null
+            || ! $session->current_status->isUnderway()
+            || $trip->trip_date->toDateString() !== CarbonImmutable::now(EveningCheck::TIMEZONE)->toDateString()) {
+            return null;
+        }
+
+        $booking->loadMissing(['seatRequest', 'attendance', 'commuteGroup']);
+        $journey = HomeJourney::for($booking, app(SubmitRatingAction::class), (string) $booking->passenger_user_id);
+        $etaAt = $journey->live()['pickupEtaAt'] ?? null;
+        $pickupLocal = $journey->pickup(null, null)['local'];
+
+        return [
+            'phase' => (string) $journey->phase(),
+            'etaMinutes' => $etaAt === null ? null : (int) max(0, ceil(CarbonImmutable::now()->diffInSeconds(CarbonImmutable::parse($etaAt), absolute: false) / 60)),
+            'pickupLabel' => $booking->pickup_label === null ? null : (string) $booking->pickup_label,
+            'pickupLocal' => $pickupLocal === null ? null : (string) $pickupLocal,
+        ];
     }
 
     /**

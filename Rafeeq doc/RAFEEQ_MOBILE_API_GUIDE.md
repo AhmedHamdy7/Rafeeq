@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-11-30 · **354 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-12-01 · **355 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### What is ready
 
-**354 endpoints live** and tested, across the 47 designed screens:
+**355 endpoints live** and tested, across the 47 designed screens:
 
 | | Count | Covers |
 |---|---|---|
@@ -869,6 +869,7 @@ fails if this list and the running routes ever disagree in either direction.
 | `GET /account/debt/statements` | 4.16 Money |
 | `POST /account/debt/payments` | 4.16 Money |
 | `POST /account/debt/entries/{entry}/appeal` | 4.16 Money |
+| `POST /unpaid-rides/{unpaidRide}/paid` | 4.16 Money |
 | `GET /groups/{group}/statement` | 4.16 Money |
 | `GET /driver/seat-requests` | 4.7 Seat requests and bookings |
 | `GET /driver/seat-requests/{seatRequest}` | 4.7 Seat requests and bookings |
@@ -2075,7 +2076,7 @@ car that drives that day.
 
 She keeps her day (P-32, D-36): the moved seats go and her original weekday comes back; when the new car has
 no room that day, the old car keeps it. Answers `{declined: true, weekday}`. `404` unless the booking came from a
-move made to her.
+move made to her. Her booking shows the move as `seatMove` (4.7).
 
 #### `POST /driver/vehicles/{vehicle}/documents` — active, profile complete
 
@@ -3387,8 +3388,9 @@ leavers only. 🔒 First names only; never a phone, a gender or a full name.
 **`GET /change-proposals`** — the `PENDING` proposals she is asked about. **`GET /change-proposals/{proposal}`** — one,
 whatever its status, for a rider who was asked; `404` for anyone else. Her shape adds `card` (A-01), `driver
 {firstName}`, `response` (`keep` · `leave` · `null`), `respondedAt`, `answerBy`, `answerByLocal`, `legs[]`, `weekdays[]`,
-`lastRideIfLeaving` (her last ride before the change), `myPickup {previousPickupLocal, newPickupLocal}` (her first ride
-from `effectiveFrom`, `Y-m-d H:i:s`; `null` once applied), `previousArrivalLocal` / `newArrivalLocal` (going) and
+`lastRideIfLeaving` (her last ride before the change), `myPickup {label, previousPickupLocal, newPickupLocal}` (`label`
+her pickup place; the times are her first ride from `effectiveFrom`, `Y-m-d H:i:s`; `null` once applied), `pricePiastres`
+(her seat price on this trip, `null` when she has no booking on it), `previousArrivalLocal` / `newArrivalLocal` (going) and
 `previousLeaveLocal` / `newLeaveLocal` (way back), `H:i:s`.
 
 **`POST /change-proposals/{proposal}/respond`** — **Request:** `response` of `keep` · `leave` (A-03 `Idempotency-Key`;
@@ -3935,6 +3937,9 @@ The detail also carries (P-32, step 4):
 | `pausedFrom` | While her trip is pausing (P6.7a): the first day off. `null` otherwise. |
 | `lastRideBeforePause` | `{ date, pickupLocal }` — her last ride before `pausedFrom`, or `null`. |
 | `stillYours` | On a `REMOVED_BY_SWAP` booking (P6.4): `{ daysMask, pickupLocal, pricePiastres }` — the days she keeps with this driver, or `null` when none are left. The driver's reason is never sent. |
+| `timeChange` | Her own booking only (PTimeKept): the driver's time change that touches this ride, or `null`: `{proposalId, status (pending · applied), response (keep · leave · null), effectiveFrom (Y-m-d), newPickupLocal, newArrivalLocal (Y-m-d H:i:s or H:i:s), answerBy (ISO, `null` once applied)}`. A pending change shows until it is applied or withdrawn; an applied one she kept shows for 14 days on rides from `effectiveFrom`. Open it with `GET /change-proposals/{proposal}` (`proposal` = `proposalId`). |
+| `unpaid` | Her own booking only (PUnpaid, P-41): the driver said she didn't pay this ride, or `null`: `{id, amountPiastres, status (OPEN · ON_HOLD · COLLECTED · OVERTURNED · MOVED_TO_DEBT), settleBookingId (the ride it is added to), settleDate (Y-m-d), disputeBy (ISO: until that ride's pickup, while she can still say "I paid"), answerBy (ISO, when YuGo answers her "I paid")}`. While it is `OPEN` the booking's `card.reason` is `unpaid_reported` (`NEEDS_YOU`, or `WAITING` with step `checking` once she disputed). |
+| `seatMove` | Her own booking only (P-32, D-36): a car change moved her seat to this weekday, or `null`: `{fromWeekday, toWeekday, declinable}`. **Keep my day** calls `POST /bookings/{booking}/seat-move/decline` while `declinable`. |
 | `alternatives` | Other rides on her route: `{ count, fromDate }` for a pause or a delete, `{ count, weekday, aroundLocal }` for a swap; `null` when nothing changed. |
 
 #### `PATCH /bookings/{booking}/pickup-note` — active, profile complete
@@ -4000,7 +4005,7 @@ unpaid ride:
 
 | Field | Means |
 |---|---|
-| `id` | The entry id. The passenger's **I paid** is `POST /account/debt/entries/{entry}/appeal` with the unpaid ride `id` (4.16). |
+| `id` | The entry id. The passenger's **I paid** is `POST /unpaid-rides/{unpaidRide}/paid` with the unpaid ride `id` (4.16). |
 | `type` | `unpaid_ride`. |
 | `bookingId` · `settleBookingId` | The unpaid ride, and her next confirmed ride with this driver it is added to (or `null`). |
 | `amountPiastres` | The ride price. |
@@ -4013,12 +4018,15 @@ She gets `unpaid_reported`. The amount goes on her next ride with him as **`owed
 
 #### `POST` / `DELETE /bookings/{booking}/live-activity` — active, profile complete, passenger only
 
-Registers her iOS Live Activity or Android ongoing notification (A-05). **Request:** `{ "pushToken", "platform": "ios" | "android" }`
-(Android: the FCM token of the ongoing-notification channel). `201` with `{id, bookingId, tripId, platform, endedAt}`;
+Registers her iOS Live Activity or Android ongoing notification (A-05). **Request:** `{ "pushToken", "platform": "ios" | "android", "fcmToken" }`.
+iOS: `pushToken` is the activity's APNs push token and `fcmToken` (required on iOS) is the device's FCM registration
+token; FCM HTTP v1 sends to `fcmToken` with `pushToken` as `apns.live_activity_token`. Android: `pushToken` is the FCM token
+of the ongoing-notification channel; `fcmToken` is not needed. `201` with `{id, bookingId, tripId, platform, endedAt}`;
 a second registration replaces the first. `DELETE` ends it. The server sends updates only when the phase changes or
 the ETA moves by `trip.live_activity_min_eta_change_minutes` (1), at most one per `trip.live_activity_min_interval_seconds`
 (15), and ends it on drop-off, cancel, end early or no-show. Content: `{ phase, driverFirstName, etaMinutes,
-pickupLocal, pickupLabel, walkMinutes, vehicle {make, model, colour, plateNumber} }`.
+pickupLocal, pickupLabel, walkMinutes, progressPercent, vehicle {make, model, colour, plateNumber} }` (`progressPercent`:
+the same value as `GET /home` `nextJourney.live.progressPercent`, `null` outside the live phases).
 
 #### `PATCH /bookings/{booking}/cancel` — active, profile complete
 
@@ -4158,7 +4166,7 @@ What a decision moves:
 |---|---|
 | `id`, `tripId`, `commuteGroupId` | |
 | `tripDate` | `YYYY-MM-DD`, the Cairo date of the day this seat is on. On every booking, including `bookings[]` from approve. Use it to find today's seat. |
-| `vehicle` | `{make, model, colour, seats, plateNumber, plateShownFrom}` — the car to look for, the same shape as on `nextJourney`. On `GET /bookings/{booking}`, and `null` until the seat is `CONFIRMED` (BOOK-12). 🔒 **`plateNumber` is sent only from 00:00 Cairo on the ride's date, on a confirmed booking** (BC-16), otherwise `null`; `plateShownFrom` says when ("plate shown on the day"). |
+| `vehicle` | `{make, model, colour, seats, plateNumber, plateShownFrom}` — the car to look for, the same shape as on `nextJourney`. On her own `GET /bookings/{booking}` it adds `untilDate` and `nextVehicle {make, model, colour, plateNumber, fromDate}` (PNewCar): when the driver keeps this car on her weekday only until a date, the last day in it and the car after it (`plateNumber` under the same rule); both `null` otherwise. Her first ride in a new car has `card.reason: new_car` until its day. On `GET /bookings/{booking}`, and `null` until the seat is `CONFIRMED` (BOOK-12). 🔒 **`plateNumber` is sent only from 00:00 Cairo on the ride's date, on a confirmed booking** (BC-16), otherwise `null`; `plateShownFrom` says when ("plate shown on the day"). |
 | `attendanceAnswer` | Her evening answer: `coming` · `away` (she skipped) · `null` (P-22). |
 | `owedRidesPiastres` | Unpaid rides owed **to this driver**, collected on this ride (P-41). Never part of `feeLinePiastres`. |
 | `amountToPayPiastres` | What she hands over in cash: seat price + `feeLinePiastres` + `owedRidesPiastres` (P-24). "Have EGP 85 cash ready". |
@@ -4419,7 +4427,7 @@ Cached by `planVersion`, which moves on any change (a booking, a skip, running l
 ```json
 { "tripId": "…", "leg": "going", "leaveAt": "…", "leaveAtLocal": "2026-10-25 07:05:00", "leaveInMinutes": 15,
   "runningLateMinutes": 0, "traffic": "normal",
-  "stops": [ { "kind": "start", "label": "Rehab Gate 10", "lat": 30.06, "lng": 31.49, "plannedAt": "…", "plannedLocal": "2026-10-25 07:05:00", "done": false, "riders": [] },
+  "stops": [ { "kind": "start", "label": "Rehab Gate 10", "shortLabel": "Gate 10", "lat": 30.06, "lng": 31.49, "plannedAt": "…", "plannedLocal": "2026-10-25 07:05:00", "done": false, "riders": [] },
              { "kind": "pickup", "label": "Rehab Gate 2", "plannedLocal": "2026-10-25 07:15:00", "done": false,
                "riders": [ { "bookingId": "…", "firstName": "Sara", "commitment": "every_week", "attendance": "coming",
                              "seatsReserved": 1, "collectPiastres": 8500, "owedPiastres": 0, "owedFromDate": null } ] },
@@ -4430,7 +4438,7 @@ Cached by `planVersion`, which moves on any change (a booking, a skip, running l
   "googleMapsUrl": "https://www.google.com/maps/dir/?api=1&…&waypoints=…", "planVersion": 3 }
 ```
 
-- `kind`: `start` · `pickup` · `dropoff` · `end`; stops at the same point are merged. `riders` only on pickups.
+- `kind`: `start` · `pickup` · `dropoff` · `end`; stops at the same point are merged. `riders` only on pickups. `shortLabel`: the short name for the stop line and lock screen (4.9).
   `attendance` is `coming` or `no_answer`. A rider who can't come today is not in the plan, her seat leaves
   `collectPiastres`, and the times after her stop are recomputed (D-24).
 - `collectPiastres` = seats + fee lines + owed rides; `keepPiastres` = his share of the seats + owed rides (the
@@ -4469,8 +4477,12 @@ One-tap rating after the drive is `POST /bookings/{booking}/rating` with stars o
 
 #### `POST` / `DELETE /trips/{trip}/live-activity` — driver only
 
-The driver's lock screen (A-05, D4.5), as for the passenger's (4.7). Content: `{ phase, nextStop {label, etaMinutes,
-plannedLocal}, nextRiderFirstName, onBoard[], stops[] {label, plannedLocal, done} }`. Ends when the drive completes.
+The driver's lock screen (A-05, D4.5), as for the passenger's (4.7), with the same request (`fcmToken` required on iOS).
+Content: `{ phase, nextStop {label, shortLabel, etaMinutes, plannedLocal}, nextRiderFirstName, onBoard[], stops[] {label,
+shortLabel, plannedLocal, done} }`. `shortLabel` is the stop's short name for the lock screen ("Gate 10", "Mall 2", "B6"):
+the place part without its area, or the label itself when there is none. Every `stops[]` the driver reads carries it
+(this content, `GET /driver/home` `nextRun.stops`, `GET /driver/trips/{trip}/plan`, `GET /trips/{trip}`), so the app
+never trims a label. Ends when the drive completes.
 
 #### `POST /trips/{trip}/cancel-active` — active, profile complete, driver only — "Cancel Active Trip"
 
@@ -4525,9 +4537,9 @@ stopping the journey rather than cancelling a booking, and never behind the same
 The trip session (4.9). `TRIP_NOT_STARTED` (409) if the run has not begun — a real answer rather
 than an empty session.
 
-This read also has the drive (D-22): `stops[] {id, kind, bookingId, label, plannedLocal, etaLocal, done, doneAtLocal}`
+This read also has the drive (D-22): `stops[] {id, kind, bookingId, label, shortLabel, plannedLocal, etaLocal, done, doneAtLocal}`
 (`doneAtLocal`: when the stop was reached, `null` until then; `driver_start` is done, at the start time, once the run
-starts), `nextStop {id, label, kind, etaMinutes, etaLocal}` (`etaMinutes` is `null` until the car's first GPS point;
+starts), `nextStop {id, label, shortLabel, kind, etaMinutes, etaLocal}` (`etaMinutes` is `null` until the car's first GPS point;
 `etaLocal` is the planned time until then) and `graceEndsAt` · `graceEndsAtLocal` (the running wait timer's
 end, "you can mark it at 7:20 AM"; `null` with none running), and `endingEarly[] {bookingId, firstName, nextSafeStop
 {label, etaMinutes, lat, lng}, pricePiastres, navigateUrl}`: riders who got off early on this run while it is under way,
@@ -5081,7 +5093,7 @@ they explain.
 |---|---|
 | `greetingName` | Their public first name. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, so Home is one request. |
-| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel, daysMask, direction, pickupEtaAt, alternativesCount, waitedMinutes, pausedFrom}` (`{originLabel, destinationLabel}` on a `demand`). `daysMask` is her booked or asked weekdays (`null` on one ride); `direction` `going` · `return`; `pickupEtaAt` the live pickup ETA (ISO, `null` unless live); on a booking `alternativesCount` is how many rides `GET /bookings/{booking}/alternatives` lists for her once it ended (the same list; `nextJourney.alternatives[]` shows its first two) ("No charge · 2 other rides"), `waitedMinutes` the driver's wait on a no-show and `pausedFrom` (`YYYY-MM-DD`) the first day of the driver's pause; all `null` on requests and offers; a seat offer's `title` also carries `seatRequestId`, the request behind it (Leave the list); `stack` (P-20) is `null` unless two or more requests or offers are open: `{avatars[] {firstName, badge: accepted · needs_you · null}, counts {needsYou, waiting, accepted}, top}` (`top` is that card), so the stacked card needs no list call. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
+| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` · `change_proposal` (`id` the proposal: a time change waiting for her answer, card reason `time_change`; `title {driverFirstName, effectiveFrom, answerBy}`) · `unpaid_entry` (`id` the unpaid ride, card reason `unpaid_reported`, `NEEDS_YOU` until she disputes; `title {driverFirstName, bookingId, amountPiastres, settleDate}`); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel, daysMask, direction, pickupEtaAt, alternativesCount, waitedMinutes, pausedFrom}` (`{originLabel, destinationLabel}` on a `demand`). `daysMask` is her booked or asked weekdays (`null` on one ride); `direction` `going` · `return`; `pickupEtaAt` the live pickup ETA (ISO, `null` unless live); on a booking `alternativesCount` is how many rides `GET /bookings/{booking}/alternatives` lists for her once it ended (the same list; `nextJourney.alternatives[]` shows its first two) ("No charge · 2 other rides"), `waitedMinutes` the driver's wait on a no-show and `pausedFrom` (`YYYY-MM-DD`) the first day of the driver's pause; all `null` on requests and offers; a seat offer's `title` also carries `seatRequestId`, the request behind it (Leave the list); `stack` (P-20) is `null` unless two or more requests or offers are open: `{avatars[] {firstName, badge: accepted · needs_you · null}, counts {needsYou, waiting, accepted}, top}` (`top` is that card), so the stacked card needs no list call. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
 | `needsYouCount` | How many of her cards are `NEEDS_YOU`. |
 | `suspension` | `null` unless the account is on hold; then the same object as `GET /auth/me` → `user.suspension`, with **`activeTripId`**. A banned member (`permanent: true`) reaches Home only while a run of hers is under way: `activeTripId` is that trip, the Live trip keeps working, and once it ends Home answers `403 ACCOUNT_SUSPENDED` and the app opens the hold screen. Also on `GET /driver/home`. |
 | `ratingPrompt` | `null`, or `{bookingId, tripId, driverName, tripDate, pickupLocal, pickupLabel, reason, unusualKind}` (owner decision 2026-11-16). `pickupLocal` is her agreed pickup on that day, commute wall clock, `HH:mm`; `pickupLabel` her meeting point's label or `null`. `unusualKind` (only with `reason: unusual`, otherwise `null`): `dispute` · `report` · `late` · `ended_early`, the first that applies in that order. `reason`: `first_ride` (her first finished ride with that driver), `weekly` (at most once a week per driver, counted from the last prompt, dismissal or rating with that driver; a rating counts from the departure of the ride she rated, not the moment she pressed submit. A booked next commute never holds it back), `unusual` (the driver was more than 5 minutes late at her pickup, she left early, or a dispute or report was opened; asked at once). It stays until she rates that booking or calls **`POST /bookings/{booking}/rating-prompt/dismiss`** → `{dismissed: true}`; a dismissed booking never comes back. |
@@ -5172,7 +5184,7 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `nextRun.keepPiastres` | **What is hers** once the platform's fee is settled. Two figures because with cash they are different numbers and she needs both. Both sum what was frozen per booking, so a price change tomorrow moves neither. |
 | `nextRun.passengers[]` | `bookingId`, `person` (5.1), `commitment`, `requestedDaysMask`, `seatsReserved`, `pickup`, `attendanceStatus`. |
 | `nextRun.card` | The run's drive card (1.15), as on `GET /driver/drives` rows, for the Next drive row under a fee or paper card. |
-| `nextRun.stops[]` · `nextRun.nextRider` | While the run is under way (XH10Driving): `stops[] {label, done}` from the drive plan, for the stop line (the same done state as `GET /trips/{trip}`: the start is done once the run starts, a pickup once its riders are checked in), and `nextRider {firstName, label, plannedLocal}`, the next rider still to collect ("Then Rana at Rehab Mall 2 · 7:20 AM"), or `null`. `[]` and `null` before the run starts. |
+| `nextRun.stops[]` · `nextRun.nextRider` | While the run is under way (XH10Driving): `stops[] {label, shortLabel, done}` from the drive plan, for the stop line (the same done state as `GET /trips/{trip}`: the start is done once the run starts, a pickup once its riders are checked in), and `nextRider {firstName, label, plannedLocal}`, the next rider still to collect ("Then Rana at Rehab Mall 2 · 7:20 AM"), or `null`. `[]` and `null` before the run starts. |
 | `nextRun.live` | While the run is under way, the driver's live bar (TLiveBar, TLiveBarWait, TLiveBarDrop); `null` otherwise: `{phase: to_pickup · waiting · to_dropoff, nextStop {label, etaMinutes (`null` until the first GPS point), plannedLocal}, nextRiders[] (first names at the next pickup), waitingFor {firstName, graceEndsAt} (only while waiting), inCar[] (riders already in from the stop he waits at, "Mariam is in"), onBoard[] (everyone in the car), arriveEtaLocal}`. Read from the same drive view as `GET /trips/{trip}` and the lock screen. It may lag up to 15 s; any check-in, wait, drop-off or position refreshes it at once. |
 | `nextRun.cantCome[]` | Riders who cancelled this run on its own day (H14 "Rana can't come today"): `{bookingId, firstName, pickupLabel}`. Empty otherwise. |
 | `nextRun.passengers[].pickup` | `{lat, lng}` exactly — she has to drive there, and she approved it. **`null` means the standard meeting point**, i.e. the run's origin. |
@@ -6069,6 +6081,7 @@ booking has no conversation. All three numbers are platform settings — read `m
 | `meta.commute` | `originLabel`, `destinationLabel`, `departureAt`. Enough to draw the route card when chat opens from a push. |
 | `meta.seatRequestId` | Booking thread only. The request this booking came from, or `null`. Its thread (`GET /seat-requests/{seatRequest}/messages`) stays readable, so the app can show the earlier talk above the booking thread. |
 | `meta.events` | The thread's system lines, oldest first: `[{ "event": "picked_up", "at": "…" }]`. Not paginated, and always the whole list. Merge them with the messages by time. The app writes the wording, in the user's language. |
+| `meta.live` | Booking thread only, for the chat header ("On the way · 6 min", "Next pickup · Rehab Mall 2 · 7:20 AM"): `{phase, etaMinutes, pickupLabel, pickupLocal}` while the ride is today and under way, `null` otherwise. `phase` is the Home card phase (`nextJourney.phase`); `etaMinutes` the driver's minutes to her pickup (`null` when not known, and once he has arrived); `pickupLabel` her pickup; `pickupLocal` her pickup time (`Y-m-d H:i:s`, Cairo). The same for both of them: on the driver's side it is this rider's pickup. |
 
 **`meta.events` values.** The app shows each one as a centred line between the messages:
 
@@ -6079,7 +6092,9 @@ booking has no conversation. All three numbers are platform settings — read `m
 | `counteroffered` | The driver sent a counteroffer | Request | "A chat message isn't acceptance. Review the counteroffer to agree." |
 | `booking_confirmed` | The booking was made | Booking | "Booking confirmed" |
 | `driver_arrived` | She was told the driver is at her pickup | Booking | "Your driver has arrived at your pickup point. Please meet your driver." |
+| `ride_started` | The driver started the run (pushed on the socket at the start) | Booking, both sides | "Nour started the ride · 7:05 AM" |
 | `picked_up` | The driver checked her in | Booking | "Picked up · 07:06" |
+| `riders_in` | The riders at her stop were checked in. Adds `firstNames[]`: everyone checked in at that pickup (within 40 m), in the order they got in; `at` is the last check-in | Booking, **driver's side only** (pushed to him at each check-in there) | "Mariam and Sara are in" |
 | `ride_completed` | She was dropped off, the run was completed, or she ended the ride early | Booking | "Ride completed · 08:09" |
 
 A value the app doesn't know: skip it. More may be added.
@@ -6091,7 +6106,7 @@ New messages and read receipts also arrive live: see **6.3**.
 #### `GET /chat/quick-replies?context=passenger_live|driver_live|driver_hello&bookingId=` — on a booking you are part of
 
 One-tap replies (A-06): `[{ key, text }]`, `text` in **your** language with the stop, pickup time, rider name and
-wait minutes filled in. `passenger_live`: `at_gate` · `on_my_way` · `two_min_late` · `thank_you`; `driver_live`:
+wait minutes filled in (times read like the app's others: "6:27 AM" / "6:27 ص"). `passenger_live`: `at_gate` · `on_my_way` · `two_min_late` · `thank_you`; `driver_live`:
 `two_min_away` · `at_stop` · `running_five_late` · `be_at_gate`; `driver_hello`: `welcome` · `see_you_at` · `i_wait`.
 Keys come back prefixed (`passenger_live.at_gate`).
 
@@ -6263,7 +6278,7 @@ Each side:
 | `week` | Driver: `{from, to, drives[]}` for this week (Sat → Fri, Cairo). Each drive `{tripId, date, leg (going · return), riders[] (first names), feePiastres, owed}`: `owed` is true once every rider on it was dropped off ("ticked drives are owed now"). A no-show rider pays no fee. `null` on the passenger side. |
 | `stopsDrivingAt` | Driver, while overdue: the Friday 23:59 after which driving stops and upcoming drives are cancelled (D5.8). `null` otherwise. |
 | `owedOn` | Passenger: `{bookingId, date}` of the ride that carries what she owes (fee line or unpaid rides), for "On your next ride"; `null` when nothing is owed or no ride is booked. `null` on the driver side. Her `owedNowPiastres` includes unpaid rides she owes a driver. |
-| `thisMonth[]` | Passenger (P9.5): this calendar month (Cairo), newest first: `{date, bookingId, driverFirstName, kind, commitment (one_ride · every_week), routeLabel ("Rehab → Smart Village"), amountPiastres, status, disputeBy}`. `kind`: `ride` (a ride she paid in cash) · `unpaid_ride` (the driver said she didn't pay, P-41) · `late_cancel` · `no_show` · `late_boarding` (fees). `status`: `paid_cash` · `added_to_next` (rides on her next ride) · `disputable` (she can still say "I paid" or dispute until `disputeBy`) · `on_hold` (YuGo is checking her dispute) · `dropped` (waived, reversed or overturned). `null` on the driver side. |
+| `thisMonth[]` | Passenger (P9.5): this calendar month (Cairo), newest first: `{date, bookingId, driverFirstName, kind, commitment (one_ride · every_week), routeLabel ("Rehab → Smart Village"), amountPiastres, status, disputeBy, unpaidRideId, settleDate}` (`unpaidRideId` and `settleDate`, the day it is added to, only on `unpaid_ride`, else `null`). `kind`: `ride` (a ride she paid in cash) · `unpaid_ride` (the driver said she didn't pay, P-41) · `late_cancel` · `no_show` · `late_boarding` (fees). `status`: `paid_cash` · `added_to_next` (rides on her next ride) · `disputable` (she can still say "I paid" or dispute until `disputeBy`) · `on_hold` (YuGo is checking her dispute) · `dropped` (waived, reversed or overturned). `null` on the driver side. |
 | `limits` | Passenger: the riding block from settings, `{maxDays, maxPiastres}` (14 days, EGP 200), so the text matches ("not paid within 14 days, or over EGP 200, stops new bookings"). `null` on the driver side. |
 
 🔴 **Overdue (D5.8).** Once a week's Friday passes unpaid: **+10 % once** (`lateFeePiastres`, push
@@ -6306,6 +6321,15 @@ optional `reference` (4–64, e.g. the InstaPay transaction number; Vodafone Cas
 `receiptImage` (the screenshot: JPEG, PNG or WebP). Answers **201** with the payment `pending_confirmation`.
 `409 DEBT_NOTHING_OWED` when that side owes nothing; `422` with `fields.paymentMethodId: ["PAYMENT_METHOD_UNKNOWN"]`
 for a method that is not switched on. Rate-limited with the reports.
+
+#### `POST /unpaid-rides/{unpaidRide}/paid` — active, profile complete, passenger only
+
+Her **I paid** on a ride the driver reported unpaid (PUnpaid, P-41). Body optional: `{ "note"?: "…" }` (up to 255
+characters); no reason is needed. Send an `Idempotency-Key` (1.12). `201` with the unpaid ride `{id, type: "unpaid_ride",
+bookingId, settleBookingId, amountPiastres, status: "ON_HOLD", settleBy, disputedAt, answerBy, decision, decidedAt}`: it
+leaves her next ride's amount while YuGo checks, and YuGo answers by `answerBy`. Allowed while `disputeBy` holds (until
+the ride it was added to leaves). `422 VALIDATION_FAILED` with `fields.appeal`: `ALREADY_APPEALED` (said once already, or
+no longer open) or `APPEAL_WINDOW_CLOSED`. `404` for anyone else's. The older appeal route below still takes it too.
 
 #### `POST /account/debt/entries/{entry}/appeal` — a driver appealing one of his fees
 
@@ -7270,6 +7294,11 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-01 | 💸 **"I paid" on an unpaid ride (I · P-41).** **New `POST /unpaid-rides/{unpaidRide}/paid`**: no reason needed (optional `note`), `Idempotency-Key`, `201` with the ride `ON_HOLD`; refused after `disputeBy` (`APPEAL_WINDOW_CLOSED`), now on the older appeal route too. iOS `aps.category` is set on `time_change_received` and `time_change_reminder`. |
+| 2026-12-01 | 💬 **Chat thread lines (J · PChatQuick, TChat).** Booking threads' `meta.events` add `ride_started` (both sides) and, on the driver's side, `riders_in {event, at, firstNames[]}`; both are pushed on the socket (`chat.event`). |
+| 2026-12-01 | 🔁 **Changing plans and payments, passenger (I · P-31, P-32, P-41).** `GET /change-proposals/{proposal}` adds `myPickup.label` and `pricePiastres`. Her `GET /bookings/{booking}` adds `timeChange`, `unpaid`, `seatMove`, and `vehicle.untilDate` / `vehicle.nextVehicle`; the booking card has the reasons `unpaid_reported` and `new_car`. `GET /home` `upNext` sends the kinds `change_proposal` and `unpaid_entry`. `GET /account/debt` `thisMonth[]` adds `unpaidRideId` and `settleDate`. The `vehicle_changing` push's `bookingId` / `fromDate` are her first ride in the new car. Times in the leave-now, evening-check and drive-tomorrow pushes read "6:27 AM" / "6:27 ص". |
+| 2026-12-01 | 💬 **Chat header (J).** `GET /bookings/{booking}/messages` adds `meta.live {phase, etaMinutes, pickupLabel, pickupLocal}` while the ride is today and under way (`null` otherwise), the same for both sides. Quick replies write times as "6:27 AM" / "6:27 ص" (`see_you_at` read "06:27"). |
+| 2026-12-01 | 📱 **Live Activity (A-05 · J).** 🔴 `POST /bookings/{booking}/live-activity` and `POST /trips/{trip}/live-activity` take `fcmToken`, **required on iOS**: FCM sends to the device's FCM token with the activity token as `apns.live_activity_token` (it used the activity token for both, which FCM rejects). Her content adds `progressPercent` (the same value as Home's `nextJourney.live.progressPercent`). The driver's `stops[]` add `shortLabel` everywhere they go out (Live Activity, `GET /driver/home` `nextRun.stops`, the plan, `GET /trips/{trip}`), and his content's `nextStop` too. |
 | 2026-12-01 | 🐞 **Ride-day fixes (F).** `etaMinutes` on `GET /trips/{trip}` `nextStop` and `GET /driver/home` `nextRun.live.nextStop` is `null` until the car's first GPS point (it read `0`). `GET /driver/home` `nextRun.stops[].done` and `GET /driver/trips/{trip}/plan` `stops[].done` follow each stop as it is done (they stayed as first read). The start stop is done once the run starts, in all three. |
 | 2026-12-01 | ❓ **Help topics (M6 · H).** `GET /content/{key}` takes 9 new keys: `help_seat_requests`, `help_price`, `help_cancel_ride`, `help_missed_pickups`, `help_ratings`, `help_driver_fee`, `help_cancel_drive`, `help_no_show`, `help_reliability`. Same shape (`key`, `version`, `ar`, `en`); written from the app's rules and editable on the dashboard. |
 | 2026-12-01 | 🗺️ **Trips riders need, papers being checked (M5 · H).** `GET /driver/trips-riders-need/{clusterKey}` adds `origin`, `destination`, `polyline`, pickup `lat`, `lng`, `addedMinutes` (in road order, each with its own `plannedLocal`), and `keep.seats`, `keep.seatPricePiastres`. `GET /driver/vehicles/{vehicle}` `papers[]` add `state: checking` (a renewal waiting for a person; `endsAt` keeps the approved date) and `renewalEndsAt`. `POST /commutes/{commute}/pause` answers `meta.undo` for a pause that starts on a later day (`null` from today). `seatsMax` is filled on every commute response. |

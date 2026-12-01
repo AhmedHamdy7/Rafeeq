@@ -699,7 +699,7 @@ final readonly class DriverHome
      * XH10Driving: the stop line and "Then Rana at Rehab Mall 2 · 7:20 AM", from the drive plan, so
      * Home and the drive screen read the same stops. Empty until the run is under way.
      *
-     * @return array{stops: list<array{label: string|null, done: bool}>, nextRider: array{firstName: string|null, label: string|null, plannedLocal: string|null}|null, live: array{phase: string, nextStop: array{label: string|null, etaMinutes: int|null, plannedLocal: string|null}|null, nextRiders: list<string>, waitingFor: array{firstName: string|null, graceEndsAt: string}|null, inCar: list<string>, onBoard: list<string>, arriveEtaLocal: string|null}|null}
+     * @return array{stops: list<array{label: string|null, shortLabel: string|null, done: bool}>, nextRider: array{firstName: string|null, label: string|null, plannedLocal: string|null}|null, live: array{phase: string, nextStop: array{label: string|null, etaMinutes: int|null, plannedLocal: string|null}|null, nextRiders: list<string>, waitingFor: array{firstName: string|null, graceEndsAt: string}|null, inCar: list<string>, onBoard: list<string>, arriveEtaLocal: string|null}|null}
      */
     private function liveProgress(ScheduledTrip $trip): array
     {
@@ -713,7 +713,11 @@ final readonly class DriverHome
         $passedNext = false;
 
         foreach (TripPlan::for($trip)['stops'] as $stop) {
-            $stops[] = ['label' => $stop['label'] === null ? null : (string) $stop['label'], 'done' => (bool) $stop['done']];
+            $stops[] = [
+                'label' => $stop['label'] === null ? null : (string) $stop['label'],
+                'shortLabel' => $stop['shortLabel'] === null ? null : (string) $stop['shortLabel'],
+                'done' => (bool) $stop['done'],
+            ];
 
             // "Then Rana at …" is the rider AFTER the stop he is driving to now.
             if (! $passedNext) {

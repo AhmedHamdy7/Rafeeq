@@ -460,6 +460,7 @@ it('generates a document describing every /v1 route', function () {
         'POST /v1/account/debt/payments',
         // A driver's appeal against one of his fees (SAFE-11).
         'POST /v1/account/debt/entries/{entry}/appeal',
+        'POST /v1/unpaid-rides/{unpaidRide}/paid',
         'GET /v1/groups/{group}/statement',
 
         'POST /v1/commutes/{commute}/pickup-preview',

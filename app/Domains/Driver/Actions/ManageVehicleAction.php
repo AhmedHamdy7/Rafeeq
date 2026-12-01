@@ -12,6 +12,7 @@ use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\CommuteVehicleSchedule;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Commute\Support\CarOnDay;
 use App\Domains\Driver\Enums\VehicleRejectedItem;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
@@ -246,10 +247,14 @@ final readonly class ManageVehicleAction
      */
     private function tellRiders(Collection $offers, Vehicle $vehicle): void
     {
+        $offers->each(fn (CommuteOffer $offer) => $offer->setRelation('vehicle', $vehicle)->load('vehicleSchedule.vehicle'));
         $bookings = $offers->flatMap(fn (CommuteOffer $offer) => DisplaceConfirmedBookingsAction::futureConfirmedBookings($offer)->each(fn (Booking $booking) => $booking->scheduledTrip->setRelation('commuteOffer', $offer->loadMissing('driverProfile.user'))));
 
         foreach ($bookings->groupBy('passenger_user_id') as $userId => $hers) {
-            $first = $hers->sortBy(fn (Booking $booking) => $booking->scheduledTrip->departure_at)->first();
+            $sorted = $hers->sortBy(fn (Booking $booking) => $booking->scheduledTrip->departure_at);
+            $onNewCar = $sorted->first(fn (Booking $booking): bool => (string) CarOnDay::for($booking->scheduledTrip->commuteOffer, $booking->scheduledTrip)?->getKey() === (string) $vehicle->getKey());
+            $onNewCar?->forceFill(['vehicle_changed_at' => now()])->saveQuietly();
+            $first = $onNewCar ?? $sorted->first();
 
             if ($first->passenger === null) {
                 continue;
@@ -263,7 +268,7 @@ final readonly class ManageVehicleAction
             ], data: [
                 'bookingId' => (string) $first->getKey(),
                 'commuteId' => (string) $first->scheduledTrip->commute_offer_id,
-                'fromDate' => now('Africa/Cairo')->toDateString(),
+                'fromDate' => $first->scheduledTrip->trip_date->toDateString(),
             ], dedupeKey: "vehicle_changing:{$vehicle->getKey()}:{$userId}");
         }
     }

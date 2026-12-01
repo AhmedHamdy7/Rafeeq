@@ -62,11 +62,11 @@ it('registers a live activity, updates only on a phase or 1-minute ETA change, a
     test()->travelTo(now());
 
     $id = test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/live-activity", ['pushToken' => 'tok-1', 'platform' => 'ios'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/live-activity", ['pushToken' => 'tok-1', 'platform' => 'ios', 'fcmToken' => 'fcm-1'])
         ->assertCreated()->json('data.id');
 
     expect($this->sender->sent)->toHaveCount(1)
-        ->and($this->sender->sent[0]['content'])->toHaveKeys(['phase', 'driverFirstName', 'etaMinutes', 'pickupLocal', 'pickupLabel', 'walkMinutes', 'vehicle']);
+        ->and($this->sender->sent[0]['content'])->toHaveKeys(['phase', 'driverFirstName', 'etaMinutes', 'pickupLocal', 'pickupLabel', 'walkMinutes', 'progressPercent', 'vehicle']);
 
     liveRefresh();
     test()->travel(20)->seconds();
@@ -104,10 +104,10 @@ it('ends the live activity on arrival at the drop-off and on cancel', function (
 
 it('ends the passenger activity when she cancels, and the driver ends his own', function () {
     $mine = test()->withToken($this->paxToken)
-        ->postJson("/api/v1/bookings/{$this->bookingId}/live-activity", ['pushToken' => 'tok-1', 'platform' => 'ios'])
+        ->postJson("/api/v1/bookings/{$this->bookingId}/live-activity", ['pushToken' => 'tok-1', 'platform' => 'ios', 'fcmToken' => 'fcm-1'])
         ->assertCreated()->json('data.id');
     $his = test()->withToken($this->driverToken)
-        ->postJson("/api/v1/trips/{$this->tripId}/live-activity", ['pushToken' => 'tok-2', 'platform' => 'ios'])
+        ->postJson("/api/v1/trips/{$this->tripId}/live-activity", ['pushToken' => 'tok-2', 'platform' => 'ios', 'fcmToken' => 'fcm-2'])
         ->assertCreated()->json('data.id');
 
     test()->withToken($this->paxToken)->patchJson("/api/v1/bookings/{$this->bookingId}/cancel")->assertOk();
@@ -130,7 +130,8 @@ it('replies in the caller’s language and renders a quick reply in the recipien
 
     expect(collect($replies)->pluck('key')->all())->toBe(['driver_hello.welcome', 'driver_hello.see_you_at', 'driver_hello.i_wait'])
         ->and($replies[0]['text'])->toContain($passenger->public_first_name)
-        ->and($replies[2]['text'])->toContain('5');
+        ->and($replies[2]['text'])->toContain('5')
+        ->and($replies[1]['text'])->toMatch('/ · \\d{1,2}:\\d{2} (ص|م)$/u');
 
     test()->withToken($this->paxToken)
         ->postJson("/api/v1/bookings/{$this->bookingId}/messages", ['quickReplyKey' => 'passenger_live.at_gate'])
@@ -143,6 +144,12 @@ it('replies in the caller’s language and renders a quick reply in the recipien
         ->assertStatus(422);
 
     expect(Message::query()->where('quick_reply_key', 'passenger_live.at_gate')->count())->toBe(1);
+
+    $passenger->forceFill(['preferred_language' => 'ar'])->save();
+    $driver->forceFill(['preferred_language' => 'en'])->save();
+
+    expect(test()->withToken($this->driverToken)->getJson("/api/v1/chat/quick-replies?context=driver_hello&bookingId={$this->bookingId}")->json('data.1.text'))
+        ->toMatch('/ · \\d{1,2}:\\d{2} (AM|PM)$/');
 });
 
 it('previews getting off early with the next safe stop ahead and the full price, and tells the driver without a reason', function () {
@@ -299,4 +306,64 @@ it('adds the driver’s start time, the walk and where he is coming from to Home
         ->and($journey['amountToPayPiastres'])->toBe($journey['price']['totalPiastres'] + $journey['feeLinePiastres'] + $journey['owedRidesPiastres']);
 
     expect(TripSession::query()->count())->toBe(1);
+});
+
+it('asks an iPhone for its FCM token with the activity token, and gives the driver short stop names', function () {
+    test()->withToken($this->paxToken)
+        ->postJson("/api/v1/bookings/{$this->bookingId}/live-activity", ['pushToken' => 'tok-1', 'platform' => 'ios'])
+        ->assertStatus(422)->assertJsonPath('error.code', 'VALIDATION_FAILED');
+    test()->withToken($this->paxToken)
+        ->postJson("/api/v1/bookings/{$this->bookingId}/live-activity", ['pushToken' => 'tok-1', 'platform' => 'android'])
+        ->assertCreated();
+
+    underway($this->driverToken, $this->tripId);
+    $id = test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->tripId}/live-activity", ['pushToken' => 'tok-2', 'platform' => 'ios', 'fcmToken' => 'fcm-2'])
+        ->assertCreated()->json('data.id');
+
+    $content = collect($this->sender->sent)->where('activity', $id)->last()['content'];
+
+    expect(LiveActivity::query()->find($id)->fcm_token)->toBe('fcm-2')
+        ->and($content['stops'])->not->toBeEmpty()
+        ->and($content['stops'][0])->toHaveKeys(['label', 'shortLabel', 'plannedLocal', 'done'])
+        ->and($content['nextStop'])->toHaveKey('shortLabel');
+});
+
+it('gives the chat header the ride’s live state while it is under way, the same for both of them', function () {
+    $live = fn (string $token): ?array => test()->withToken($token)->getJson("/api/v1/bookings/{$this->bookingId}/messages")->assertOk()->json('meta.live');
+
+    expect($live($this->paxToken))->toBeNull()->and($live($this->driverToken))->toBeNull();
+
+    underway($this->driverToken, $this->tripId);
+    $hers = $live($this->paxToken);
+
+    expect($hers)->toBe($live($this->driverToken))
+        ->and($hers['phase'])->toBe('driver_en_route')
+        ->and($hers['etaMinutes'])->toBeInt()
+        ->and($hers['pickupLabel'])->toBe(Booking::query()->find($this->bookingId)->pickup_label)
+        ->and($hers['pickupLocal'])->toMatch('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/');
+});
+
+it('puts the ride’s start in both threads and the riders in at her stop in the driver’s', function () {
+    $secondToken = verifiedPassenger('01112225566', device: 'pax-2');
+    $secondId = approveSeat($this->driverToken, requestSeat($secondToken, $this->commuteId, ['scheduledTripId' => $this->tripId])->assertStatus(201)->json('data.id'));
+    $events = fn (string $token, string $bookingId): array => collect(test()->withToken($token)->getJson("/api/v1/bookings/{$bookingId}/messages")->assertOk()->json('meta.events'))->keyBy('event')->all();
+
+    expect($events($this->paxToken, $this->bookingId))->not->toHaveKey('ride_started');
+
+    underway($this->driverToken, $this->tripId);
+
+    expect($events($this->paxToken, $this->bookingId))->toHaveKey('ride_started')
+        ->and($events($this->driverToken, $this->bookingId))->toHaveKey('ride_started')
+        ->and($events($this->driverToken, $this->bookingId))->not->toHaveKey('riders_in');
+
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $secondId])->assertOk();
+
+    $names = [Booking::query()->find($this->bookingId)->passenger->public_first_name, Booking::query()->find($secondId)->passenger->public_first_name];
+    $driverThread = $events($this->driverToken, $this->bookingId);
+
+    expect($driverThread['riders_in']['firstNames'])->toBe($names)
+        ->and($driverThread['riders_in']['at'])->toBeString()
+        ->and($events($this->paxToken, $this->bookingId))->not->toHaveKey('riders_in');
 });

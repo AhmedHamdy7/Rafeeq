@@ -11,6 +11,7 @@ final class RegisterLiveActivityRequest extends FormRequest
         return [
             'pushToken' => ['required', 'string', 'max:512'],
             'platform' => ['required', 'string', 'in:ios,android'],
+            'fcmToken' => ['required_if:platform,ios', 'nullable', 'string', 'max:512'],
         ];
     }
 }

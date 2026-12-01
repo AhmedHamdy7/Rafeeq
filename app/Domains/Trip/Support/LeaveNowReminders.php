@@ -115,7 +115,7 @@ final readonly class LeaveNowReminders
                 'stop' => (string) ($booking->pickup_label ?? $hers?->label ?? ''),
                 'walk' => (string) $walk,
                 'name' => $trip->commuteOffer?->driverProfile?->user?->public_first_name ?? '',
-                'time' => RideDayTimes::clock($pickupAt),
+                'time' => RideDayTimes::clockFor($pickupAt, $booking->passenger),
                 'car' => trim(implode(' ', array_filter([$vehicle?->colour, $vehicle?->make, $vehicle?->model]))),
             ], data: [
                 'bookingId' => (string) $booking->getKey(),
@@ -176,7 +176,7 @@ final readonly class LeaveNowReminders
 
         Notifier::send($driver, NotificationType::LeaveNowDriver, params: [
             'minutes' => (string) max(0, (int) round($now->diffInMinutes($leaveBy, absolute: false))),
-            'time' => RideDayTimes::clock($leaveBy),
+            'time' => RideDayTimes::clockFor($leaveBy, $driver),
             'riders' => self::ridersLine($plan['stops']),
         ], data: [
             'tripId' => (string) $trip->getKey(),

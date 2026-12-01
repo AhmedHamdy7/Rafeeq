@@ -29,6 +29,7 @@ final class LiveActivityController extends Controller
             (string) $hers->scheduled_trip_id,
             (string) $request->validated('platform'),
             (string) $request->validated('pushToken'),
+            $request->validated('fcmToken') === null ? null : (string) $request->validated('fcmToken'),
         )), status: 201);
     }
 
@@ -50,6 +51,7 @@ final class LiveActivityController extends Controller
             (string) $driven->getKey(),
             (string) $request->validated('platform'),
             (string) $request->validated('pushToken'),
+            $request->validated('fcmToken') === null ? null : (string) $request->validated('fcmToken'),
         )), status: 201);
     }
 

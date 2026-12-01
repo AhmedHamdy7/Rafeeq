@@ -170,7 +170,7 @@ final class BookingResource extends JsonResource
                     && $this->scheduledTrip?->relationLoaded('commuteOffer')
                     && $this->scheduledTrip->commuteOffer?->relationLoaded('vehicle'),
                 fn (): ?array => $this->status->grantsExactDetails()
-                    ? JourneyCard::vehicle($this->scheduledTrip->commuteOffer, $this->status, $this->scheduledTrip, (string) $this->id)
+                    ? $this->vehicleView()
                     : null,
             ),
 
@@ -403,7 +403,7 @@ final class BookingResource extends JsonResource
     }
 
     /**
-     * @return array{phase: string, tripSessionId: string|null, live: array<string, mixed>|null, pickupWalkMinutes: int, routePolyline: string|null}
+     * @return array{phase: string, tripSessionId: string|null, live: array<string, mixed>|null, pickupWalkMinutes: int, routePolyline: string|null, timeChange: array{proposalId: string, status: string, response: string|null, effectiveFrom: string|null, newPickupLocal: string|null, newArrivalLocal: string|null, answerBy: string|null}|null, unpaid: array{id: string, amountPiastres: int, status: string, settleBookingId: string|null, settleDate: string|null, disputeBy: string|null, answerBy: string|null}|null, seatMove: array{fromWeekday: string, toWeekday: string, declinable: bool}|null}
      */
     private function liveFields(Request $request): array
     {
@@ -416,6 +416,9 @@ final class BookingResource extends JsonResource
             'live' => $state->live(),
             'pickupWalkMinutes' => LeaveNowReminders::walkMinutes($this->resource),
             'routePolyline' => $this->status === BookingStatus::Confirmed ? $state->routePolyline() : null,
+            'timeChange' => HerBookingChanges::timeChange($this->resource),
+            'unpaid' => HerBookingChanges::unpaid($this->resource),
+            'seatMove' => HerBookingChanges::seatMove($this->resource),
         ];
     }
 
@@ -430,6 +433,26 @@ final class BookingResource extends JsonResource
         }
 
         return PassengerBookingCard::for($this->resource)->toArray();
+    }
+
+    /**
+     * @return array{make: string|null, model: string|null, colour: string|null, seats: int|null, plateNumber: string|null, plateShownFrom: string|null, untilDate: string|null, nextVehicle: array{make: string|null, model: string|null, colour: string|null, plateNumber: string|null, fromDate: string}|null}
+     */
+    private function vehicleView(): array
+    {
+        $car = JourneyCard::vehicle($this->scheduledTrip->commuteOffer, $this->status, $this->scheduledTrip, (string) $this->id);
+        $next = HerBookingChanges::nextCar($this->resource);
+
+        return [
+            'make' => $car['make'] === null ? null : (string) $car['make'],
+            'model' => $car['model'] === null ? null : (string) $car['model'],
+            'colour' => $car['colour'] === null ? null : (string) $car['colour'],
+            'seats' => $car['seats'] === null ? null : (int) $car['seats'],
+            'plateNumber' => $car['plateNumber'] === null ? null : (string) $car['plateNumber'],
+            'plateShownFrom' => $car['plateShownFrom'] === null ? null : (string) $car['plateShownFrom'],
+            'untilDate' => $next['untilDate'],
+            'nextVehicle' => $next['nextVehicle'],
+        ];
     }
 
     private function arrivedAt(): ?CarbonImmutable

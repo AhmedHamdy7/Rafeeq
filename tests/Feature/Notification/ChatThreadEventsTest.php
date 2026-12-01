@@ -67,12 +67,12 @@ it('tells the story of the ride in the booking thread, in order', function () {
         ->postJson("/api/v1/trips/{$this->tripId}/wait-timers", ['bookingId' => $booking->id, ...atPickupOf($booking->id)])
         ->assertStatus(201);
 
-    expect(threadEvents($this->paxToken, $path))->toBe(['booking_confirmed', 'driver_arrived']);
+    expect(threadEvents($this->paxToken, $path))->toBe(['booking_confirmed', 'ride_started', 'driver_arrived']);
 
     $this->travel(2)->minutes();
     checkIn($this->driverToken, $this->tripId, ['bookingId' => $booking->id])->assertOk();
 
-    expect(threadEvents($this->driverToken, $path))->toBe(['booking_confirmed', 'driver_arrived', 'picked_up']);
+    expect(threadEvents($this->driverToken, $path))->toBe(['booking_confirmed', 'ride_started', 'driver_arrived', 'picked_up', 'riders_in']);
 
     $this->travel(5)->minutes();
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/status", ['status' => 'IN_PROGRESS'])->assertOk();
@@ -81,8 +81,8 @@ it('tells the story of the ride in the booking thread, in order', function () {
 
     $events = test()->flushHeaders()->withToken($this->paxToken)->getJson($path)->json('meta.events');
 
-    expect(array_column($events, 'event'))->toBe(['booking_confirmed', 'driver_arrived', 'picked_up', 'ride_completed'])
-        ->and($events[2]['at'])->toBe($booking->attendance()->sole()->checked_in_at->toIso8601String());
+    expect(array_column($events, 'event'))->toBe(['booking_confirmed', 'ride_started', 'driver_arrived', 'picked_up', 'ride_completed'])
+        ->and($events[3]['at'])->toBe($booking->attendance()->sole()->checked_in_at->toIso8601String());
 });
 
 it('pushes each ride moment to both people on the socket', function () {
@@ -109,7 +109,7 @@ it('pushes each ride moment to both people on the socket', function () {
         });
     }
 
-    Event::assertDispatchedTimes(ChatThreadEventAdded::class, 4);
+    Event::assertDispatchedTimes(ChatThreadEventAdded::class, 5);
 });
 
 it('ends her ride in the thread when the driver drops her off', function () {
@@ -123,5 +123,5 @@ it('ends her ride in the thread when the driver drops her off', function () {
     test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/drop-off", ['bookingId' => $booking->id])->assertOk();
 
     expect(threadEvents($this->paxToken, "/api/v1/bookings/{$booking->id}/messages"))
-        ->toBe(['booking_confirmed', 'picked_up', 'ride_completed']);
+        ->toBe(['booking_confirmed', 'ride_started', 'picked_up', 'ride_completed']);
 });

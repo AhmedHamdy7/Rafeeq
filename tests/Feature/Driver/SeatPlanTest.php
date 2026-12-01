@@ -13,6 +13,7 @@ use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Shared\Enums\Weekday;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -84,6 +85,9 @@ it('moves a chosen rider to a day with room, tells her, and she can keep her day
     $token = test()->flushHeaders();
     $passenger = User::query()->findOrFail($moved->passenger_user_id);
 
+    expect(test()->actingAs($passenger, 'sanctum')->getJson("/api/v1/bookings/{$push->data['bookingId']}")->assertOk()->json('data.seatMove'))
+        ->toBe(['fromWeekday' => $this->full, 'toWeekday' => $this->free, 'declinable' => true]);
+
     test()->actingAs($passenger, 'sanctum')->postJson("/api/v1/bookings/{$push->data['bookingId']}/seat-move/decline")->assertOk()->assertJsonPath('data.weekday', $this->full);
 
     expect(Booking::query()->where('seat_request_id', $moved->id)->where('status', BookingStatus::Confirmed->value)->with('scheduledTrip')->get()->every(fn (Booking $booking) => Weekday::of($booking->scheduledTrip->trip_date)->value === $this->full))->toBeTrue()
@@ -103,4 +107,33 @@ it('keeps the old car on a weekday until a date so nobody loses a seat', functio
 
     expect(CommuteVehicleSchedule::query()->where('commute_offer_id', $this->commuteId)->count())->toBe(2)
         ->and(Booking::query()->where('status', BookingStatus::Confirmed->value)->count())->toBe($this->trips->filter(fn (ScheduledTrip $trip) => Weekday::of($trip->trip_date)->value === $this->full)->count() * 3);
+});
+
+it('tells her the car she rides in until a date and the one after it, and marks her first ride in the new car (P-32)', function () {
+    $request = seatPlanRider($this, $this->full, '+201100000001');
+    seatPlanRider($this, $this->full, '+201100000002');
+    $fullTrips = $this->trips->filter(fn (ScheduledTrip $trip) => Weekday::of($trip->trip_date)->value === $this->full)->values();
+    $until = $fullTrips->first()->trip_date->toDateString();
+
+    test()->flushHeaders()->withToken($this->token)->postJson("/api/v1/driver/vehicles/{$this->newCar->id}/activate", [
+        'keepOldCar' => [['commuteId' => $this->commuteId, 'weekday' => $this->full, 'untilDate' => $until]],
+    ])->assertOk();
+
+    $passenger = User::query()->findOrFail($request->passenger_user_id);
+    $firstBooking = Booking::query()->where('seat_request_id', $request->id)->where('scheduled_trip_id', $fullTrips->first()->id)->sole();
+    $vehicle = test()->actingAs($passenger, 'sanctum')->getJson("/api/v1/bookings/{$firstBooking->id}")->assertOk()->json('data.vehicle');
+
+    expect($vehicle['untilDate'])->toBe($until)
+        ->and($vehicle['nextVehicle'])->toMatchArray(['make' => $this->newCar->make, 'model' => $this->newCar->model, 'fromDate' => CarbonImmutable::parse($until)->addDay()->toDateString()])
+        ->and($firstBooking->fresh()->vehicle_changed_at)->toBeNull();
+
+    if ($fullTrips->count() > 1) {
+        $onNewCar = Booking::query()->where('seat_request_id', $request->id)->where('scheduled_trip_id', $fullTrips[1]->id)->sole();
+        $view = test()->actingAs($passenger, 'sanctum')->getJson("/api/v1/bookings/{$onNewCar->id}")->assertOk()->json('data');
+
+        expect($onNewCar->vehicle_changed_at)->not->toBeNull()
+            ->and($view['card']['reason'])->toBe('new_car')
+            ->and($view['vehicle']['make'])->toBe($this->newCar->make)
+            ->and($view['vehicle']['nextVehicle'])->toBeNull();
+    }
 });

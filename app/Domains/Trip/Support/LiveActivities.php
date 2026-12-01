@@ -151,6 +151,7 @@ final readonly class LiveActivities
             'pickupLocal' => $pickup['local'],
             'pickupLabel' => $booking->pickup_label,
             'walkMinutes' => $pickup['walkMinutes'],
+            'progressPercent' => $live['progressPercent'] ?? null,
             'vehicle' => [
                 'make' => $vehicle?->make,
                 'model' => $vehicle?->model,
@@ -199,6 +200,7 @@ final readonly class LiveActivities
             'phase' => $phase,
             'nextStop' => $next === null ? null : [
                 'label' => $next['label'],
+                'shortLabel' => $next['shortLabel'],
                 'etaMinutes' => $next['etaMinutes'],
                 'plannedLocal' => collect($view['stops'])->firstWhere('id', $next['id'])['plannedLocal'] ?? null,
             ],
@@ -206,6 +208,7 @@ final readonly class LiveActivities
             'onBoard' => $onBoard,
             'stops' => array_map(fn (array $stop): array => [
                 'label' => $stop['label'],
+                'shortLabel' => $stop['shortLabel'],
                 'plannedLocal' => $stop['plannedLocal'],
                 'done' => $stop['done'],
             ], $view['stops']),

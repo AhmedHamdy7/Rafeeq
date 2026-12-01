@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Booking\Models\Booking;
 use App\Domains\Card\Support\ChangeProposalCardState;
 use App\Domains\Commute\Enums\ChangeRiderResponse;
 use App\Domains\Commute\Enums\CommuteDirection;
@@ -140,6 +142,7 @@ final class ChangeProposalResource extends JsonResource
         $going = $times[CommuteDirection::Going->value] ?? null;
         $return = $times[CommuteDirection::Return->value] ?? null;
         $pickup = $times[$proposal->commuteOffer?->direction->value] ?? $going ?? $return;
+        $booking = self::herBooking($proposal, $rider);
         $weekdays = [];
 
         foreach ($rider->weekdayCodes() as $day) {
@@ -164,13 +167,30 @@ final class ChangeProposalResource extends JsonResource
             'weekdays' => $weekdays,
             'lastRideIfLeaving' => $rider->last_ride_date?->toDateString(),
             'myPickup' => $pickup === null ? null : [
+                'label' => $booking?->pickup_label === null ? null : (string) $booking->pickup_label,
                 'previousPickupLocal' => $pickup['previousPickupLocal'],
                 'newPickupLocal' => $pickup['newPickupLocal'],
             ],
+            'pricePiastres' => $booking === null ? null : (int) $booking->price_snapshot_piastres,
             'previousArrivalLocal' => $going['previousTimeLocal'] ?? null,
             'newArrivalLocal' => $going['newTimeLocal'] ?? null,
             'previousLeaveLocal' => $return['previousTimeLocal'] ?? null,
             'newLeaveLocal' => $return['newTimeLocal'] ?? null,
         ];
+    }
+
+    private static function herBooking(ChangeProposal $proposal, ChangeProposalRider $rider): ?Booking
+    {
+        $commutes = array_values(array_filter([$proposal->commute_offer_id, $proposal->linked_commute_offer_id]));
+
+        return Booking::query()
+            ->where('bookings.passenger_user_id', $rider->passenger_user_id)
+            ->whereIn('bookings.status', [BookingStatus::Confirmed->value, BookingStatus::Completed->value])
+            ->whereHas('scheduledTrip', fn ($query) => $query->whereIn('commute_offer_id', $commutes))
+            ->join('scheduled_trips', 'scheduled_trips.id', '=', 'bookings.scheduled_trip_id')
+            ->orderByRaw('scheduled_trips.commute_offer_id = ? desc', [$proposal->commute_offer_id])
+            ->orderByDesc('scheduled_trips.trip_date')
+            ->select('bookings.*')
+            ->first();
     }
 }

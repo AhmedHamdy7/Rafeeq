@@ -102,8 +102,8 @@ final readonly class EveningCheckAction
 
             Notifier::send($booking->passenger, NotificationType::EveningCheck, params: [
                 'name' => $driver?->public_first_name ?? '',
-                'time' => RideDayTimes::clock($pickup),
-                'freeUntil' => RideDayTimes::clock($freeUntil),
+                'time' => RideDayTimes::clockFor($pickup, $booking->passenger),
+                'freeUntil' => RideDayTimes::clockFor($freeUntil, $booking->passenger),
             ], data: [
                 'bookingId' => (string) $booking->getKey(),
                 'tripId' => (string) $trip->getKey(),
@@ -176,7 +176,7 @@ final readonly class EveningCheckAction
             'away' => (string) $away,
             'noAnswer' => (string) $noAnswer,
             'date' => $trip->trip_date->format('j/n'),
-            'time' => RideDayTimes::clock($leaveAt),
+            'time' => RideDayTimes::clockFor($leaveAt, $driver),
             'collect' => (string) intdiv($money['collectPiastres'], 100),
         ], data: [
             'tripId' => (string) $trip->getKey(),

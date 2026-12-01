@@ -49,7 +49,7 @@ final class PassengerMonth
     }
 
     /**
-     * @return list<array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null}>
+     * @return list<array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null, unpaidRideId: string|null, settleDate: string|null}>
      */
     public static function items(string $userId, DebtStanding $standing, ?CarbonImmutable $month = null): array
     {
@@ -127,7 +127,10 @@ final class PassengerMonth
                 UnpaidRideStatus::Open => $disputeBy !== null && $disputeBy->isFuture() ? 'disputable' : 'added_to_next',
             };
 
-            $items[] = self::row($bookings->get($ride->booking_id), $drivers, 'unpaid_ride', (int) $ride->amount_piastres, $status, $status === 'disputable' ? $disputeBy : null);
+            $row = self::row($bookings->get($ride->booking_id), $drivers, 'unpaid_ride', (int) $ride->amount_piastres, $status, $status === 'disputable' ? $disputeBy : null);
+            $row['unpaidRideId'] = (string) $ride->getKey();
+            $row['settleDate'] = self::settleDate($ride);
+            $items[] = $row;
         }
 
         foreach ($warnings as $warning) {
@@ -161,7 +164,7 @@ final class PassengerMonth
 
     /**
      * @param  Collection<string, string|null>  $drivers
-     * @return array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null}
+     * @return array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null, unpaidRideId: string|null, settleDate: string|null}
      */
     private static function row(?Booking $booking, Collection $drivers, string $kind, int $amount, string $status, ?\DateTimeInterface $disputeBy): array
     {
@@ -178,6 +181,15 @@ final class PassengerMonth
             'amountPiastres' => $amount,
             'status' => $status,
             'disputeBy' => $disputeBy === null ? null : CarbonImmutable::instance($disputeBy)->utc()->toIso8601String(),
+            'unpaidRideId' => null,
+            'settleDate' => null,
         ];
+    }
+
+    public static function settleDate(UnpaidRide $ride): ?string
+    {
+        $date = $ride->settleBooking?->scheduledTrip?->trip_date?->toDateString();
+
+        return $date ?? ($ride->settle_by === null ? null : CarbonImmutable::instance($ride->settle_by)->setTimezone(SettlementWeek::TIMEZONE)->toDateString());
     }
 }

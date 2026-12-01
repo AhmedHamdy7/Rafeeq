@@ -8,12 +8,17 @@ use App\Domains\Booking\Enums\SeatOfferStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Card\Enums\CardKind;
+use App\Domains\Card\Enums\CardStep;
 use App\Domains\Card\Enums\CardTag;
 use App\Domains\Card\Enums\PassengerCardReason;
 use App\Domains\Card\ValueObjects\Card;
 use App\Domains\Card\ValueObjects\HomeCandidate;
+use App\Domains\Commute\Enums\ChangeProposalStatus;
+use App\Domains\Commute\Enums\ChangeRiderResponse;
 use App\Domains\Matching\Models\CommuteDemand;
+use App\Domains\Payment\Enums\UnpaidRideStatus;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 final class PassengerHomeCards
 {
@@ -28,9 +33,10 @@ final class PassengerHomeCards
      * @param  iterable<SeatRequest>  $requests
      * @param  iterable<SeatRequest>  $offers
      * @param  iterable<CommuteDemand>  $demands
+     * @param  iterable<object>  $changes
      * @return list<HomeCandidate>
      */
-    public static function candidates(?array $journey, ?Card $journeyCard, NextBoundary $boundary, iterable $requests, iterable $offers, iterable $demands): array
+    public static function candidates(?array $journey, ?Card $journeyCard, NextBoundary $boundary, iterable $requests, iterable $offers, iterable $demands, iterable $changes = []): array
     {
         $candidates = [];
 
@@ -105,6 +111,50 @@ final class PassengerHomeCards
             );
         }
 
+        foreach ($changes as $row) {
+            $updatedAt = $row->updated_at === null ? null : CarbonImmutable::parse((string) $row->updated_at, 'UTC');
+            $at = $row->at === null ? null : CarbonImmutable::parse((string) $row->at, 'UTC');
+
+            if ($row->kind === CardKind::ChangeProposal->value) {
+                $boundary->offer($at);
+
+                $candidates[] = new HomeCandidate(
+                    CardKind::ChangeProposal->value,
+                    (string) $row->id,
+                    ChangeProposalCardState::forPassenger(ChangeProposalStatus::from((string) $row->status), ChangeRiderResponse::from((string) $row->response), $updatedAt),
+                    $at,
+                    ['title' => [
+                        'driverFirstName' => $row->driver_first_name,
+                        'effectiveFrom' => $row->effective_from === null ? null : substr((string) $row->effective_from, 0, 10),
+                        'answerBy' => $at?->toIso8601String(),
+                    ]],
+                );
+
+                continue;
+            }
+
+            if ($journey !== null && (string) $row->booking_id === (string) ($journey['id'] ?? '')) {
+                continue;
+            }
+
+            $candidates[] = new HomeCandidate(
+                CardKind::UnpaidEntry->value,
+                (string) $row->id,
+                $row->status === UnpaidRideStatus::Open->value && $row->disputed_at === null
+                    ? new Card(CardTag::NeedsYou, PassengerCardReason::UnpaidReported, 3, null, CardPriority::NEEDS_YOU, $updatedAt)
+                    : new Card(CardTag::Waiting, PassengerCardReason::UnpaidReported, 3, CardStep::Checking, CardPriority::WAITING, $updatedAt),
+                $at,
+                ['title' => [
+                    'driverFirstName' => $row->driver_first_name,
+                    'bookingId' => (string) $row->booking_id,
+                    'amountPiastres' => (int) $row->amount_piastres,
+                    'settleDate' => $row->settle_date !== null
+                        ? substr((string) $row->settle_date, 0, 10)
+                        : $at?->setTimezone(self::TIMEZONE)->toDateString(),
+                ]],
+            );
+        }
+
         foreach ($demands as $demand) {
             $candidates[] = new HomeCandidate(
                 CardKind::Demand->value,
@@ -119,6 +169,35 @@ final class PassengerHomeCards
         }
 
         return $candidates;
+    }
+
+    /**
+     * Her time changes waiting for an answer and her unpaid rides, in one query.
+     *
+     * @return list<object>
+     */
+    public static function changes(string $userId): array
+    {
+        $proposals = DB::table('change_proposal_riders')
+            ->join('change_proposals', 'change_proposals.id', '=', 'change_proposal_riders.change_proposal_id')
+            ->leftJoin('commute_offers', 'commute_offers.id', '=', 'change_proposals.commute_offer_id')
+            ->leftJoin('users as drivers', 'drivers.id', '=', 'commute_offers.driver_profile_id')
+            ->where('change_proposal_riders.passenger_user_id', $userId)
+            ->where('change_proposals.status', ChangeProposalStatus::Pending->value)
+            ->whereNull('change_proposal_riders.closed_at')
+            ->selectRaw("'change_proposal' as kind, change_proposal_riders.change_proposal_id as id, null as booking_id, change_proposals.status as status, change_proposal_riders.response as response, change_proposal_riders.answer_by as `at`, change_proposal_riders.updated_at as updated_at, change_proposals.effective_from as effective_from, null as amount_piastres, null as settle_date, drivers.public_first_name as driver_first_name, null as disputed_at")
+            ->limit(self::LIMIT);
+
+        $unpaid = DB::table('unpaid_rides')
+            ->leftJoin('users as drivers', 'drivers.id', '=', 'unpaid_rides.driver_user_id')
+            ->leftJoin('bookings as settle', 'settle.id', '=', 'unpaid_rides.settle_booking_id')
+            ->leftJoin('scheduled_trips as settle_trips', 'settle_trips.id', '=', 'settle.scheduled_trip_id')
+            ->where('unpaid_rides.passenger_user_id', $userId)
+            ->whereIn('unpaid_rides.status', [UnpaidRideStatus::Open->value, UnpaidRideStatus::OnHold->value])
+            ->selectRaw("'unpaid_entry' as kind, unpaid_rides.id as id, unpaid_rides.booking_id as booking_id, unpaid_rides.status as status, null as response, unpaid_rides.settle_by as `at`, unpaid_rides.updated_at as updated_at, null as effective_from, unpaid_rides.amount_piastres as amount_piastres, settle_trips.trip_date as settle_date, drivers.public_first_name as driver_first_name, unpaid_rides.disputed_at as disputed_at")
+            ->limit(self::LIMIT);
+
+        return $proposals->unionAll($unpaid)->get()->all();
     }
 
     /**

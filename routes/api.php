@@ -925,6 +925,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('account/debt/statements', [DebtController::class, 'statement']);
         Route::post('account/debt/payments', [DebtController::class, 'storePayment'])->middleware('throttle:safety-reports');
         Route::post('account/debt/entries/{entry}/appeal', [DebtController::class, 'appealFee']);
+        Route::post('unpaid-rides/{unpaidRide}/paid', [DebtController::class, 'unpaidRidePaid'])->middleware('idempotent');
         Route::get('groups/{group}/statement', [MoneyController::class, 'groupStatement']);
 
         /*

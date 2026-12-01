@@ -69,7 +69,7 @@ final class DebtSideResource extends JsonResource
     }
 
     /**
-     * @return array{owedOn: array{bookingId: string, date: string}|null, thisMonth: list<array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null}>|null, limits: array{maxDays: int, maxPiastres: int}|null}
+     * @return array{owedOn: array{bookingId: string, date: string}|null, thisMonth: list<array{date: string, bookingId: string|null, driverFirstName: string|null, kind: string, commitment: string|null, routeLabel: string|null, amountPiastres: int, status: string, disputeBy: string|null, unpaidRideId: string|null, settleDate: string|null}>|null, limits: array{maxDays: int, maxPiastres: int}|null}
      */
     private function passengerFields(bool $driver): array
     {

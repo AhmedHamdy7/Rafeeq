@@ -28,6 +28,13 @@ final readonly class DisputeUnpaidRideAction
                 throw DomainException::of(ErrorCode::ValidationFailed, fields: ['appeal' => ['ALREADY_APPEALED']]);
             }
 
+            $locked->loadMissing('settleBooking.scheduledTrip');
+            $disputeBy = $locked->settleBooking?->scheduledTrip?->departure_at ?? $locked->settle_by;
+
+            if ($disputeBy !== null && $disputeBy->isPast()) {
+                throw DomainException::of(ErrorCode::ValidationFailed, fields: ['appeal' => ['APPEAL_WINDOW_CLOSED']]);
+            }
+
             $locked->forceFill([
                 'status' => UnpaidRideStatus::OnHold->value,
                 'disputed_at' => now(),

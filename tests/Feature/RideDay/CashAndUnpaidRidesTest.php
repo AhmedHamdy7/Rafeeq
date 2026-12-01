@@ -234,3 +234,67 @@ it('lets finance decide an “I paid” on the dashboard', function () {
 
     expect(UnpaidRide::query()->find($rideId)->status->value)->toBe('overturned');
 });
+
+it('lets her read the unpaid ride on its booking, on Home and on her payments', function () {
+    weeklyRider($this);
+    rideAndDropOff($this->driverToken, $this->firstTrip->id, $this->bookingId);
+
+    $ride = test()->withToken($this->driverToken)->postJson("/api/v1/bookings/{$this->bookingId}/unpaid-report")->assertCreated()->json('data');
+    $booking = test()->flushHeaders()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->bookingId}")->assertOk()->json('data');
+
+    expect($booking['unpaid'])->toMatchArray([
+        'id' => $ride['id'],
+        'status' => 'OPEN',
+        'settleBookingId' => $this->nextBookingId,
+        'settleDate' => '2026-10-18',
+    ])
+        ->and($booking['unpaid']['amountPiastres'])->toBeInt()->toBeGreaterThan(0)
+        ->and($booking['unpaid']['disputeBy'])->toBeString()
+        ->and($booking['card']['reason'])->toBe('unpaid_reported')
+        ->and($booking['card']['tag'])->toBe('NEEDS_YOU');
+
+    $home = test()->flushHeaders()->withToken($this->paxToken)->getJson('/api/v1/home')->assertOk()->json('data');
+    $row = collect(test()->flushHeaders()->withToken($this->paxToken)->getJson('/api/v1/account/debt')->assertOk()->json('data.passenger.thisMonth'))->firstWhere('kind', 'unpaid_ride');
+
+    $card = $home['upNext']['homeCard'];
+
+    expect($card['card']['reason'])->toBe('unpaid_reported')
+        ->and([$card['kind'], $card['id']])->toBeIn([['unpaid_entry', $ride['id']], ['booking', $this->bookingId]])
+        ->and($home['needsYouCount'])->toBeGreaterThanOrEqual(1)
+        ->and($row['unpaidRideId'])->toBe($ride['id'])
+        ->and($row['settleDate'])->toBe('2026-10-18');
+});
+
+it('takes her “I paid” on an unpaid ride with no reason, once, and only until its window closes', function () {
+    weeklyRider($this);
+    rideAndDropOff($this->driverToken, $this->firstTrip->id, $this->bookingId);
+    $rideId = test()->withToken($this->driverToken)->postJson("/api/v1/bookings/{$this->bookingId}/unpaid-report")->assertCreated()->json('data.id');
+
+    $paid = test()->flushHeaders()->withToken($this->paxToken)->withHeader('Idempotency-Key', 'paid-1')
+        ->postJson("/api/v1/unpaid-rides/{$rideId}/paid")->assertCreated()->json('data');
+
+    expect($paid['id'])->toBe($rideId)
+        ->and($paid['status'])->toBe('ON_HOLD')
+        ->and($paid['disputedAt'])->toBeString()
+        ->and($paid['answerBy'])->toBeString()
+        ->and(test()->flushHeaders()->withToken($this->paxToken)->getJson("/api/v1/bookings/{$this->bookingId}")->json('data.unpaid.status'))->toBe('ON_HOLD');
+
+    test()->flushHeaders()->withToken($this->paxToken)->withHeader('Idempotency-Key', 'paid-1')
+        ->postJson("/api/v1/unpaid-rides/{$rideId}/paid")->assertCreated()->assertJsonPath('data.id', $rideId);
+    test()->flushHeaders()->withToken($this->paxToken)->withHeader('Idempotency-Key', 'paid-2')
+        ->postJson("/api/v1/unpaid-rides/{$rideId}/paid")->assertStatus(422)->assertJsonPath('error.fields.appeal.0', 'ALREADY_APPEALED');
+    test()->flushHeaders()->withToken($this->driverToken)
+        ->postJson("/api/v1/unpaid-rides/{$rideId}/paid")->assertNotFound();
+});
+
+it('refuses her “I paid” once the ride it was added to has left', function () {
+    weeklyRider($this);
+    rideAndDropOff($this->driverToken, $this->firstTrip->id, $this->bookingId);
+    $rideId = test()->withToken($this->driverToken)->postJson("/api/v1/bookings/{$this->bookingId}/unpaid-report")->assertCreated()->json('data.id');
+
+    test()->travelTo(CarbonImmutable::parse('2026-10-18 23:00', 'Africa/Cairo'));
+
+    test()->flushHeaders()->withToken($this->paxToken)
+        ->postJson("/api/v1/unpaid-rides/{$rideId}/paid", ['note' => 'Paid him in cash'])
+        ->assertStatus(422)->assertJsonPath('error.fields.appeal.0', 'APPEAL_WINDOW_CLOSED');
+});

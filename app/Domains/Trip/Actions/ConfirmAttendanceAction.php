@@ -166,6 +166,7 @@ final readonly class ConfirmAttendanceAction
 
             if ($status->travelled()) {
                 ChatThreadEvents::announce($booking, ChatThreadEvents::PickedUp, $attendance->checked_in_at);
+                DB::afterCommit(fn () => ChatThreadEvents::announceRidersIn($booking->fresh()));
             }
 
             if ($status === AttendanceStatus::PassengerNoShow) {

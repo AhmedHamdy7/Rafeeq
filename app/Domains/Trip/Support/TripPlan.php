@@ -71,7 +71,10 @@ final class TripPlan
             ->flip();
         $started = $trip->tripSession?->started_at !== null;
 
+        $hints = $stops === [] ? [] : [$stops[0]['label'] ?? null, $stops[array_key_last($stops)]['label'] ?? null];
+
         foreach ($stops as $index => $stop) {
+            $stops[$index]['shortLabel'] = ShortLabel::of($stop['label'] ?? null, $hints);
             $ids = $stop['stopIds'] ?? [];
             $stops[$index]['done'] = ($stop['kind'] === 'start' && $started)
                 || ($ids !== [] && collect($ids)->every(fn (string $id): bool => $reached->has($id)));

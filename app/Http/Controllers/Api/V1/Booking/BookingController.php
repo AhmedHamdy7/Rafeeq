@@ -35,6 +35,7 @@ use App\Http\Requests\Booking\ListDriverBookingsRequest;
 use App\Http\Requests\Booking\ListMyBookingsRequest;
 use App\Http\Requests\Booking\UpdatePickupNoteRequest;
 use App\Http\Resources\BookingResource;
+use App\Http\Resources\HerBookingChanges;
 use App\Http\Resources\MatchResultResource;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -115,9 +116,12 @@ final class BookingController extends Controller
     #[ApiErrors(ErrorCode::NotFound)]
     public function show(Request $request, string $booking): JsonResponse
     {
+        $visible = $this->visible($request, $booking, probes: true);
+        $schedule = (int) $visible->getAttribute('probe_vehicle_schedule') > 0 ? ['scheduledTrip.commuteOffer.vehicleSchedule.vehicle'] : [];
+
         return ApiResponse::success(
             // The same history fields as the list, so the past trip screen needs one call.
-            new BookingResource($this->visible($request, $booking)->load(['scheduledTrip', 'scheduledTrip.commuteOffer.vehicle', 'scheduledTrip.tripSession', 'scheduledTrip.navigationStops', 'attendance', ...BookingResource::historyRelations($request->user()), ...BookingResource::pickupEtaRelations()]))->withReturnOptions()->withLive()
+            new BookingResource(HerBookingChanges::withoutSchedule($visible->load(['scheduledTrip', 'scheduledTrip.commuteOffer.vehicle', ...$schedule, 'scheduledTrip.tripSession', 'scheduledTrip.navigationStops', 'attendance', ...BookingResource::historyRelations($request->user()), ...BookingResource::pickupEtaRelations()])))->withReturnOptions()->withLive()
         );
     }
 
@@ -503,7 +507,7 @@ final class BookingController extends Controller
         return ApiResponse::success(new BookingResource($target));
     }
 
-    private function visible(Request $request, string $bookingId): Booking
+    private function visible(Request $request, string $bookingId, bool $probes = false): Booking
     {
         $userId = $request->user()->id;
 
@@ -512,6 +516,7 @@ final class BookingController extends Controller
             ->where(fn ($query) => $query
                 ->where('passenger_user_id', $userId)
                 ->orWhere('driver_profile_id', $userId))
+            ->when($probes, fn ($query) => HerBookingChanges::probes($query))
             ->first()
             ?? throw DomainException::of(ErrorCode::NotFound);
     }

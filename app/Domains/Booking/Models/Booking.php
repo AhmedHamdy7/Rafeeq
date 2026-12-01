@@ -51,6 +51,7 @@ class Booking extends Model
     {
         return [
             'seats_reserved' => 'integer',
+            'vehicle_changed_at' => 'datetime',
             'price_snapshot_piastres' => 'integer',
             'platform_fee_snapshot_piastres' => 'integer',
             'driver_amount_snapshot_piastres' => 'integer',

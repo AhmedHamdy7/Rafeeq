@@ -9,14 +9,14 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class RegisterLiveActivityAction
 {
-    public function forBooking(User $user, string $bookingId, string $scheduledTripId, string $platform, string $token): LiveActivity
+    public function forBooking(User $user, string $bookingId, string $scheduledTripId, string $platform, string $token, ?string $fcmToken = null): LiveActivity
     {
-        return $this->register($user, ['booking_id' => $bookingId], $scheduledTripId, $platform, $token);
+        return $this->register($user, ['booking_id' => $bookingId], $scheduledTripId, $platform, $token, $fcmToken);
     }
 
-    public function forTrip(User $user, string $scheduledTripId, string $platform, string $token): LiveActivity
+    public function forTrip(User $user, string $scheduledTripId, string $platform, string $token, ?string $fcmToken = null): LiveActivity
     {
-        return $this->register($user, ['scheduled_trip_id' => $scheduledTripId], $scheduledTripId, $platform, $token);
+        return $this->register($user, ['scheduled_trip_id' => $scheduledTripId], $scheduledTripId, $platform, $token, $fcmToken);
     }
 
     public function end(User $user, array $owner): int
@@ -31,9 +31,9 @@ final readonly class RegisterLiveActivityAction
     /**
      * @param  array<string, string>  $owner
      */
-    private function register(User $user, array $owner, string $scheduledTripId, string $platform, string $token): LiveActivity
+    private function register(User $user, array $owner, string $scheduledTripId, string $platform, string $token, ?string $fcmToken): LiveActivity
     {
-        return DB::transaction(function () use ($user, $owner, $scheduledTripId, $platform, $token): LiveActivity {
+        return DB::transaction(function () use ($user, $owner, $scheduledTripId, $platform, $token, $fcmToken): LiveActivity {
             LiveActivity::query()->where('user_id', $user->id)->where($owner)->whereNull('ended_at')->update(['ended_at' => now()]);
 
             $activity = new LiveActivity;
@@ -42,6 +42,7 @@ final readonly class RegisterLiveActivityAction
                 ...$owner,
                 'platform' => $platform,
                 'push_token' => $token,
+                'fcm_token' => $fcmToken,
             ])->save();
 
             LiveActivities::queue($scheduledTripId);

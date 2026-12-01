@@ -9,6 +9,8 @@ use App\Domains\Notification\Support\FcmPushSender;
 use App\Domains\Notification\Support\LogPushSender;
 use App\Domains\Notification\Support\Notifier;
 use App\Domains\Notification\Support\PushTokenRejected;
+use App\Domains\Trip\Models\LiveActivity;
+use App\Domains\Trip\Support\FcmLiveActivitySender;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -237,7 +239,37 @@ it('sets the iOS category on the pushes the app shows buttons on', function (arr
     'leave now' => [['type' => 'leave_now'], 'leave_now'],
     'driver running late' => [['type' => 'driver_running_late'], 'driver_running_late'],
     'leave now driver' => [['type' => 'leave_now_driver'], 'leave_now_driver'],
+    'time change received' => [['type' => 'time_change_received', 'changeProposalId' => '01J'], 'time_change_received'],
+    'time change reminder' => [['type' => 'time_change_reminder', 'changeProposalId' => '01J'], 'time_change_reminder'],
     'a request that fits' => [['type' => 'seat_requested', 'fits' => '1', 'seatRequestId' => '01J'], 'seat_requested'],
     'a request that does not fit' => [['type' => 'seat_requested', 'fits' => '0', 'seatRequestId' => '01J'], null],
     'a push without buttons' => [['type' => 'drive_tomorrow'], null],
 ]);
+
+it('sends an iOS live activity to the device’s FCM token, with the activity token under apns', function () {
+    Http::fake([
+        'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.token', 'expires_in' => 3600]),
+        'fcm.googleapis.com/*' => Http::response(['name' => 'projects/rafeeq-test/messages/1']),
+    ]);
+
+    $activity = LiveActivity::factory()->create(['platform' => 'ios', 'push_token' => 'apns-activity-token', 'fcm_token' => 'fcm-device-token']);
+    $sender = new FcmLiveActivitySender(new FcmPushSender($this->credentials));
+
+    $sender->send($activity, ['phase' => 'to_pickup'], false);
+
+    Http::assertSent(function (Request $request): bool {
+        $message = json_decode($request->body(), true)['message'] ?? null;
+
+        return $message !== null
+            && $message['token'] === 'fcm-device-token'
+            && $message['apns']['live_activity_token'] === 'apns-activity-token'
+            && $message['apns']['payload']['aps']['event'] === 'update'
+            && $message['apns']['payload']['aps']['content-state']['phase'] === 'to_pickup';
+    });
+
+    Http::fake();
+    $activity->forceFill(['fcm_token' => null])->save();
+    $sender->send($activity->refresh(), ['phase' => 'to_pickup'], false);
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'fcm.googleapis.com'));
+});

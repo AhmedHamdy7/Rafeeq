@@ -3,6 +3,7 @@
 namespace App\Domains\Notification\Support;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Matching\Actions\NotifyMatchingDemandsAction;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Support\RideDayTimes;
 use App\Domains\Trip\Support\TripSettings;
@@ -23,7 +24,7 @@ final class QuickReplies
     public static function for(string $context, Booking $booking, string $locale): array
     {
         $keys = array_keys((array) __("quick_replies.{$context}", [], 'en'));
-        $params = self::params($booking);
+        $params = self::params($booking, $locale);
 
         $replies = [];
 
@@ -53,13 +54,13 @@ final class QuickReplies
 
     public static function render(string $quickReplyKey, Booking $booking, string $locale): string
     {
-        return __("quick_replies.{$quickReplyKey}", self::params($booking), $locale);
+        return __("quick_replies.{$quickReplyKey}", self::params($booking, $locale), $locale);
     }
 
     /**
      * @return array<string, string>
      */
-    private static function params(Booking $booking): array
+    private static function params(Booking $booking, string $locale): array
     {
         $booking->loadMissing(['passenger', 'scheduledTrip']);
         $trip = $booking->scheduledTrip;
@@ -74,7 +75,7 @@ final class QuickReplies
         return [
             'name' => (string) ($booking->passenger?->public_first_name ?? ''),
             'stop' => (string) ($booking->pickup_label ?? ''),
-            'time' => RideDayTimes::clock($pickup),
+            'time' => $pickup === null ? '' : NotifyMatchingDemandsAction::clockFor(RideDayTimes::clock($pickup), $locale),
             'wait' => (string) intdiv(TripSettings::waitGraceSeconds(), 60),
         ];
     }

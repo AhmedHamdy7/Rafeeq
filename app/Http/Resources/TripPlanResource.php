@@ -47,7 +47,7 @@ final class TripPlanResource extends JsonResource
 
     /**
      * @param  list<array<string, mixed>>  $stops
-     * @return list<array{kind: string, label: string|null, lat: float, lng: float, plannedAt: string|null, plannedLocal: string|null, done: bool, riders: list<array{bookingId: string, firstName: string|null, commitment: string|null, attendance: string, seatsReserved: int, collectPiastres: int, owedPiastres: int, owedFromDate: string|null}>}>
+     * @return list<array{kind: string, label: string|null, shortLabel: string|null, lat: float, lng: float, plannedAt: string|null, plannedLocal: string|null, done: bool, riders: list<array{bookingId: string, firstName: string|null, commitment: string|null, attendance: string, seatsReserved: int, collectPiastres: int, owedPiastres: int, owedFromDate: string|null}>}>
      */
     private static function stops(array $stops): array
     {
@@ -57,6 +57,7 @@ final class TripPlanResource extends JsonResource
             $list[] = [
                 'kind' => (string) $stop['kind'],
                 'label' => $stop['label'] === null ? null : (string) $stop['label'],
+                'shortLabel' => $stop['shortLabel'] === null ? null : (string) $stop['shortLabel'],
                 'lat' => (float) $stop['lat'],
                 'lng' => (float) $stop['lng'],
                 'plannedAt' => $stop['plannedAt'] === null ? null : (string) $stop['plannedAt'],

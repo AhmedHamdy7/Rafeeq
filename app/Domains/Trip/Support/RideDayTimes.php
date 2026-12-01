@@ -4,6 +4,8 @@ namespace App\Domains\Trip\Support;
 
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Identity\Models\User;
+use App\Domains\Matching\Actions\NotifyMatchingDemandsAction;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -39,5 +41,10 @@ final class RideDayTimes
     public static function clock(?CarbonImmutable $at): string
     {
         return $at === null ? '' : $at->setTimezone(EveningCheck::TIMEZONE)->format('H:i');
+    }
+
+    public static function clockFor(?CarbonImmutable $at, ?User $reader): string
+    {
+        return $at === null ? '' : NotifyMatchingDemandsAction::clockFor(self::clock($at), $reader?->preferred_language ?: (string) config('app.locale'));
     }
 }

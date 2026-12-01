@@ -122,6 +122,7 @@ final readonly class PassengerHome
 
         [$journey, $journeyCard] = $chosen === null ? [null, null] : $this->journeyCard($request, $chosen);
         $demands = $this->watching($userId);
+        $changes = PassengerHomeCards::changes($userId);
 
         return [
             'scalars' => $scalars,
@@ -129,7 +130,7 @@ final readonly class PassengerHome
             'journey' => $journey,
             'asks' => $asks,
             'demands' => $demands,
-            'candidates' => PassengerHomeCards::candidates($journey, $journeyCard, $boundary, $asks['requests'], $asks['offers'], $demands),
+            'candidates' => PassengerHomeCards::candidates($journey, $journeyCard, $boundary, $asks['requests'], $asks['offers'], $demands, $changes),
         ];
     }
 
