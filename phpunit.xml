@@ -46,5 +46,16 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!--
+            Switches a developer's .env turns for manual testing, pinned to the production defaults
+            so the suite answers the same on every machine. A test that needs one on sets it itself.
+        -->
+        <env name="RAFEEQ_RATE_LIMITS" value="on" force="true"/>
+        <env name="RAFEEQ_DEV_OTP_CODE" value="(null)" force="true"/>
+        <env name="RAFEEQ_PUSH_DRIVER" value="log" force="true"/>
+        <env name="RAFEEQ_TESTING_API" value="false" force="true"/>
+        <env name="FIREBASE_CREDENTIALS" value="(null)" force="true"/>
+        <env name="FIREBASE_CREDENTIALS_JSON" value="(null)" force="true"/>
+        <env name="FIREBASE_PROJECT_ID" value="(null)" force="true"/>
     </php>
 </phpunit>

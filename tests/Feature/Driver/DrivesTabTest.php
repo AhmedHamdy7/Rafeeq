@@ -6,6 +6,7 @@ use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Identity\Models\User;
 use App\Domains\Payment\Support\SettlementWeek;
+use App\Domains\Trip\Models\TripSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
@@ -42,16 +43,16 @@ it('answers the Drives tab in one call, at most three rows a section with totals
         ->and($data['today']['date'])->toBe('2026-12-06')
         ->and($data['today']['total'])->toBe(4)
         ->and($data['today']['items'])->toHaveCount(3)
-        ->and(array_keys($data['today']['items'][0]))->toBe(['tripId', 'date', 'leg', 'leaveAtLocal', 'destinationLabel', 'riders', 'seatsTaken', 'seatsTotal', 'card'])
+        ->and(array_keys($data['today']['items'][0]))->toBe(['tripId', 'commuteId', 'date', 'leg', 'leaveAtLocal', 'destinationLabel', 'riders', 'riderNames', 'finishedAtLocal', 'seatsTaken', 'seatsTotal', 'card'])
         ->and($data['today']['items'][0]['card']['reason'])->toBe('drive_today')
         ->and($data['trips']['total'])->toBe(4)
         ->and($data['trips']['items'])->toHaveCount(3)
-        ->and(array_keys($data['trips']['items'][0]))->toBe(['commuteId', 'label', 'daysLabel', 'legs', 'seats', 'status', 'pausedFrom'])
+        ->and(array_keys($data['trips']['items'][0]))->toBe(['commuteId', 'label', 'daysLabel', 'legs', 'seats', 'arriveByLocal', 'leaveAtLocal', 'status', 'pausedFrom'])
         ->and($data['trips']['items'][0])->toMatchArray(['legs' => ['going'], 'seats' => 3, 'status' => 'open', 'pausedFrom' => null, 'daysLabel' => 'Sun–Thu'])
         ->and($data['week'])->toMatchArray(['from' => '2026-12-05', 'to' => '2026-12-11', 'total' => 20, 'noDrives' => ['2026-12-05', '2026-12-11']])
         ->and(array_column($data['week']['days'], 'date'))->toBe(['2026-12-06', '2026-12-07', '2026-12-08'])
         ->and($data['week']['days'][0]['drives'])->toHaveCount(4)
-        ->and($data['fee'])->toBe(['soFarPiastres' => 0, 'projectedPiastres' => 0, 'dueAt' => SettlementWeek::dueAt('2026-12-05')->utc()->toIso8601String()])
+        ->and($data['fee'])->toBe(['soFarPiastres' => 0, 'projectedPiastres' => 0, 'dueAt' => SettlementWeek::dueAt('2026-12-05')->utc()->toIso8601String(), 'weekSoFarPiastres' => 0, 'weekFrom' => '2026-12-05', 'weekTo' => '2026-12-11', 'overdue' => null])
         ->and($data['ridersNeedTrip'])->toBe(['items' => [], 'total' => 0]);
 });
 
@@ -123,4 +124,37 @@ it('gives the full lists for today and any week', function () {
         ->and($week['noDrives'])->toBe(['2026-12-12', '2026-12-18']);
 
     test()->flushHeaders()->withToken($this->driverToken)->getJson('/api/v1/driver/drives/week?from=next-week')->assertStatus(422);
+});
+
+it('names the riders of each drive, and when a finished drive ended', function () {
+    $tripId = drivesTab($this->driverToken)['today']['items'][0]['tripId'];
+    $token = verifiedPassenger('01112223344', device: 'pax-1');
+    approveSeat($this->driverToken, requestSeat($token, $this->commuteIds[0], ['scheduledTripId' => $tripId])->assertStatus(201)->json('data.id'));
+    $name = User::query()->where('phone_e164', '+201112223344')->value('public_first_name');
+    TripSession::query()->create(['scheduled_trip_id' => $tripId, 'started_at' => now()])->forceFill(['completed_at' => CarbonImmutable::parse('2026-12-06 07:54:00', 'Africa/Cairo')->utc()])->save();
+
+    $item = collect(drivesTab($this->driverToken)['today']['items'])->firstWhere('tripId', $tripId);
+
+    expect($item['riderNames'])->toBe([$name])
+        ->and($item['commuteId'])->toBe($this->commuteIds[0])
+        ->and($item['finishedAtLocal'])->toBe('2026-12-06 07:54:00');
+});
+
+it('gives each request row its added minutes and her pickup', function () {
+    $tripId = drivesTab($this->driverToken)['today']['items'][1]['tripId'];
+    requestSeat(verifiedPassenger('01112223344', device: 'pax-1'), $this->commuteIds[1], ['scheduledTripId' => $tripId])->assertStatus(201);
+
+    $row = drivesTab($this->driverToken)['requests']['rows'][0];
+
+    expect($row)->toHaveKeys(['addedMinutes', 'pickupLabel'])
+        ->and($row['pickupLabel'])->not->toBeNull()
+        ->and($row['fit'] === 'fits' ? $row['addedMinutes'] === 0 : $row['addedMinutes'] === null || is_int($row['addedMinutes']))->toBeTrue();
+});
+
+it('gives each trip its arrive-by and leave time', function () {
+    $byId = collect(drivesTab($this->driverToken)['trips']['items'])->keyBy('commuteId');
+
+    expect($byId[$this->commuteIds[0]]['arriveByLocal'])->toBe('07:00')
+        ->and($byId[$this->commuteIds[1]]['arriveByLocal'])->toBe('10:00')
+        ->and($byId[$this->commuteIds[0]]['leaveAtLocal'])->not->toBeNull();
 });

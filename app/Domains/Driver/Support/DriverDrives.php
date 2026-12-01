@@ -43,7 +43,7 @@ final class DriverDrives
     }
 
     /**
-     * @return array{requests: array{needsYou: int, rows: list<array{seatRequestId: string, firstName: string|null, kind: string, leg: string, daysLabel: string, fit: string}>, waitingList: int}|null, today: array{date: string, items: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>, total: int}, draft: array{commuteId: string, stepsDone: int, stepsTotal: int, missing: list<string>, legs: list<array{leg: string, label: string|null, state: string}>}|null, trips: array{items: list<array{commuteId: string, label: string|null, daysLabel: string, legs: list<string>, seats: int, status: string, pausedFrom: string|null}>, total: int}, week: array{from: string, to: string, days: list<array{date: string, drives: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>}>, total: int, noDrives: list<string>}, fee: array{soFarPiastres: int, projectedPiastres: int, dueAt: string}, ridersNeedTrip: array{items: list<array{id: string, riders: int, originLabel: string|null, destinationLabel: string|null, daysMask: int, firstDriveDate: string|null, going: array{arriveByLocal: string, riders: int}, wayBack: array{leaveAtLocal: string, riders: int}|null, free: array{fromLocal: string, toLocal: string, hours: int, nearLabel: string|null}|null, keepPerDrivePiastres: int}>, total: int}}
+     * @return array{requests: array{needsYou: int, rows: list<array{seatRequestId: string, firstName: string|null, kind: string, leg: string, daysLabel: string, fit: string}>, waitingList: int}|null, today: array{date: string, items: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>, total: int}, draft: array{commuteId: string, stepsDone: int, stepsTotal: int, missing: list<string>, legs: list<array{leg: string, label: string|null, state: string}>}|null, trips: array{items: list<array{commuteId: string, label: string|null, daysLabel: string, legs: list<string>, seats: int, status: string, pausedFrom: string|null}>, total: int}, week: array{from: string, to: string, days: list<array{date: string, drives: list<array{tripId: string, date: string, leg: string, leaveAtLocal: string, destinationLabel: string|null, riders: int, seatsTaken: int, seatsTotal: int, card: array{tag: string, reason: string, steps: list<string>, stepIndex: int, stepLabel: ?string, priority: int, updatedAt: ?string}}>}>, total: int, noDrives: list<string>}, fee: array{soFarPiastres: int, projectedPiastres: int, dueAt: string, weekSoFarPiastres: int, weekFrom: string, weekTo: string, overdue: array{owedPiastres: int, lateFeePiastres: int, dueAt: string, stopsDrivingAt: string|null}|null}, ridersNeedTrip: array{items: list<array{id: string, riders: int, originLabel: string|null, destinationLabel: string|null, daysMask: int, firstDriveDate: string|null, going: array{arriveByLocal: string, riders: int}, wayBack: array{leaveAtLocal: string, riders: int}|null, free: array{fromLocal: string, toLocal: string, hours: int, nearLabel: string|null}|null, keepPerDrivePiastres: int}>, total: int}}
      */
     public static function aggregate(string $driverId): array
     {
@@ -130,6 +130,19 @@ final class DriverDrives
             ->where('driver_profile_id', $driverId)
             ->where('status', '!=', CommuteOfferStatus::Archived->value)
             ->with(['locations', 'schedule'])
+            ->select('commute_offers.*')
+            ->addSelect([
+                'first_arrive_by' => DB::table('commute_weekday_schedules')
+                    ->whereColumn('commute_weekday_schedules.commute_offer_id', 'commute_offers.id')
+                    ->orderBy('weekday_bit')
+                    ->select('promised_arrival_time')
+                    ->limit(1),
+                'first_leave_at' => DB::table('commute_weekday_schedules')
+                    ->whereColumn('commute_weekday_schedules.commute_offer_id', 'commute_offers.id')
+                    ->orderBy('weekday_bit')
+                    ->select('promised_departure_time')
+                    ->limit(1),
+            ])
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
@@ -155,25 +168,44 @@ final class DriverDrives
         $today = CarbonImmutable::now(self::TIMEZONE)->toDateString();
         $byId = $live->keyBy('id');
 
-        return ScheduledTrip::query()
+        $trips = ScheduledTrip::query()
             ->whereIn('commute_offer_id', $live->modelKeys())
             ->whereBetween('trip_date', [$from, $to])
             ->whereNotIn('status', [ScheduledTripStatus::Cancelled->value, ScheduledTripStatus::Expired->value])
             ->withCount(['bookings as riders_count' => fn ($query) => $query->whereIn('status', [BookingStatus::Confirmed->value, BookingStatus::Completed->value])])
+            ->addSelect([
+                'rider_names' => DB::table('bookings')
+                    ->join('users', 'users.id', '=', 'bookings.passenger_user_id')
+                    ->whereColumn('bookings.scheduled_trip_id', 'scheduled_trips.id')
+                    ->whereIn('bookings.status', [BookingStatus::Confirmed->value, BookingStatus::Completed->value])
+                    ->selectRaw("GROUP_CONCAT(users.public_first_name ORDER BY bookings.created_at, bookings.id SEPARATOR '\\n')"),
+                'finished_at' => DB::table('trip_sessions')
+                    ->whereColumn('trip_sessions.scheduled_trip_id', 'scheduled_trips.id')
+                    ->whereNotNull('completed_at')
+                    ->select('completed_at')
+                    ->limit(1),
+            ])
             ->orderBy('departure_at')
             ->orderBy('id')
-            ->get()
+            ->get();
+
+        return $trips
             ->map(function (ScheduledTrip $trip) use ($byId, $today): array {
                 $commute = $byId->get($trip->commute_offer_id);
                 $date = $trip->trip_date->toDateString();
+                $done = $trip->getAttribute('finished_at');
+                $names = $trip->getAttribute('rider_names');
 
                 return [
                     'tripId' => (string) $trip->id,
+                    'commuteId' => (string) $trip->commute_offer_id,
                     'date' => $date,
                     'leg' => $commute?->direction === CommuteDirection::Return ? 'return' : 'going',
                     'leaveAtLocal' => $trip->departure_local->format('Y-m-d H:i:s'),
                     'destinationLabel' => LocalisedLabel::location($commute?->locations->firstWhere('type', CommuteLocationType::Destination)),
                     'riders' => (int) $trip->riders_count,
+                    'riderNames' => self::names($names),
+                    'finishedAtLocal' => $done === null ? null : CarbonImmutable::parse((string) $done, 'UTC')->setTimezone(self::TIMEZONE)->format('Y-m-d H:i:s'),
                     'seatsTaken' => (int) $trip->seats_taken,
                     'seatsTotal' => (int) $trip->seats_total,
                     'card' => DriveCardState::forDriver($trip->status, $date === $today, $trip->updated_at)->toArray(),
@@ -209,6 +241,8 @@ final class DriverDrives
                 'seat_requests.commitment',
                 'seat_requests.requested_days_mask',
                 'seat_requests.fit_level',
+                'seat_requests.route_impact',
+                'seat_requests.requested_pickup_label',
                 'users.public_first_name',
                 'commute_offers.direction',
                 'scheduled_trips.trip_date',
@@ -225,6 +259,8 @@ final class DriverDrives
                     ? DaysLabel::ofDate(CarbonImmutable::parse($row->trip_date))
                     : DaysLabel::ofMask((int) $row->requested_days_mask),
                 'fit' => $row->fit_level ?? 'costs',
+                'addedMinutes' => ($row->fit_level ?? 'costs') === 'fits' ? 0 : self::addedMinutes($row->route_impact),
+                'pickupLabel' => $row->requested_pickup_label,
             ])->values()->all(),
             'waitingList' => $counts['waitingList'],
         ];
@@ -292,6 +328,7 @@ final class DriverDrives
                     'daysLabel' => DaysLabel::ofMask((int) ($commute->schedule?->days_mask ?? 0)),
                     'legs' => $commute->direction === CommuteDirection::Return ? ['return'] : array_values(array_filter(['going', $return === null ? null : 'return'])),
                     'seats' => (int) $commute->seats_total,
+                    ...self::times($commute),
                     'status' => self::tripStatus($commute),
                     'pausedFrom' => $commute->paused_from?->toDateString(),
                 ];
@@ -299,6 +336,27 @@ final class DriverDrives
             ->values();
 
         return ['items' => $items->take(self::SHOWN)->all(), 'total' => $items->count()];
+    }
+
+    private static function addedMinutes(?string $impact): ?int
+    {
+        $minutes = $impact === null ? null : (json_decode($impact, true)['addedMinutes'] ?? null);
+
+        return $minutes === null ? null : (int) $minutes;
+    }
+
+    /**
+     * @return array{arriveByLocal: string|null, leaveAtLocal: string|null}
+     */
+    private static function times(CommuteOffer $commute): array
+    {
+        $arrive = $commute->getAttribute('first_arrive_by');
+        $leave = $commute->getAttribute('first_leave_at') ?? $commute->schedule?->departure_time;
+
+        return [
+            'arriveByLocal' => $commute->direction === CommuteDirection::Return || $arrive === null ? null : substr((string) $arrive, 0, 5),
+            'leaveAtLocal' => $leave === null ? null : substr((string) $leave, 0, 5),
+        ];
     }
 
     public static function tripStatus(CommuteOffer $commute): string
@@ -317,24 +375,33 @@ final class DriverDrives
     }
 
     /**
-     * @return array{soFarPiastres: int, projectedPiastres: int, dueAt: string}
+     * @return array{soFarPiastres: int, projectedPiastres: int, dueAt: string, weekSoFarPiastres: int, weekFrom: string, weekTo: string, overdue: array{owedPiastres: int, lateFeePiastres: int, dueAt: string, stopsDrivingAt: string|null}|null}
      */
     private static function fee(string $driverId): array
     {
         $balance = max(0, DebtLedger::balanceOf($driverId, DebtSide::Driver));
         $current = SettlementWeek::current();
         $dueAt = SettlementWeek::dueAt($current);
+        $overdue = null;
 
-        if ($balance > 0) {
-            $thisWeek = (int) DB::table('debt_entries')
-                ->where('user_id', $driverId)
-                ->where('side', DebtSide::Driver->value)
-                ->where('amount_piastres', '>', 0)
-                ->where('week_of', '>=', $current)
-                ->sum('amount_piastres');
+        $thisWeek = (int) DB::table('debt_entries')
+            ->where('user_id', $driverId)
+            ->where('side', DebtSide::Driver->value)
+            ->where('amount_piastres', '>', 0)
+            ->where('week_of', '>=', $current)
+            ->sum('amount_piastres');
 
-            if ($balance > $thisWeek) {
-                $dueAt = DebtStanding::of($driverId, DebtSide::Driver)->dueAt();
+        if ($balance > $thisWeek) {
+            $standing = DebtStanding::of($driverId, DebtSide::Driver);
+            $dueAt = $standing->dueAt();
+
+            if ($standing->overduePiastres > 0) {
+                $overdue = [
+                    'owedPiastres' => $standing->overduePiastres,
+                    'lateFeePiastres' => $standing->lateFeePiastres,
+                    'dueAt' => $dueAt->utc()->toIso8601String(),
+                    'stopsDrivingAt' => $standing->stopsDrivingAt()?->utc()->toIso8601String(),
+                ];
             }
         }
 
@@ -342,7 +409,25 @@ final class DriverDrives
             'soFarPiastres' => $balance,
             'projectedPiastres' => $balance + DriverFeeWeek::of($driverId)->upcomingPiastres,
             'dueAt' => $dueAt->utc()->toIso8601String(),
+            'weekSoFarPiastres' => $thisWeek,
+            'weekFrom' => $current,
+            'weekTo' => CarbonImmutable::parse($current, SettlementWeek::TIMEZONE)->addDays(6)->toDateString(),
+            'overdue' => $overdue,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function names(mixed $names): array
+    {
+        $list = [];
+
+        foreach ($names === null || $names === '' ? [] : explode("\n", (string) $names) as $name) {
+            $list[] = (string) $name;
+        }
+
+        return $list;
     }
 
     private static function hasRoute(CommuteOffer $commute): bool

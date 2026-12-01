@@ -106,6 +106,8 @@ it('lists the switched-on payment methods in order, filled with the amount owed 
             'openUrl' => null,
             'ussd' => '*9*7*01099998888*51#',
         ])
+        ->and($debt['paymentMethods'][0]['instructionsIos'])->toBeNull()
+        ->and($debt['paymentMethods'][1]['instructionsIos'])->toContain('01099998888')->toContain('Vodafone Cash app')
         ->and($debt['paymentMethods'][1])->not->toHaveKey('feePiastres');
 
     FeePaymentMethod::query()->where('key', 'vodafone_cash')->update(['position' => 0]);

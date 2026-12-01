@@ -26,7 +26,7 @@ final readonly class AutoSubmitDriverApplicationAction
 
         if ($profile === null
             || ! DriverApplicationState::isSubmittable($profile->status)
-            || ! $profile->hasValidLicence()) {
+            || ($profile->licence_expiry !== null && ! $profile->hasValidLicence())) {
             return null;
         }
 

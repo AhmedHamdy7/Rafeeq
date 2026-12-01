@@ -2,6 +2,10 @@
 
 return [
 
+    'checklist' => [
+        'until' => 'Until :date',
+    ],
+
     /*
      * Shown on the "Become a Driver" screen when a requirement is not met.
      * Chapter 3 §2: explain exactly why, and offer the next step. Each of

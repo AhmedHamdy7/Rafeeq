@@ -30,7 +30,7 @@ it('opens an application in draft and reports what is missing', function () {
         ->getJson('/api/v1/driver/application')->assertOk()->json('data');
 
     expect($application['status'])->toBe('DRAFT')
-        ->and($application['missing'])->toContain('national_id', 'licence_number', 'vehicle')
+        ->and($application['missing'])->toContain('vehicle')
         ->and($application['hasNationalId'])->toBeFalse();
 });
 

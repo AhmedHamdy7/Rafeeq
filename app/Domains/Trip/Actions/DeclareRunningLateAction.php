@@ -13,6 +13,7 @@ use App\Domains\Notification\Support\Notifier;
 use App\Domains\Reliability\Enums\ReliabilityEventCause;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
 use App\Domains\Reliability\Models\ReliabilityEvent;
+use App\Domains\Reliability\Support\LateDrive;
 use App\Domains\Reliability\Support\ReliabilityLedger;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
@@ -121,6 +122,7 @@ final readonly class DeclareRunningLateAction
             scheduledTripId: (string) $trip->getKey(),
             commuteOfferId: (string) $trip->commute_offer_id,
             cause: ReliabilityEventCause::LateDeclared,
+            details: LateDrive::details($trip, (int) $trip->running_late_minutes),
         );
     }
 

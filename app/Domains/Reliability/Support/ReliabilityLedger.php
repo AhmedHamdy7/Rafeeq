@@ -77,6 +77,7 @@ final class ReliabilityLedger
         ?ReliabilityEventCause $cause = null,
         ?string $cancelReason = null,
         ?string $groupId = null,
+        array $details = [],
     ): ?ReliabilityEvent {
         if ($booking !== null && self::alreadyRecorded($userId, $kind, (string) $booking->getKey())) {
             return null;
@@ -84,9 +85,12 @@ final class ReliabilityLedger
 
         $occurredAt ??= CarbonImmutable::now();
 
-        $weight = $kind->weight(
-            $kind->dependsOnNotice() ? self::hoursNotice($occurredAt, $booking, $scheduledTripId) : null,
-        );
+        $notice = $kind->dependsOnNotice() ? self::hoursNotice($occurredAt, $booking, $scheduledTripId) : null;
+        $weight = $kind->weight($notice);
+
+        if ($notice !== null) {
+            $details['noticeHours'] = (int) max(0, floor($notice));
+        }
 
         /*
          * A weight of nothing is recorded as nothing. The table gives some events no cost at all,
@@ -116,6 +120,7 @@ final class ReliabilityLedger
             'cause' => $cause?->value,
             'group_id' => $groupId ?? self::$groupId,
             'cancel_reason' => $cancelReason,
+            'details' => $details === [] ? null : $details,
         ])->save();
 
         return $event;

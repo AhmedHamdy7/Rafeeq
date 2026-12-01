@@ -84,6 +84,10 @@ final class NotificationController extends Controller
             foreach ($groups as $group) {
                 $rows[] = [
                     'key' => $group->value,
+                    'section' => [
+                        'key' => $group->section($role),
+                        'title' => (string) __("notification_groups.subsections.{$group->section($role)}"),
+                    ],
                     'label' => (string) __("notification_groups.groups.{$group->value}.label"),
                     'description' => (string) __("notification_groups.groups.{$group->value}.description"),
                     'locked' => $group->isLocked(),

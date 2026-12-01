@@ -364,6 +364,7 @@ final readonly class AcceptSeatOfferAction
                     Outbox::userChannel((string) $loser->seatRequest->passenger_user_id),
                     [
                         'offerId' => (string) $loserOfferId,
+                        'seatRequestId' => (string) $loser->seat_request_id,
                         'occurrenceId' => (string) $trip->getKey(),
                         // 🔴 Which kind of closure. Losing a race and the seat vanishing are
                         // different things to be told.

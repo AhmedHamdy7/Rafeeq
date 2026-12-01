@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Account;
 
 use App\Domains\Driver\Actions\AutoSubmitDriverApplicationAction;
+use App\Domains\Driver\Actions\DriverApplicationState;
+use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Identity\Enums\SecurityEventType;
 use App\Domains\Identity\Models\Organization;
 use App\Domains\Identity\Support\SecurityLog;
@@ -64,13 +66,23 @@ final class VerificationController extends Controller
         $details = PaperDetails::from($request->validated());
         PaperDetails::assertNotEnded($details['expiresAt'] ?? null);
 
+        $verificationType = $this->verificationType($type);
+
         $document = $action->execute(
             user: $request->user(),
-            type: $this->verificationType($type),
+            type: $verificationType,
             kind: $request->kind(),
             file: $request->file('file'),
             details: $details,
         );
+
+        if ($verificationType === VerificationType::DrivingLicence && isset($details['expiresAt'])) {
+            $profile = DriverProfile::query()->whereKey($request->user()->id)->first();
+
+            if ($profile !== null && DriverApplicationState::isEditable($profile->status)) {
+                $profile->forceFill(['licence_expiry' => $details['expiresAt']])->save();
+            }
+        }
 
         $autoSubmit->attempt($request->user());
 

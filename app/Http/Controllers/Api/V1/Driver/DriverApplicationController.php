@@ -91,7 +91,7 @@ final class DriverApplicationController extends Controller
             profile: $this->application($request),
             nationalId: $request->validated('nationalId'),
             licenceNumber: $request->validated('licenceNumber'),
-            licenceExpiry: CarbonImmutable::parse($request->validated('licenceExpiry')),
+            licenceExpiry: $request->validated('licenceExpiry') === null ? null : CarbonImmutable::parse($request->validated('licenceExpiry')),
         );
         $profile = $autoSubmit->attempt($request->user()) ?? $profile;
 

@@ -458,13 +458,7 @@ final class CommuteController extends Controller
 
         $metres = $offer->route_distance_meters ?? $this->measureRoute($offer, $geo)->distance->metres;
 
-        if ($offer->vehicle === null) {
-            throw DomainException::of(ErrorCode::CommuteIncomplete, fields: [
-                'missing' => ['vehicle'],
-            ]);
-        }
-
-        if ($offer->vehicle->approved_seats === null) {
+        if ($offer->vehicle !== null && $offer->vehicle->approved_seats === null) {
             // The price is divided by the approved seats; a car nobody has reviewed has none.
             throw DomainException::of(ErrorCode::VehicleSeatsNotApproved, fields: [
                 'vehicleId' => [$offer->vehicle->getKey()],
@@ -484,8 +478,8 @@ final class CommuteController extends Controller
             // The route length the price was computed from.
             'distanceKm' => round($quote->routeDistanceMeters / 1000, 1),
             // The car's review, which the price depends on.
-            'tier' => $quote->tier->value,
-            'approvedSeats' => (int) $quote->approvedSeats,
+            'tier' => $offer->vehicle === null ? null : $quote->tier->value,
+            'approvedSeats' => $offer->vehicle === null ? null : (int) $quote->approvedSeats,
         ]);
     }
 
@@ -581,7 +575,6 @@ final class CommuteController extends Controller
 
         return ApiResponse::success([
             ...RoadDemand::for($offer),
-            'demandCount' => RoadDemand::count($offer),
         ]);
     }
 

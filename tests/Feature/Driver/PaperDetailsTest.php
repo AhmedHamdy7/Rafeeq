@@ -147,7 +147,7 @@ it('sends every renewal to a person, who keeps him driving until the old date', 
 it('makes the plate the reviewer approves the plate riders see', function (array $corrections, string $expected) {
     applicantWithCarLicence(['plate' => 'ن ص ر 1234']);
 
-    expect(Vehicle::query()->sole()->plate_number)->toBe('ABC 1235');
+    expect(Vehicle::query()->sole()->plate_number)->toBe('ن ص ر 1234');
 
     approveApplicant($corrections);
 
@@ -173,14 +173,14 @@ it('applies what the reviewer corrects to the car and its licence', function () 
 it('approves nothing when the plate belongs to another car', function () {
     applicantWithCarLicence(['plate' => 'ن ص ر 1234']);
     $mine = Vehicle::query()->sole();
-    Vehicle::factory()->create(['plate_number' => 'ن ص ر 1234', 'plate_normalized' => 'نصر1234']);
+    Vehicle::factory()->create(['plate_number' => 'ن ص ر 9999', 'plate_normalized' => 'نصر9999']);
     $reviewer = AdminUser::factory()->create();
     app(ReviewVehicleAction::class)->execute($mine, $reviewer, 3, VehicleTier::Standard, true);
 
-    expect(fn () => app(ReviewDriverApplicationAction::class)->approve($mine->driverProfile, $reviewer))
+    expect(fn () => app(ReviewDriverApplicationAction::class)->approve($mine->driverProfile, $reviewer, [$mine->id => ['plate' => 'ن ص ر 9999']]))
         ->toThrow(DomainException::class)
         ->and($mine->driverProfile->fresh()->status)->toBe(DriverProfileStatus::PendingReview)
-        ->and($mine->fresh()->plate_number)->toBe('ABC 1235');
+        ->and($mine->fresh()->plate_number)->toBe('ن ص ر 1234');
 });
 
 it('tells him what the licence seats and what he offers, and lets him raise it once approved (D-08)', function () {

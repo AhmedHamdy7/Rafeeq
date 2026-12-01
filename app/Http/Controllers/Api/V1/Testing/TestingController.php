@@ -94,7 +94,7 @@ final class TestingController extends Controller
         $profile->refresh();
 
         if ($profile->status !== DriverProfileStatus::Approved) {
-            $drivers->approve($profile, $reviewer);
+            $drivers->approve($profile, $reviewer, licenceEndsOn: $profile->licence_expiry === null ? CarbonImmutable::now()->addYears(3)->startOfDay() : null);
         }
 
         return ApiResponse::success([

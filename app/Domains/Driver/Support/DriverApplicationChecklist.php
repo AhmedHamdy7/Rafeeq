@@ -41,18 +41,6 @@ final class DriverApplicationChecklist
             }
         }
 
-        if ($profile->national_id_hash === null) {
-            $missing[] = 'national_id';
-        }
-
-        if ($profile->licence_number_hash === null) {
-            $missing[] = 'licence_number';
-        }
-
-        if ($profile->licence_expiry === null) {
-            $missing[] = 'licence_expiry';
-        }
-
         foreach (self::missingLicenceDocuments($profile) as $kind) {
             $missing[] = $kind;
         }

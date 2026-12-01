@@ -49,6 +49,12 @@ final class PassengerHomeCards
                     'dateLocal' => isset($journey['departureLocal']) ? substr((string) $journey['departureLocal'], 0, 10) : null,
                     'pickupLocal' => isset($journey['pickup']['local']) ? substr((string) $journey['pickup']['local'], 11, 5) : null,
                     'pickupLabel' => $journey['pickup']['label'] ?? null,
+                    'daysMask' => isset($journey['daysMask']) ? (int) $journey['daysMask'] : null,
+                    'direction' => $journey['direction'] ?? null,
+                    'pickupEtaAt' => $journey['live']['pickupEtaAt'] ?? null,
+                    'alternativesCount' => $journey['alternativesCount'] ?? null,
+                    'waitedMinutes' => $journey['noShow']['waitedMinutes'] ?? null,
+                    'pausedFrom' => $journey['pausedFrom'] ?? null,
                 ]],
             );
         }
@@ -69,6 +75,12 @@ final class PassengerHomeCards
                     'dateLocal' => $departure?->setTimezone(self::TIMEZONE)->toDateString(),
                     'pickupLocal' => $departure?->setTimezone(self::TIMEZONE)->format('H:i'),
                     'pickupLabel' => $request->requested_pickup_label,
+                    'daysMask' => $request->requested_days_mask === null ? null : (int) $request->requested_days_mask,
+                    'direction' => $request->getAttribute('commute_direction'),
+                    'pickupEtaAt' => null,
+                    'alternativesCount' => null,
+                    'waitedMinutes' => null,
+                    'pausedFrom' => null,
                 ]],
             );
         }
@@ -88,6 +100,7 @@ final class PassengerHomeCards
                     'dateLocal' => $departure?->setTimezone(self::TIMEZONE)->toDateString(),
                     'pickupLocal' => $departure?->setTimezone(self::TIMEZONE)->format('H:i'),
                     'pickupLabel' => null,
+                    'seatRequestId' => (string) $offer->id,
                 ]],
             );
         }
@@ -140,6 +153,7 @@ final class PassengerHomeCards
             ->get([
                 'seat_requests.*',
                 'drivers.public_first_name as driver_first_name',
+                'commute_offers.direction as commute_direction',
                 'scheduled_trips.departure_at as trip_departure_at',
                 'offers.id as offer_id',
                 'offers.source as offer_source',

@@ -28,27 +28,27 @@ final class StoreVehicleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'make' => ['required', 'string', 'max:50'],
-            'model' => ['required', 'string', 'max:50'],
+            'make' => ['nullable', 'string', 'max:50'],
+            'model' => ['nullable', 'string', 'max:50'],
 
             // Model year. Cars older than the platform minimum are not
             // accepted.
             'year' => [
-                'required', 'integer',
+                'nullable', 'integer',
                 'min:'.config('rafeeq.driver.vehicle_minimum_year'),
                 'max:'.(now()->year + 1),
             ],
 
-            'colour' => ['required', 'string', 'max:30'],
+            'colour' => ['nullable', 'string', 'max:30'],
 
             // The plate exactly as it appears. Spaces and letter case do not
             // matter; the same plate cannot be registered twice on Rafeeq.
-            'plateNumber' => ['required', 'string', 'max:20'],
+            'plateNumber' => ['nullable', 'string', 'max:20'],
 
             // TOTAL seats including the driver's. Bookable seats are always
             // one fewer.
             'seats' => [
-                'required', 'integer',
+                'nullable', 'integer',
                 'min:'.config('rafeeq.driver.vehicle_minimum_seats'),
                 'max:'.config('rafeeq.driver.vehicle_maximum_seats'),
             ],

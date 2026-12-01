@@ -14,6 +14,7 @@ use App\Domains\Commute\Support\RouteSettings;
 use App\Domains\Geo\Contracts\GeoQueryEngine;
 use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Matching\Support\PassengerStanding;
+use App\Domains\Matching\Support\ReturnCounts;
 use App\Domains\Matching\Support\TripPage;
 use App\Domains\Matching\Support\TripPageSnapshot;
 use App\Domains\Rating\Models\Rating;
@@ -141,6 +142,8 @@ final class PassengerCommuteResource extends JsonResource
             'days' => TripPage::days($offer, $this->upcoming),
             'instantBook' => TripPage::instantBook($offer, $request->user()),
             'linkedReturn' => $this->linkedReturn(),
+            // "· 3 rides back": days of that way back she can still book in the next week.
+            'returnCount' => ReturnCounts::for([(string) $this->id])[(string) $this->id] ?? 0,
             'pickup' => TripPage::pickup(
                 $geo,
                 $offer,

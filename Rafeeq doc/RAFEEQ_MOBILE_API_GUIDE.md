@@ -452,8 +452,8 @@ quarter of an hour.
    → 200  greeting · verification banner · nextJourney · topMatches · savedSearches
 
 7  GET /search/commutes?origin[lat]=..&origin[lng]=..&destination[lat]=..&
-                        destination[lng]=..&daysMask=62&arrivalWindowStart=06:45:00&
-                        arrivalWindowEnd=08:00:00&maxWalkMinutes=15&maxDetourMinutes=15
+                        destination[lng]=..&daysMask=62&arriveBy=08:00&
+                        maxWalkMinutes=15&maxDetourMinutes=15
    → 200  a ranked list; each row has commuteId, score + its breakdown, driver summary, vehicle
 
 8  POST /commutes/{commute}/pickup-preview   { lat, lng }
@@ -1464,10 +1464,19 @@ and `photo` (`{state: pending|approved|rejected, rejectionReason, url}` or `null
 #### `GET /account/record` — signed-in
 
 Her record (P-38), ETag/`304`: `{onTimeRate, window: 90, counts {rides, lateCancels, missedPickups,
-lateAtPickup}, recent[] {id, date, kind, detail, status: counted|waived|removed|disputable, disputeBy},
-ladder {priceExamplePiastres, steps[] {ordinal, kind: warning|fee, feePiastres}}}`. `ladder` prices the
-missed-pickup steps on her last ride ("on an EGP 85 ride"); `priceExamplePiastres` is `null` before her
-first ride. Dispute an item with `POST /account/warnings/{warning}/dispute` before `disputeBy`.
+lateAtPickup}, recent[] {id, date, kind, detail, status: counted|waived|removed|disputable, disputeBy,
+hoursBefore, ordinal, driverFirstName, reason}, ladders {lateCancel, missedPickup, lateBoarding}}`.
+
+- `hoursBefore` (int or `null`): on a late cancel, how many whole hours before the pickup she cancelled ("6 h before
+  pickup"). `null` on other kinds.
+- `ordinal` (int or `null`): which one of its kind this was in the current 90-day run ("your 1st in 90 days").
+- `driverFirstName` (or `null`): the driver of that ride ("Nour filled the seat").
+- `reason` (or `null`): why a `waived` or `removed` item stopped counting. `seat_refilled` (another rider took the
+  seat), `trip_cancelled` (the day did not run), `overturned` (staff upheld her appeal) or `refunded` (overturned
+  and the ride money returned). `null` on `counted` and `disputable` items.
+- `ladders` replaces `ladder` (owner, 2026-11-30): one per kind, each `{priceExamplePiastres, steps[] {ordinal,
+  kind: warning|fee, feePiastres}}` (five steps), priced on her last ride ("on an EGP 85 ride").
+  `priceExamplePiastres` is `null` before her first ride. Dispute an item with `POST /account/warnings/{warning}/dispute` before `disputeBy`.
 
 #### `GET` · `POST` · `DELETE /account/photo` — signed-in
 
@@ -1508,6 +1517,8 @@ she has to be able to read it, and the reasons, **before** a review rather than 
 | `cause` | Why a driver event happened: `cancelled_booking` · `replacement` (she took a replacement offer's passenger instead) · `cancelled_day` · `pause` · `commute_deleted` · `vehicle_replaced` · `active_trip_cancelled`. `null` on lateness and no-show events and on events recorded before 2026-11-14. |
 | `groupId` | Shared by every event of **one act** — one pause, one vehicle replacement, one cancelled day, one stopped trip. Group rows on it to show "Paused commute · 5 bookings canceled". `null` on single events and older ones. |
 | `cancelReason` | `breakdown` · `accident` · `emergency` · `other` — what she gave on `POST /trips/{trip}/cancel-active`. `null` elsewhere. |
+| `minutesLate` · `stopLabel` | Set on `DRIVER_LATE`, `null` on every other kind: how many minutes late he was and the pickup it was measured at ("12 min late · By GPS at Rehab Gate 2"). `stopLabel` is `null` when the run had no pickup label; both are `null` on events recorded before 2026-12-05. |
+| `noticeHours` | Set on the cancel kinds, `null` on the others (`DRIVER_CANCELLED_BOOKING` · `DRIVER_CANCELLED_DAY` · `DRIVER_DISPLACED_PASSENGER` · `PASSENGER_CANCELLED_LATE`): whole hours between the cancel and the departure ("Told riders 34 h before"). `null` on events recorded before 2026-12-05. |
 | `person` | `{ userId, publicFirstName }` of the passenger concerned, on driver events with a booking. First name only (SAFE-18). `null` on passenger events. |
 | `appeal` | `null`, or the **latest** appeal: `{ id, round (1|2), status: pending|approved|declined, appealedAt, decidedAt, declineReasonCode }`. `declineReasonCode` is a fixed list you translate: `not_enough_evidence` · `evidence_does_not_match` · `within_member_control` · `other`. |
 | `canAppeal` · `appealRefusal` | Whether she may file now, and if not, why: `ALREADY_APPEALED` (one is pending) · `ALREADY_REVERSED` · `NO_APPEALS_LEFT` · `APPEAL_WINDOW_CLOSED` · `NEW_EVIDENCE_REQUIRED`. |
@@ -1829,7 +1840,10 @@ on purpose: it is the screen that explains what is missing.
 **Four items in any order (D-07).** `groups[]` is the D1.4 list: `id_selfie` (parts `government_id`, `selfie`),
 `driving_licence`, `car_licence` (part `vehicle_registration`) and `car_photos` (parts `front` · `back` · `inside` ·
 `plate`, uploaded with `POST /driver/vehicles/{vehicle}/documents` as `type` `car_photo_front` · `car_photo_back` ·
-`car_photo_inside` · `car_photo_plate`). Each `{key, state, parts[] {key, state}, editable, editableUntil, rejection}`;
+`car_photo_inside` · `car_photo_plate`). Each `{key, state, detail, parts[] {key, state}, editable, editableUntil, rejection}`;
+`detail` (localized, or `null` when nothing is known) is the line under the item (VAllDone): `driving_licence` "Until
+Mar 2029" from the licence end date; `car_licence` and `car_photos` the car's plate, else its make and model;
+`id_selfie` always `null`.
 `state` is `missing` · `added` · `checking` · `approved` · `action_needed` · `expired`. `editable` stays `true` until
 he submits (`editableUntil` is `null`: there is no deadline). The application **sends itself** when the last required
 item is added ("That's everything"); `expectedHours` (24) is how long the check takes. **All four car photos are
@@ -1898,7 +1912,7 @@ and the one that explains why her commutes stopped.
 | Field | Meaning |
 |---|---|
 | `licenceExpiresAt` / the licence item's `expiresAt` | The date on the approved licence. If the reviewer gave none, the date the driver typed. `null` until the licence is approved. |
-| `actionItem` | `{key, status, rejectionReason}` for the first item that needs the driver, so you do not have to read all five: `status` is `action_needed` or `expired`. `key` is an item key, car items included, or **`application`** only when the reviewer rejected the application as a whole. `null` when nothing is waiting, and for a suspended driver. |
+| `actionItem` | `{key, status, rejectionReason, side}` for the first item that needs the driver, so you do not have to read all five: `status` is `action_needed` or `expired`. `key` is an item key, car items included, or **`application`** only when the reviewer rejected the application as a whole. `null` when nothing is waiting, and for a suspended driver. `side` is the photo side the reviewer named (`front` · `back`), or `null`. |
 | `suspensionReason` | One sentence for a suspended driver, written by staff. `null` otherwise. |
 
 `completed` reads 4 for an approved driver with all four photos, and 3 when one document has expired.
@@ -1935,27 +1949,34 @@ missing, so gating it would leave them with a refusal and no explanation.
 
 #### `PUT /driver/application/licence` — active, profile complete
 
-**Request:** `nationalId` (14 digits), `licenceNumber`, `licenceExpiry` (must be in the future).
+**Request:** `nationalId` (14 digits), `licenceNumber`, `licenceExpiry` (must be in the future). **Every field is
+optional** (owner, 2026-11-29): send what he typed, nothing for what he left empty; the reviewer fills the rest in
+from the photo. A field you leave out keeps its value. The licence end date also arrives as `expiresAt` on the
+licence photo (`POST /account/verifications/driving_licence/documents`), which sets `licenceExpiry` the same way.
 
 #### `POST /driver/application/submit` — active, profile complete
 
 🔴 **The app no longer needs to call this (D-0047).** The application goes to review by itself when the last missing item, car photos included, arrives: on `POST /account/verifications/{type}/documents`, `POST /account/verifications/{type}/submit`, `POST /driver/application`, `PUT /driver/application/licence`, `POST /driver/vehicles`, `PATCH /driver/vehicles/{vehicle}` and `POST /driver/vehicles/{vehicle}/documents`. An ID or selfie that was uploaded but not sent goes to review with it. Read the result from `GET /driver/verification` (`overall: under_review`). The endpoint still works, is idempotent, and is the way to get the reason when a complete application stays a draft (for example an expired licence).
 
 `422 DRIVER_APPLICATION_INCOMPLETE` lists what is missing in `error.fields.missing`: any of
-`government_id` · `selfie` (not yet submitted) · `national_id` · `licence_number` · `licence_expiry` ·
-`licence_front` · `licence_back` · `vehicle` · `vehicle_registration` (no registration at all) ·
+`government_id` · `selfie` (not yet submitted) · `licence_front` · `licence_back` · `vehicle` · `vehicle_registration` (no registration at all) ·
 `registration_front` / `registration_back` (one side sent, this one missing) ·
 `car_photo_front` / `car_photo_back` / `car_photo_inside` / `car_photo_plate` · `vehicle_registration` /
 `vehicle_details` (a reviewer rejected it and it has not been replaced). **Never** `insurance` or
-`inspection` (F2-15).
+`inspection` (F2-15). The typed details (national ID, licence number, licence end date, the car's make, model,
+year, colour, plate and seats) are **never** missing: they are optional, and the reviewer fills any left empty
+(owner, 2026-11-29). A licence end date he did give that has passed, or is too close, still keeps it a draft.
 
 #### `GET` / `POST /driver/vehicles` · `PATCH /driver/vehicles/{vehicle}` — active, profile complete
 
 **POST/PATCH request:** `make`, `model`, `year`, `colour`, `plateNumber`, `seats`,
 `transmission`, `fuelType`, `hasAc`.
 
-Required on POST: `make`, `model`, `year`, `colour`, `plateNumber`, `seats`. `make` and `model` are
-two fields — split "Kia Sportage" before sending; an empty `model` is a `422`. `transmission`,
+**Every field is optional on POST** (owner, 2026-11-29): `POST /driver/vehicles` with `{}` creates his draft car,
+so the car licence and photos can be uploaded to it before anything is typed. What he types with the car licence
+(`make`, `model`, `colour`, `seats`, `plate`) and with the plate photo (`plate`) fills the draft car, and the reviewer
+completes or corrects every field at the review. `seats` stays `null` until he types it or the reviewer sets
+`approvedSeats`. `make` and `model` are two fields — split "Kia Sportage" before sending. `transmission`,
 `fuelType` and `hasAc` are optional. Seat belts are **not** a field: the reviewer checks them and
 sets `approvedSeats` (PROF-25).
 
@@ -2056,7 +2077,10 @@ move made to her.
 **Request:** `type`, `file`, and optionally what he typed from the paper (D-08): `expiresAt` (`YYYY-MM-DD`, its end
 date), and for the car licence (`registration`, `registration_front`, `registration_back`) `make`, `model`, `colour`,
 `seats` (1–60, as printed on the licence) and `plate` (up to 20 characters; Arabic digits are stored as Latin). Send
-each value with either side; where both sides carry one, the front's wins. The car fields are ignored on other types.
+each value with either side; where both sides carry one, the front's wins. On a car that is not approved yet they
+also fill the car itself (seats only within 2–8). `car_photo_plate` takes an optional `plate` too, which sets the
+car's plate (VCarPlateCheck). A plate another car already has answers `409 DRIVER_DUPLICATE_DETECTED`. The car
+fields are ignored on other types.
 An `expiresAt` of today or earlier answers `422 DOCUMENT_EXPIRED` with `fields.expiredOn`. On a renewal the old end
 date stays until the reviewer approves the new one.
 
@@ -2156,19 +2180,18 @@ commute it needs a verified identity (`403 VERIFICATION_REQUIRED`) and **applies
 from now on, never to a day somebody already booked.** Route and schedule lock once published
 (`COMMUTE_NOT_EDITABLE`, 409).
 
-`rules` is a map of key to boolean, and sending it replaces the whole set. Offer the five keys in
-`preferences[]` of `GET /commutes/options`:
+`rules` is `{whoCanRide, noSmoking, acOn, quiet, smallBags}`, sent and answered with the same keys. Each key you
+send changes only that rule; keys you leave out keep their value:
 
-| Key | Chip |
-|---|---|
-| `nonsmoking` | No smoking |
-| `quiet` | Quiet ride |
-| `ac` | AC |
-| `nofood` | No food |
-| `music` | Music on |
+| Key | Type | Chip |
+|---|---|---|
+| `whoCanRide` | `everyone` · `women_only` | Who can ride |
+| `noSmoking` | bool | No smoking |
+| `acOn` | bool | AC on |
+| `quiet` | bool | Quiet ride |
+| `smallBags` | bool | Small bags only |
 
-`luggage` and `front` are accepted and hidden in the beta (PROF-32). Any other key answers
-`422 VALIDATION_FAILED`.
+Any other key answers `422 VALIDATION_FAILED`.
 
 #### `PUT /commutes/{commute}/route` — active, profile complete
 
@@ -2273,7 +2296,7 @@ Replaces the old `price-suggestion` slider.
 | `feePiastres` | The YuGo fee taken out of each seat (D-03): `seatPricePiastres − keepPiastres`. |
 | `commission` | `{percent, minPiastres}` the price was computed with ("YuGo fee 20%"). |
 | `distanceKm` | The road length the price was computed from, one decimal. |
-| `tier` · `approvedSeats` | The car review the price depends on. |
+| `tier` · `approvedSeats` | The car review the price depends on; `null` while the draft has no car. |
 
 **The formula (D-03, 2026-11-28):** the **seat price** comes from the road (km rate × km ÷ seats, at least 3), rounded
 **up** to the next whole pound. The fee is taken out of it: `fee = max(round(rate × seat), minimum)` (20%, EGP 8) and
@@ -2281,8 +2304,9 @@ Replaces the old `price-suggestion` slider.
 generated with: a rate or rounding change reaches **only days generated after it** (up to 30 days ahead), so a
 commute's existing days keep their old price until the horizon reaches new ones.
 
-`COMMUTE_INCOMPLETE` (422) with `error.fields.missing` (`route` or `vehicle`) when either isn't there
-yet. `VEHICLE_SEATS_NOT_APPROVED` (409) while the car has not been reviewed — nothing for the driver to
+A draft with **no car yet** is priced from its own road with no car (D3When, "Seat EGP 85 · You keep EGP 68"):
+the same fields, with `tier` and `approvedSeats` `null`. `COMMUTE_INCOMPLETE` (422) with `error.fields.missing`
+(`route`) when the draft has no route yet. `VEHICLE_SEATS_NOT_APPROVED` (409) while its car has not been reviewed — nothing for the driver to
 fix, he waits for the review. The form carries on without a price; publishing is what's refused.
 
 #### `GET /commutes/{commute}/road-pickups` — active, profile complete
@@ -2525,7 +2549,7 @@ pickupLabel, pickupEtaLocal (HH:MM), daysMask (her weekdays on a recurring seat,
 **The linked commute on a driver day.** Day rows the driver reads (`GET /driver/trips`, `GET
 /driver/home` `nextRun` and `laterThisWeek[]`, and `upcomingTrips[]` on his own `GET /commutes/{commute}`)
 carry **`linkedCommute`**: `{id, direction, status, tripId, departureLocal, promisedArrivalLocal,
-estimatedArrivalLocal}` for the other commute of the pair in any live state (drafts too). The day
+estimatedArrivalLocal, completedAtLocal}` for the other commute of the pair in any live state (drafts too). `completedAtLocal` (`Y-m-d H:i:s`) is when that day's drive ended, or `null` until it has (H16 "Morning drive done · arrived 7:54 AM"). The day
 fields (`Y-m-d H:i:s`) are that commute's day on the **same date**, and all `null` when it doesn't run
 that date (or that day is cancelled). `linkedCommute` is `null` when the commute isn't linked.
 
@@ -2551,6 +2575,7 @@ above: both directions are archived with Undo, and the riders are told and freed
 | `direction` | `going` · `return`. |
 | `returnOfCommuteId`, `goingCommute` | On a Return linked by the one setup (D-05): the Going commute's id, and `{id, status, promisedArrivalLocal (HH:MM), daysMask}`. `null` on a Going or unlinked Return, and once either side is deleted. |
 | `returnCommute` | On a Going commute: its Return, `{id, status, departureLocal (HH:MM, the shared leave time or the next day's), daysMask}`, in any live state for the driver (drafts too). A passenger sees it only while the Return is `PUBLISHED`. |
+| `returnCount` | "· 3 rides back": how many days of that way back she can still book in the next 7 days (scheduled, a seat free). `0` when there is no linked way back. |
 | `vehicleId`, `seatsTotal` | `seatsTotal` is bookable seats, already excluding the driver. Both can be `null` on a draft. |
 | `seatPricePiastres`, `currency` | RAFEEQ's seat price; `currency` is always `EGP` today. `pricePerSeatPiastres` is a deprecated alias with the same value (DISCOVER-15). |
 | `maxDetourMinutes` / `maxWalkMinutes` | **RAFEEQ's** limits, the same on every commute (C-1, COM-31): two tiers (COM-40). On your way: point within 1.5 km, up to 10 min for her, up to 20 min for the whole trip. A bit far: within 3 km, 15 min and 30 min. `maxDetourMinutes` is the outer limit, 30. `detourTiers` on `GET /commutes/options` has every number. Read-only — sending either when creating or revising a commute is refused with `422`. |
@@ -2575,8 +2600,9 @@ above: both directions are archived with Undo, and the riders are told and freed
 
 #### `GET /search/commutes` — active, profile complete
 
-**Query:** `origin[lat,lng]`, `destination[lat,lng]`, `daysMask`, `arrivalWindowStart`,
-`arrivalWindowEnd` (`HH:MM:SS` or `HH:MM`), `maxWalkMinutes` (0–45, optional, default 10), `maxDetourMinutes` (0–45, optional, default 15),
+**Query:** `origin[lat,lng]`, `destination[lat,lng]`, `daysMask`, `arriveBy` (`HH:MM`, her own clock: a trip fits
+when its promised arrival that day is between this time minus 30 minutes and this time; leave it out for any time),
+`maxWalkMinutes` (0–45, optional, default 10), `maxDetourMinutes` (0–45, optional, default 15),
 `seatsNeeded`, `audiencePreference`, `womenOnly`, `flexibilityMinutes` (0–60),
 `wantsReturnTrip`, `rules[]`, `tier`, `minRating`. `womenOnly` and `wantsReturnTrip` take `true` /
 `false` or `1` / `0`. Optionally `origin[label]`, `origin[placeId]`,
@@ -2653,6 +2679,7 @@ that is not published, answers `404`. A women-only commute is shown to everybody
 | `days[]` | Each weekday `{weekday (sat … fri), state, nextDate}`: `seat` · `full` · `no_drive` ("Mon & Wed: Nour doesn't drive · Thu: full"). |
 | `instantBook` | P-12: `true` when the driver books riders who fit at once and **this** passenger qualifies (verified, rating ≥ 4.5 or none yet). Show "Books at once" and **Book now** for a pickup at one of the driver's stops. |
 | `linkedReturn` | Only when the driver linked an active way back: `{commuteId, leaveAtLocal, daysMask, pricePiastres, days[]}`; show the ride-back switch, **off** by default, and send `withReturn: true`. `null` → no switch. |
+| `returnCount` | "· 3 rides back": the same count as on a search result: days of the linked way back she can still book in the next 7 days. `0` without one. |
 | `pickup` | With `?pickupId=` (one of the driver's stops) and optional `?originLat=&originLng=`: `{stopId, label, walkMinutes, walkIsEstimate, pickupLocal}`, the pickup the search proposed. `null` otherwise. |
 | `reviews` | A-09: `{summary: {average, count, tags[]}, items[]}`, the latest 2 reviews in the shape of `GET /commutes/{commute}/reviews` (first names, `relativeDate`). |
 | `price` | `{pricePiastres}`. |
@@ -3095,8 +3122,10 @@ per route and date.
 
 One of her own requests, in the same shape as a row of `GET /seat-requests`. Anybody else's, or an
 unknown id, is `404 NOT_FOUND`. Use it to open a request from a notification. On a `REJECTED` or `EXPIRED`
-request it adds **`alternatives {count, aroundLocal, date}`**: other rides that day within an hour, for
-"2 other rides leave around 7:25 AM" (P-14, P-17). Lists never carry it.
+request **`alternatives`** is `{count, aroundLocal, date, earliestDepartureLocal, latestDepartureLocal}`: other rides
+that day within an hour, for "2 other rides leave around 7:10–7:30" (P-14, P-17). `earliestDepartureLocal` and
+`latestDepartureLocal` are `HH:MM`, `null` when `count` is 0. `alternatives` is `null` on every other status and in
+lists.
 
 #### `DELETE /seat-requests/{seatRequest}` — active, profile complete
 
@@ -3137,7 +3166,7 @@ list has meaning for:
 | `commuteStatus` · `commuteIntake` · `commuteOperation` · `commuteOperationReason` | The trip's state as on `GET /commutes/{commute}` (BC-11): `commuteStatus` `ACTIVE` · `ARCHIVED` (`DRAFT` never appears here), `commuteIntake` `OPEN` · `PAUSED_FOR_FEE` · `PAUSED_FOR_PAUSE`, `commuteOperation` `RUNNING` · `PAUSED` · `STOPPED`, and `commuteOperationReason` on a stopped one (`licence_expired`, `debt_unpaid`, …), otherwise `null`. A row whose operation is not `RUNNING` shows "Trip paused" and **Resume to accept** instead of Accept. |
 | `impact` | **`PENDING` rows only**, `null` otherwise, and `null` when no day remains: what accepting does to that day. See below. Also `null` when the route cannot be measured. |
 | `fit` | D-13: `{level, pickupIsYourStop, stopLabel, addedMinutes, arrivesOnTime, projectedArrivalLocal, lateMinutes, leg, dropoffLabel, stillLeaveAtLocal}`. `level` is `fits` (her pickup is one of his stops and her drop-off his stop or destination: 0 minutes, green) or `costs` (amber, with `addedMinutes`; `arrivesOnTime: false` and `lateMinutes` when she'd make him late). A way-back request has `leg: return`, `dropoffLabel` and `stillLeaveAtLocal` (`HH:MM`). 🔴 **When `impact` is `null`** (a decided row, or a route that cannot be measured), `arrivesOnTime`, `lateMinutes` and `projectedArrivalLocal` are `null`, and so is `addedMinutes` on `costs` (it stays `0` on `fits`): hide those figures, never read `null` as 0 minutes or on time. |
-| `rider` | `{firstName, rating, rides, onTimeRate, photoUrl}` (`photoUrl` is `null` until passenger photos, step 5). |
+| `rider` | `{firstName, rating, rides, onTimeRate, photoUrl, verified}` (`photoUrl` is `null` until passenger photos, step 5). `verified` is `true` once her government ID is approved (the tick after her name). |
 | `days[]` | `{date, state}`: `seat` · `last_seat` · `full`, for the one-ride date or the next date of each requested weekday. |
 | `suggestedStop` | `{stopId, label, walkMinutes, addedMinutes}` or `null`: the one-tap **Suggest {stop}** (D-13). Only his own stops; her walk ≤ `commute.suggest_max_walk_minutes` (10, walking directions); never a stop after her drop-off; sorted by minutes added for him, then her walk. Computed when she asks and stored. `null` when she already asked at his stop → the button reads "Suggest a pickup". |
 | `answerBy` · `requestGroupId` · `returnLeg` | As on her side. A both-ways request is one card: answer it with the group calls. |
@@ -4064,6 +4093,7 @@ What a decision moves:
 |---|---|
 | `id`, `commuteId`, `tripId` | `tripId` is set for a trial request. |
 | `status` | `PENDING` · `APPROVED` · `REJECTED` · `WAITLISTED` · `WITHDRAWN` · `EXPIRED` · `CLOSED_DATE_PASSED` · `COMMUTE_ARCHIVED` · `COUNTEROFFERED` · `COUNTEROFFER_DECLINED` · `ENDED`. `ENDED` means the approval outlived the membership it created — it frees the slot so the person can ask to rejoin. `EXPIRED` is now only an unanswered request on a moving car (3 minutes) or a day the driver called off; `CLOSED_DATE_PASSED` is a one-day request whose day went by; `COMMUTE_ARCHIVED` is a deleted commute. |
+| `bookingId` | On her own `APPROVED` request: the booking "See your ride" opens, the next upcoming confirmed ride it made. `null` otherwise, and once none is upcoming. |
 | `kind` | 🔴 `seat_request` · `waitlist_application` — what she is asking for (see "A full day" above). Branch on it in both apps. |
 | `hasOtherConfirmedCommute` | Only on `GET /driver/seat-requests`; absent elsewhere. |
 | `pickup` | `{lat, lng, label, source, suggestionId, estimatedAt, estimatedLocal}` — the point she chose; `source` is `driver_suggestion` · `custom_map` · `driver_counteroffer`. `estimated*` (DISCOVER-13): when the car should reach it on the day in view — **her own view only**, `null` in the driver's. |
@@ -5010,7 +5040,7 @@ they explain.
 |---|---|
 | `greetingName` | Their public first name. |
 | `unreadNotifications` | The bell badge: the same number as `GET /notifications` → `meta.unreadCount`, so Home is one request. |
-| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel}` (`{originLabel, destinationLabel}` on a `demand`); `stack` (P-20) is `null` unless two or more requests or offers are open: `{avatars[] {firstName, badge: accepted · needs_you · null}, counts {needsYou, waiting, accepted}, top}` (`top` is that card), so the stacked card needs no list call. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
+| `upNext` | **The one card Home shows under UP NEXT (A-02)**, or `null` when nothing waits: `{label, seeAllCount, homeCard}`. `label` is `today` when the card is a ride today or live, else `up_next`. `seeAllCount` is how many cards the See all list has (the shown one included). `homeCard` is `{kind, id, card, title, stack}`: `kind` `booking` · `seat_request` · `seat_offer` · `demand` (`change_proposal` and `unpaid_entry` come in later steps); `card` is 1.15's; `title` is `{driverFirstName, commitment, dateLocal, pickupLocal, pickupLabel, daysMask, direction, pickupEtaAt, alternativesCount, waitedMinutes, pausedFrom}` (`{originLabel, destinationLabel}` on a `demand`). `daysMask` is her booked or asked weekdays (`null` on one ride); `direction` `going` · `return`; `pickupEtaAt` the live pickup ETA (ISO, `null` unless live); on a booking `alternativesCount` is how many rides `GET /bookings/{booking}/alternatives` lists for her once it ended (the same list; `nextJourney.alternatives[]` shows its first two) ("No charge · 2 other rides"), `waitedMinutes` the driver's wait on a no-show and `pausedFrom` (`YYYY-MM-DD`) the first day of the driver's pause; all `null` on requests and offers; a seat offer's `title` also carries `seatRequestId`, the request behind it (Leave the list); `stack` (P-20) is `null` unless two or more requests or offers are open: `{avatars[] {firstName, badge: accepted · needs_you · null}, counts {needsYou, waiting, accepted}, top}` (`top` is that card), so the stacked card needs no list call. Order: a ride today or live → something that needs you → an answer not yet seen → the next booked ride → a waiting request → a watched route. |
 | `needsYouCount` | How many of her cards are `NEEDS_YOU`. |
 | `suspension` | `null` unless the account is on hold; then the same object as `GET /auth/me` → `user.suspension`, with **`activeTripId`**. A banned member (`permanent: true`) reaches Home only while a run of hers is under way: `activeTripId` is that trip, the Live trip keeps working, and once it ends Home answers `403 ACCOUNT_SUSPENDED` and the app opens the hold screen. Also on `GET /driver/home`. |
 | `ratingPrompt` | `null`, or `{bookingId, tripId, driverName, tripDate, pickupLocal, pickupLabel, reason, unusualKind}` (owner decision 2026-11-16). `pickupLocal` is her agreed pickup on that day, commute wall clock, `HH:mm`; `pickupLabel` her meeting point's label or `null`. `unusualKind` (only with `reason: unusual`, otherwise `null`): `dispute` · `report` · `late` · `ended_early`, the first that applies in that order. `reason`: `first_ride` (her first finished ride with that driver), `weekly` (at most once a week per driver, counted from the last prompt, dismissal or rating with that driver; a rating counts from the departure of the ride she rated, not the moment she pressed submit. A booked next commute never holds it back), `unusual` (the driver was more than 5 minutes late at her pickup, she left early, or a dispute or report was opened; asked at once). It stays until she rates that booking or calls **`POST /bookings/{booking}/rating-prompt/dismiss`** → `{dismissed: true}`; a dismissed booking never comes back. |
@@ -5031,6 +5061,7 @@ they explain.
 | `nextJourney.live.comingFromLabel` | The last stop the driver passed, or his start label (P-24): "Nour is coming from Rehab Gate 10". `null` once she is on board. |
 | `nextJourney.endedAt` | When it was cancelled / expired / she exited; `null` otherwise. With `cancellationFeePiastres` (`0` → "no fee to you" / "no penalty"). |
 | `nextJourney.alternatives[]` | Up to 2, **only** on `cancelled_by_driver` / `expired` / `exited`, else `[]`: `{commuteId, tripId, departureAt, departureLocal, originLabel, destinationLabel, seatsAvailable, driver{publicFirstName}}`. The first two of `GET /bookings/{booking}/alternatives` (refreshed every 5 min); suggestions, nothing booked. "Find Alternative" opens that endpoint for the full list. |
+| `nextJourney.alternativesCount` | How many rides `GET /bookings/{booking}/alternatives` lists, on the same states as `alternatives[]`; `null` otherwise. |
 | `nextJourney.sameCancellation` | `null`, or `{count, firstDate, lastDate}` when the driver cancelled **several of her days in one action** (for example, deleted the commute). The card is the **first** of those days and stands for all of them: show one notice ("Omar cancelled 12 days, 13 Nov – 2 Dec"); one `seen` clears them all. Dates are `YYYY-MM-DD`. |
 | `nextJourney.isSeen` | `false` until you call `POST /bookings/{booking}/seen`. **Call it once the ended or completed card has actually been on screen**, not when `/home` merely loads; the next `/home` then moves on. |
 | `nextJourney.completedAt` · `canRate` | F3P-11: when she was set down, and whether **Rate** shows (`false` once she rated or the window closed). Rating is `POST /bookings/{booking}/rating` (4.13). |
@@ -5058,7 +5089,7 @@ ETag/`304` as Home (1.14), at most 12 queries.
 | `requests` | `{stack, top, count}`: her requests and seat offers waiting for an answer or not yet seen (not the waiting lists). `stack` is Home's P-20 stack, `null` under two. `top` is the one card (the `homeCard` shape) when there is exactly one, else `null`. |
 | `waitingLists[]` | One row per trip whose waiting list she is on: `{commuteId, seatRequestId, driverFirstName, weekdays[] (sat…fri), card}`. `seatRequestId` is the first of her waiting requests on that trip. |
 | `watching[]` | Her watched routes, as on Home. |
-| `bookedThisWeek` | `{items[] {bookingId, date, time, driverFirstName, from, to}, total}`: her remaining booked rides up to Friday (the week is Sat → Fri, Cairo), at most 3, with `total` for "All · 8" (`GET /my-bookings?scope=upcoming`). |
+| `bookedThisWeek` | `{items[] {bookingId, date, time, driverFirstName, from, to, direction}, total}`: her remaining booked rides up to Friday (the week is Sat → Fri, Cairo), at most 3, with `total` for "All · 8" (`GET /my-bookings?scope=upcoming`). |
 | `needsYouCount` | The red dot on the Rides tab; equal to `GET /home` → `needsYouCount`. |
 
 #### `GET /driver/home` — signed-in
@@ -5071,12 +5102,12 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `greetingName` | |
 | `upNext` | **The one card Home shows (D-01)**, or `null`: `{label, seeAllCount, homeCard}`, the same wrapper as `GET /home`. `label` is the section heading: `now` · `today` · `needs_you` · `up_next` · `waiting` · `paused`. `homeCard.kind` is `drive` (a drive, or a trip that is a draft, paused or pausing), `seat_request` (then `homeCard.request` is the row of `pendingRequests.items`) or `account` (fee, papers, verification). Order: `drive_live` → `drive_today` → `fee_overdue` · `request_new` · `photo_retake` · `fee_due` (due within 48 h) · `paper_ending` · `setup_unfinished` · `verification_unfinished` · `trip_pausing` → `drive_next` → `verification_checking` · `open_no_request` · `trip_paused`. |
 | `needsYouCount` | How many of his cards are `NEEDS_YOU`. Also `0` on the empty payload. |
-| `upNext.details` | What the card needs to draw itself, by reason, or `null`: `draft` (setup unfinished: the `draft` of `GET /driver/drives` plus `demandRiders`), `verification {done, of, next, actionItem}`, `checking {expectedHours, demandCount}` (riders waiting for his trip while he is checked, D-10), `debt` (`owedPiastres, dueAt` or `overduePiastres, wasDueAt, lateFeePiastres`), `paper` (the paper ending soonest), `roadDemand` (`GET /commutes/{commute}/road-demand` without `demandCount`). |
+| `upNext.details` | What the card needs to draw itself, by reason, or `null`: `draft` (setup unfinished: the `draft` of `GET /driver/drives` plus `demandRiders`), `verification {done, of, next, actionItem, groups, trip}`, `checking {expectedHours, demandCount, trip}` (riders waiting for his trip while he is checked, D-10), `debt` (`owedPiastres, dueAt, ridersThisWeek, daysMask` or `overduePiastres, wasDueAt, lateFeePiastres, lateFeePercent, stopsAt`), `paper` (the paper ending soonest), `roadDemand` (`GET /commutes/{commute}/road-demand`, on `open_no_request`, and on `drive_next` / `drive_today` for the run's going trip). `trip` is `{commuteId, originLabel, destinationLabel, startDate}` for the trip waiting for his checks, or `null`. `ridersThisWeek` counts the riders booked on his drives this settlement week (Sat → Fri) and `daysMask` the weekdays he drives in it. `stopsAt` (ISO) is when driving stops if the overdue fee is still unpaid. |
 | `tripsRidersNeedCount` | How many trips riders need across Cairo ("No fixed trip? Trips riders need · 14", D-02). |
 | `commission` | `{percent, minPiastres}`: the YuGo fee today, for "you keep" lines before a trip exists. |
 | `isVerified` | `true` once his driver checks are approved. |
 | `ridersNearYou` | While he has no trip: up to 3 trips riders need near his saved Home, `{clusterKey, destinationLabel, riders, fromAreaLabel, arriveByLocal, typicalDaysMask}`. Riders are counted, never named. |
-| `verification` | `{overall, completed, of, licenceExpiresAt, actionItem, suspensionReason}` — the checklist of 4.4 without `items`. `null` for an account that is not a driver. |
+| `verification` | `{overall, completed, of, licenceExpiresAt, actionItem, suspensionReason, groups}` — the checklist of 4.4 without `items`; `groups[]` is `{key, state, detail}` for the four steps (`detail` as on `GET /driver/verification`) (`id_selfie` · `driving_licence` · `car_licence` · `car_photos`), in order. `null` for an account that is not a driver. |
 | `expiredRun` | The run that expired today, or `null`: `{tripId, commuteId, originLabel, destinationLabel, departureAt, departureLocal, expiredAt, expiredLocal}`. Goes away by itself at the end of that local day. |
 | `nextRun` | The soonest run that has not finished, on **any** day, or `null`. A run not started after its departure stays here, on its own local day, until the sweep expires it. |
 | `nextRun.commuteId` / `tripId` / `groupId` | |
@@ -5097,6 +5128,8 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `nextRun.collectPiastres` | **What to take at the door** — the sum of the frozen prices. |
 | `nextRun.keepPiastres` | **What is hers** once the platform's fee is settled. Two figures because with cash they are different numbers and she needs both. Both sum what was frozen per booking, so a price change tomorrow moves neither. |
 | `nextRun.passengers[]` | `bookingId`, `person` (5.1), `commitment`, `requestedDaysMask`, `seatsReserved`, `pickup`, `attendanceStatus`. |
+| `nextRun.card` | The run's drive card (1.15), as on `GET /driver/drives` rows, for the Next drive row under a fee or paper card. |
+| `nextRun.cantCome[]` | Riders who cancelled this run on its own day (H14 "Rana can't come today"): `{bookingId, firstName, pickupLabel}`. Empty otherwise. |
 | `nextRun.passengers[].pickup` | `{lat, lng}` exactly — she has to drive there, and she approved it. **`null` means the standard meeting point**, i.e. the run's origin. |
 | `nextRun.passengers[].attendanceStatus` | Her evening answer (`coming`), or `null` when she has not answered. A rider who skipped is no longer in the list. |
 | `notices[]` | Up to 5, newest first, from the last 24 h, on runs that have not left: `{kind, rejoinedWaitlist, bookingId, tripId, commuteId, person, seatsReleased, seatsOpen, departureAt, departureLocal, at}`. `kind` is `seat_opened` (a passenger cancelled or left without a fee) or `passenger_switched` (she moved to another commute). **One event, one notice:** a switch also opened a seat, offered to the waiting list automatically, and has no second `seat_opened` notice. `rejoinedWaitlist` says she is on this commute's list for that day now; always `false` on `seat_opened`. |
@@ -5142,12 +5175,12 @@ ETag/`304` as Home (1.14). **At most 3 rows per section**, with `total` for "See
 
 | Key | Meaning |
 |---|---|
-| `requests` | `{needsYou, rows[], waitingList}`, or **`null` when nobody is waiting for his answer** (hide the section). Rows are the pending requests, best fit first then nearest deadline: `{seatRequestId, firstName, kind (one_ride · every_week), leg (going · return), daysLabel ("Sun 6 Dec" for one ride, "Sun–Thu" or "Sun, Tue" for every week, in the request's language), fit (fits · costs)}`. `waitingList` counts riders on his waiting lists. |
-| `today` | `{date, items[], total}`. Each drive `{tripId, date, leg, leaveAtLocal, destinationLabel, riders, seatsTaken, seatsTotal, card}` (`card` is 1.15). |
+| `requests` | `{needsYou, rows[], waitingList}`, or **`null` when nobody is waiting for his answer** (hide the section). Rows are the pending requests, best fit first then nearest deadline: `{seatRequestId, firstName, kind (one_ride · every_week), leg (going · return), daysLabel ("Sun 6 Dec" for one ride, "Sun–Thu" or "Sun, Tue" for every week, in the request's language), fit (fits · costs), addedMinutes, pickupLabel}`. `addedMinutes` is `0` on `fits`, the saved minutes she adds on `costs`, or `null` before they are measured; `pickupLabel` is the pickup she asked for. `waitingList` counts riders on his waiting lists. |
+| `today` | `{date, items[], total}`. Each drive `{tripId, commuteId, date, leg, leaveAtLocal, destinationLabel, riders, riderNames, finishedAtLocal, seatsTaken, seatsTotal, card}` (`card` is 1.15). `riderNames[]` are the booked riders' first names in booking order; `finishedAtLocal` (`Y-m-d H:i:s`) is when a done drive ended, else `null`. |
 | `draft` | His unfinished setup, or `null`: `{commuteId, stepsDone, stepsTotal (3: route, days and time, car and seats), missing[] (route · days · time · seats), legs[] {leg, label, state (set · not_published)}}`. |
-| `trips` | `{items[], total}`: each trip `{commuteId, label ("Rehab → Smart Village"), daysLabel, legs (going, return), seats, status, pausedFrom}`; a going trip and its linked way back are one item. `status`: `paused` once the pause has started, `pausing` while a pause is scheduled for a later date (new requests are closed, drives go on), else `open`. The full list is `GET /commutes`. |
+| `trips` | `{items[], total}`: each trip `{commuteId, label ("Rehab → Smart Village"), daysLabel, legs (going, return), seats, arriveByLocal, leaveAtLocal, status, pausedFrom}` (`arriveByLocal` the promised arrival of a going trip, `HH:MM`, or `null`; `leaveAtLocal` its leave time); a going trip and its linked way back are one item. `status`: `paused` once the pause has started, `pausing` while a pause is scheduled for a later date (new requests are closed, drives go on), else `open`. The full list is `GET /commutes`. |
 | `week` | This week, Sat → Fri Cairo: `{from, to, days[] {date, drives[]}, total, noDrives[]}`. `days` are the next days with drives from today (at most 3); `total` counts the week's drives; `noDrives` lists the dates with none. |
-| `fee` | `{soFarPiastres, projectedPiastres, dueAt}`: owed now, owed once this week's booked riders are dropped off, and when it is due. |
+| `fee` | `{soFarPiastres, projectedPiastres, dueAt, weekSoFarPiastres, weekFrom, weekTo, overdue}`: owed now, owed once this week's booked riders are dropped off, and when it is due. `weekSoFarPiastres` is what this fee week (`weekFrom` Sat → `weekTo` Fri, `Y-m-d`, Cairo) has added so far, older weeks left out. `overdue` is `{owedPiastres, lateFeePiastres, dueAt, stopsDrivingAt}` while money from a week whose Friday has passed is unpaid, else `null`: `owedPiastres` the overdue part, `lateFeePiastres` the late fees inside what he owes, `dueAt` (ISO) the Friday he missed, `stopsDrivingAt` (ISO, or `null`) when driving stops if it stays unpaid. |
 | `ridersNeedTrip` | `{items[], total}`: trips riders need near his saved Home (D-43), the item shape of `GET /driver/trips-riders-need`. |
 
 #### `GET /driver/drives/today` · `GET /driver/drives/week` — optional `?from=YYYY-MM-DD` (any day of the week; default this week)
@@ -5821,7 +5854,7 @@ hold must still be able to read the notice that says so.
 | `type` | What happened — **route on this**. Every value is in the table below. **Expect new values**; show an unknown one as a plain message. |
 | `category` | `booking` · `payment` · `trip` · `safety` · `marketing`. |
 | `group` | The preference group of the type (A-08), or `inbox_only` / `safety`. |
-| `target` | **A-07:** `{kind, id, card}` — the request, booking, seat offer, change proposal, drive or watched route the row is about, with its card **as it is now** (1.15): "Nour suggests a new pickup" reads Needs you until answered, then Booked. `card` is `null` when the target was deleted; `target` is `null` for rows about no such thing (news, safety). Loaded in a fixed number of queries per kind for the page (a ride under way adds a few for its live state). |
+| `target` | **A-07:** `{kind, id, card, person, seatRequestId}` (`seatRequestId`: on a `seat_offer` target, the request behind it, for Leave the list; `null` on other kinds) — the request, booking, seat offer, change proposal, drive or watched route the row is about, with its card **as it is now** (1.15): "Nour suggests a new pickup" reads Needs you until answered, then Booked. `card` is `null` when the target was deleted; `target` is `null` for rows about no such thing (news, safety). `person` is `{firstName}` of the other person on it (her driver, or his rider), `null` on a drive or a watched route. Loaded in a fixed number of queries per kind for the page (a ride under way adds a few for its live state). |
 | `title` / `body` | **Already in the member's language** — rendered when the message was sent, and stored as written. Show them as they are. Every type's `body` is a full sentence on its own and names who or what it is about (the driver or passenger, the day), so the inbox row can show `body` alone. Never empty: `announcement` and `staff_message` bodies are required on the dashboard. They never contain a phone number, an address or a full name: a push body appears on a lock screen. |
 | `data` | Ids for the screen to open: `seatRequestId`, `commuteId`, `tripId`, `sosId`, `incidentId`. Never names. |
 | `isRead` / `readAt` / `createdAt` | |
@@ -5938,8 +5971,11 @@ Item 48 (2026-11-24). `{ "ids": ["…"] }` (up to 100) or `{ "all": true }`. Rem
 
 #### `GET /notifications/preferences` · `PATCH /notifications/preferences`
 
-Preference **groups** (A-08, D-41, BC-13): `{sections[] {role: passenger|driver, title, groups[] {key, label,
-description, locked, enabled}}}`. `title`, `label` and `description` come localized (this screen only).
+Preference **groups** (A-08, D-41, BC-13): `{sections[] {role: passenger|driver, title, groups[] {key, section,
+label, description, locked, enabled}}}`. `section` is `{key, title}`, the heading the switch sits under (PNotif,
+XNotif): passenger `rides` (ride day, evening before, reminders) · `requests_routes` (driver answers, watched
+routes, messages) · `money_account` (fees and warnings, news); driver `drives` (drive day, evening before,
+reminders) · `riders` (new requests, riders' answers, messages) · `money_account` (YuGo fee, papers, news). `title`, `label` and `description` come localized (this screen only).
 A switch governs the **push**; the inbox row is always written.
 
 - Passenger: `ride_day` (locked) · `evening_before` · `driver_answers` · `watched_routes` · `messages` ·
@@ -6158,7 +6194,7 @@ it is paid (driver: nothing overdue; passenger: nothing owed).
 | `payments[]` | Her last ten "I paid"s, newest first: `id`, `side`, `paymentMethodId`, `amountPiastres`, `reference` (optional, what she typed), `owedPiastres` (owed when she sent it), `status` (`pending_confirmation` · `confirmed` · `part_paid` · `rejected`), `hasReceipt`, `reasonCode` (on `part_paid` / `rejected`: `amount_short` · `unreadable` · `not_found` · `duplicate` · `wrong_recipient` · `other`), `receivedPiastres` (what arrived and came off; `null` when nothing did), `stillOwedPiastres` (owed right after the decision), `decisionNote`, `createdAt`, `decidedAt`. D5.7f reads "The screenshot shows EGP 50, and EGP 51 is owed" from `receivedPiastres` and `stillOwedPiastres`. 🔒 The receipt itself is never returned. |
 | `coupons[]` | Her last ten coupons (PAY-34): `id`, `side`, `valuePiastres`, `bookingId`, `createdAt`. Already taken off her debt. |
 | `reference` | Her own payment reference (`NOUR-2443` style), stable for ever; the InstaPay note. |
-| `paymentMethods[]` | How to pay, **in display order**, set by staff on the dashboard (Money → Payment methods) without an app release: `id` (send it back as `paymentMethodId`), `type` (`instapay` · `vodafone_cash` · anything else: show the details to copy and go to the screenshot step), `label`, `subtitle`, `payTo`, `reference` (`null` when the method has no note), `openUrl` (InstaPay: only an `https` link on `ipn.eg`; `null` → copy buttons only), `ussd` (Vodafone Cash: the dial code filled with what she owes, in whole pounds; `#` must be sent as `%23`; `null` when nothing is owed), `instructions`, `logoUrl`, `lastUsed`. **The method she paid with last comes first** (`lastUsed: true`), then the staff order. Texts are in the request's language. No `feePiastres`: YuGo absorbs the transfer fee. `[]` when staff have switched every method off; on a server with the testing API on and none switched on, two test methods. |
+| `paymentMethods[]` | How to pay, **in display order**, set by staff on the dashboard (Money → Payment methods) without an app release: `id` (send it back as `paymentMethodId`), `type` (`instapay` · `vodafone_cash` · anything else: show the details to copy and go to the screenshot step), `label`, `subtitle`, `payTo`, `reference` (`null` when the method has no note), `openUrl` (InstaPay: only an `https` link on `ipn.eg`; `null` → copy buttons only), `ussd` (Vodafone Cash: the dial code filled with what she owes, in whole pounds; `#` must be sent as `%23`; `null` when nothing is owed), `instructions`, `instructionsIos`, `logoUrl`, `lastUsed`. `instructionsIos` (or `null`) replaces `instructions` on an iPhone, where the USSD dialer flow does not apply: on `vodafone_cash` it says to copy the wallet number and pay from the Vodafone Cash app (MPayVodafoneIos); `null` on the other methods, which read the same on both. **The method she paid with last comes first** (`lastUsed: true`), then the staff order. Texts are in the request's language. No `feePiastres`: YuGo absorbs the transfer fee. `[]` when staff have switched every method off; on a server with the testing API on and none switched on, two test methods. |
 
 Each side:
 
@@ -6198,7 +6234,7 @@ One week (Saturday → Friday, Cairo) of one side, line by line: `side`, `weekOf
 code to translate), `bookingId`, `createdAt`.
 
 `weeks[]` is the history (D5.8): that week and the seven before it, newest first, each `{weekOf, from, to, dueAt,
-totalPiastres, paidPiastres, status, drives, riders, payments[]}`. `status` is `open` (nothing of it paid yet),
+totalPiastres, paidPiastres, status, drives, riders, firstDriveDate, lastDriveDate, payments[]}`. `firstDriveDate` and `lastDriveDate` (`Y-m-d`, or `null` with no drives) are the first and last days he drove riders that week. `status` is `open` (nothing of it paid yet),
 `part_paid` or `paid` (payments are applied oldest week first). `payments[]` are the payments sent that week:
 `{id, method, at, amountPiastres, status (pending_confirmation · confirmed · part_paid · rejected), reasonCode, note}`.
 Ask for older weeks with an earlier `weekOf`.
@@ -7062,7 +7098,7 @@ Every message has the same envelope:
 |---|---|---|---|
 | `seat.opened` | `private-occurrence.{scheduledTripId}` | `{occurrenceId, commuteId, seatCount, releaseEventId}` | A seat came free on this day and **everybody waiting was offered it at once**. Refresh `GET /seat-offers`. The `releaseEventId` is also on every offer the release produced, so you can tie an offer to the opening it came from. |
 | `offer.accepted` | `private-occurrence.{scheduledTripId}` | `{occurrenceId, offerId, releaseEventId, seatsRemaining}` | Somebody took it. `seatsRemaining` is the live figure read under the seat lock. |
-| `offer.closed` | `private-user.{userId}` | `{offerId, occurrenceId, reason, closedReason, stillWaiting}` | **Your** offer is no longer live. `reason` is the offer's new status (`taken_by_other` · `ineligible` · `closed`), `closedReason` the code as on `GET /seat-offers`. Sent when somebody was quicker, when the car passed her pickup, when the day was cancelled or the run stopped, and when she left the waiting list. A pause, a deleted commute or a driver withdrawing changes `GET /seat-offers` but is **not** broadcast yet. |
+| `offer.closed` | `private-user.{userId}` | `{offerId, seatRequestId, occurrenceId, reason, closedReason, stillWaiting}` (`seatRequestId` is the request behind the offer, for Leave the list) | **Your** offer is no longer live. `reason` is the offer's new status (`taken_by_other` · `ineligible` · `closed`), `closedReason` the code as on `GET /seat-offers`. Sent when somebody was quicker, when the car passed her pickup, when the day was cancelled or the run stopped, and when she left the waiting list. A pause, a deleted commute or a driver withdrawing changes `GET /seat-offers` but is **not** broadcast yet. |
 | `booking.cancelled` | `private-occurrence.{scheduledTripId}` | `{occurrenceId, bookingId, status, seatsReleased}` | A confirmed seat ended. `status` distinguishes `cancelled_by_passenger` from `cancelled_by_driver`. |
 
 🔒 **Who may subscribe to `private-occurrence.{scheduledTripId}`:** the driver, anybody holding a
@@ -7188,6 +7224,12 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-11-30 | ✅ **Checklist lines (VAllDone).** `GET /driver/verification` `groups[]` and `GET /driver/home` `verification.groups[]` add `detail`: "Until Mar 2029" on the driving licence, the plate (or make and model) on the car, `null` on ID and selfie. |
+| 2026-11-30 | 🔎 **Find and ask (M2).** Seat requests add `bookingId` (her approved request's next ride). `alternatives` on a declined or expired request adds `earliestDepartureLocal` and `latestDepartureLocal`, and is now `null` instead of absent elsewhere. Search results and the trip page add `returnCount`. A seat offer's Home card `title`, its Activity `target` and the `offer.closed` event add `seatRequestId`. The guide's `GET /search/commutes` now documents `arriveBy` (`arrivalWindowStart`/`End` are only for older builds). |
+| 2026-11-30 | 📱 **Vodafone Cash on iPhone (MPayVodafoneIos).** `GET /account/debt` `paymentMethods[]` add `instructionsIos` (localized, `null` except on `vodafone_cash`). |
+| 2026-11-30 | 🪪 **Typed details optional, draft car, record and settings fields (M3, M6).** `PUT /driver/application/licence`: every field optional; the licence photo's `expiresAt` sets `licenceExpiry`. `missing` no longer lists `national_id`, `licence_number` or `licence_expiry`. `POST /driver/vehicles`: every field optional (a draft car with `{}`); the car-licence details and `car_photo_plate`'s new `plate` fill the draft car. `GET /commutes/{commute}/price` prices a draft with no car (`tier`, `approvedSeats` `null`). `GET /notifications/preferences` groups add `section {key, title}`. `GET /account/reliability` events add `minutesLate` and `stopLabel` (`DRIVER_LATE`) and `noticeHours` (cancels). `GET /account/record` `recent[]` adds `hoursBefore`, `ordinal`, `driverFirstName`, `reason`. **Breaking:** `ladder` is replaced by `ladders {lateCancel, missedPickup, lateBoarding}`. The commute `rules` section now shows its real shape. |
+| 2026-11-30 | 💳 **Driver money fields (MOverdue, MShareHistory).** `GET /driver/drives` `fee` adds `weekSoFarPiastres`, `weekFrom`, `weekTo` and `overdue {owedPiastres, lateFeePiastres, dueAt, stopsDrivingAt}` (`null` when nothing is overdue); `soFarPiastres` is unchanged. `GET /account/debt/statements` `weeks[]` adds `firstDriveDate` and `lastDriveDate`. |
+| 2026-11-30 | 🧩 **Fields for the mobile M1 screens.** `GET /home` and `GET /rides/overview` card `title` add `daysMask`, `direction`, `pickupEtaAt`, `alternativesCount`, `waitedMinutes`, `pausedFrom`; `nextJourney` adds `pausedFrom` and `alternativesCount`; `bookedThisWeek[]` adds `direction`. `GET /driver/home`: `verification` adds `groups[]` and `actionItem.side`; `upNext.details` adds `verification.groups` and `.trip`, `checking.trip`, `debt.ridersThisWeek` / `.daysMask` / `.lateFeePercent` / `.stopsAt`, and `roadDemand` (now with `demandCount`) on `drive_next` / `drive_today`; `nextRun` adds `card`, `cantCome[]` and `linkedCommute.completedAtLocal`; the request `rider` adds `verified`. `GET /driver/drives` rows add `commuteId`, `riderNames`, `finishedAtLocal`; request rows `addedMinutes`, `pickupLabel`; trips `arriveByLocal`, `leaveAtLocal`. Activity `target` adds `person`. |
 | 2026-11-30 | 🧮 **The request card on Driver Home (D-01, D-13).** `pendingRequests.items[]` and `upNext.homeCard.request` are now full driver rows (`rider`, `fit`, `days`, `suggestedStop`, `impact`, day and commute fields), with the figures ready in the response. 🔴 When `impact` is `null`, `fit.arrivesOnTime`, `fit.lateMinutes`, `fit.projectedArrivalLocal` and, on `costs`, `fit.addedMinutes` are now `null` (before: on time and 0), on the request list and detail too. |
 | 2026-11-30 | 📝 **Guide correction, no API change.** Sections 4.7, 4.16 and 8 still gave an older fee rule. Since D-03 the commission is taken out of the seat price: `max(round(rate × seat), minimum)`, and the driver keeps `seat − commission`. |
 | 2026-11-30 | 💵 **What a seat is worth before a trip exists (D-03).** **1 new endpoint:** `GET /driver/onboarding-summary` → `{typicalSeatPiastres, keepPiastres}` for the saved Home → Work, or `null` (4.11). |

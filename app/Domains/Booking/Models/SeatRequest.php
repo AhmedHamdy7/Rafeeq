@@ -2,6 +2,7 @@
 
 namespace App\Domains\Booking\Models;
 
+use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\FitLevel;
 use App\Domains\Booking\Enums\MeetingPreference;
 use App\Domains\Booking\Enums\PaymentType;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'passenger_user_id', 'commute_offer_id', 'scheduled_trip_id', 'commitment',
@@ -216,6 +218,18 @@ class SeatRequest extends Model
     public function pickupPointRequests(): HasMany
     {
         return $this->hasMany(PickupPointRequest::class);
+    }
+
+    /**
+     * The booking "See your ride" opens: the next upcoming confirmed one this request made.
+     *
+     * @return HasOne<Booking, $this>
+     */
+    public function nextBooking(): HasOne
+    {
+        return $this->hasOne(Booking::class)->ofMany(['id' => 'min'], fn ($query) => $query
+            ->where('bookings.status', BookingStatus::Confirmed->value)
+            ->whereIn('bookings.scheduled_trip_id', fn ($trips) => $trips->select('id')->from('scheduled_trips')->where('departure_at', '>', now())));
     }
 
     public function waitlistEntries(): HasMany

@@ -16,7 +16,7 @@ final class RideAlternatives
     private const int WINDOW_MINUTES = 60;
 
     /**
-     * @return array{count: int, aroundLocal: ?string, date: ?string}
+     * @return array{count: int, aroundLocal: ?string, date: ?string, earliestDepartureLocal: ?string, latestDepartureLocal: ?string}
      */
     public static function forRequest(SeatRequest $request): array
     {
@@ -40,12 +40,12 @@ final class RideAlternatives
     }
 
     /**
-     * @return array{count: int, aroundLocal: ?string, date: ?string}
+     * @return array{count: int, aroundLocal: ?string, date: ?string, earliestDepartureLocal: ?string, latestDepartureLocal: ?string}
      */
     public static function for(SeatRequest $request, ?ScheduledTrip $day): array
     {
         if ($day === null || $request->requested_pickup_lat === null || $request->requested_dropoff_lat === null) {
-            return ['count' => 0, 'aroundLocal' => null, 'date' => null];
+            return ['count' => 0, 'aroundLocal' => null, 'date' => null, 'earliestDepartureLocal' => null, 'latestDepartureLocal' => null];
         }
 
         $departure = CarbonImmutable::instance($day->departure_at);
@@ -75,6 +75,8 @@ final class RideAlternatives
             'count' => $rows->count(),
             'aroundLocal' => $rows->first()?->departure_local?->format('H:i'),
             'date' => $day->trip_date->toDateString(),
+            'earliestDepartureLocal' => $rows->first()?->departure_local?->format('H:i'),
+            'latestDepartureLocal' => $rows->last()?->departure_local?->format('H:i'),
         ];
     }
 }

@@ -69,6 +69,10 @@ it('lets a driver who has not started verification save a whole draft and gates 
     $draft = minimalCommute($token)->assertStatus(201);
     $id = $draft->json('data.id');
 
+    test()->withToken($token)->getJson("/api/v1/commutes/{$id}/price")
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'COMMUTE_INCOMPLETE');
+
     expect($draft->json('data.vehicleId'))->toBeNull()
         ->and($draft->json('data.seatsTotal'))->toBeNull()
         ->and($draft->json('data.missing'))->toBe(['origin', 'destination', 'schedule', 'vehicle']);
@@ -90,10 +94,14 @@ it('lets a driver who has not started verification save a whole draft and gates 
 
     test()->withToken($token)->getJson("/api/v1/commutes/{$id}/route-preview")->assertOk();
 
-    test()->withToken($token)->getJson("/api/v1/commutes/{$id}/price")
-        ->assertStatus(422)
-        ->assertJsonPath('error.code', 'COMMUTE_INCOMPLETE')
-        ->assertJsonPath('error.fields.missing.0', 'vehicle');
+    $price = test()->withToken($token)->getJson("/api/v1/commutes/{$id}/price")->assertOk()->json('data');
+
+    expect($price['seatPricePiastres'])->toBeGreaterThan(0)
+        ->and($price['keepPiastres'] + $price['feePiastres'])->toBe($price['seatPricePiastres'])
+        ->and($price['distanceKm'])->toBeGreaterThan(0)
+        ->and($price['commission'])->toHaveKeys(['percent', 'minPiastres'])
+        ->and($price['tier'])->toBeNull()
+        ->and($price['approvedSeats'])->toBeNull();
 
     test()->withToken($token)->postJson("/api/v1/commutes/{$id}/publish")
         ->assertStatus(403)

@@ -313,6 +313,10 @@ it('keeps showing a journey she left because the driver was late, with no fee an
             'seatsAvailable', 'driver',
         ])->and(array_keys($alternative['driver']))->toBe(['publicFirstName']);
     }
+
+    $listed = asHomeDriver($this->paxToken, 'GET', "/api/v1/bookings/{$this->bookingId}/alternatives")->assertOk()->json('meta.matched');
+
+    expect($card['alternativesCount'])->toBe($listed);
 });
 
 it('shows a day the driver cancelled until she has seen it', function () {

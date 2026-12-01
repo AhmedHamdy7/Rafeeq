@@ -460,6 +460,7 @@ final readonly class PassengerHome
             'driverStartLocal' => $state->driverStartLocal(),
             'attendance' => JourneyCard::attendance($trip),
             'daysMask' => $state->daysMask(),
+            'pausedFrom' => $offer->paused_from?->toDateString(),
             'pickup' => $state->pickup($resource['meetingPoint'], $route['originLabel']),
             'dropoff' => $state->dropoff(
                 $resource['dropoffPoint'],
@@ -471,7 +472,7 @@ final readonly class PassengerHome
             'checkIn' => $state->checkIn(),
             'canLeaveWithoutFee' => $state->canLeaveWithoutFee(),
             'endedAt' => $state->endedAt(),
-            'alternatives' => in_array($phase, HomeJourney::ENDED, true) ? $this->alternatives($booking) : [],
+            ...in_array($phase, HomeJourney::ENDED, true) ? $this->alternatives($booking) : ['alternatives' => [], 'alternativesCount' => null],
             'completedAt' => $state->completedAt()?->toIso8601String(),
             'canRate' => $state->canRate(),
             'isSeen' => $booking->outcome_seen_at !== null,
@@ -486,18 +487,18 @@ final readonly class PassengerHome
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array{alternatives: list<array<string, mixed>>, alternativesCount: int}
      */
     private function alternatives(Booking $booking): array
     {
         return Cache::remember(
-            "home:alternatives:{$booking->getKey()}",
+            "home:alternatives:v2:{$booking->getKey()}",
             self::ALTERNATIVES_TTL_SECONDS,
             function () use ($booking): array {
                 try {
                     $results = $this->alternatives->execute($booking)['results'];
                 } catch (DomainException) {
-                    return [];
+                    return ['alternatives' => [], 'alternativesCount' => 0];
                 }
 
                 $cards = [];
@@ -517,7 +518,7 @@ final readonly class PassengerHome
                     ];
                 }
 
-                return $cards;
+                return ['alternatives' => $cards, 'alternativesCount' => count($results)];
             },
         );
     }

@@ -16,6 +16,7 @@ use App\Domains\Notification\Support\Notifier;
 use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Payment\Support\FeeSettings;
 use App\Domains\Reliability\Enums\ReliabilityEventKind;
+use App\Domains\Reliability\Support\LateDrive;
 use App\Domains\Reliability\Support\ReliabilityLedger;
 use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Models\Attendance;
@@ -300,6 +301,7 @@ final readonly class SweepDelayedTripsAction
                 ReliabilityEventKind::DriverLate,
                 scheduledTripId: (string) $trip->getKey(),
                 commuteOfferId: (string) $trip->commute_offer_id,
+                details: LateDrive::details($trip, $lateBy, $bookings->sortBy('agreed_pickup_at')->first()?->pickup_label),
             );
         }
 

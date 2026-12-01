@@ -95,13 +95,13 @@ it('sends the next journey fully resolved, with its card and no placeholder keys
             'direction', 'originLabel', 'destinationLabel', 'price', 'paymentType', 'paymentStatus', 'meetingPoint',
             'dropoffPoint', 'otherPartyUserId', 'cancelledAt', 'cancelledReason', 'tripCancelReason', 'wasAboard',
             'outcomeSeenAt', 'pickupNote', 'cancellationFeePiastres', 'feeLinePiastres', 'feeLineReason',
-            'owedRidesPiastres', 'amountToPayPiastres', 'cashStatus', 'attendanceAnswer', 'runningLate', 'arrivedAt',
+            'owedRidesPiastres', 'pausedFrom', 'amountToPayPiastres', 'cashStatus', 'attendanceAnswer', 'runningLate', 'arrivedAt',
             'arrivedAtLocal', 'arrivalDeltaMinutes', 'noShow', 'earlyDrop', 'createdAt', 'driverDelay', 'departureAt',
             'departureLocal', 'pickupEta', 'pickupEtaLocal', 'dropoffEtaAt', 'dropoffEtaLocal', 'outcome', 'trip',
             'status', 'seatsReserved', 'boardingCode', 'card', 'phase', 'tripSessionId', 'promisedDepartureAt',
             'promisedDepartureLocal', 'estimatedArrivalAt', 'estimatedArrivalLocal', 'departsInMinutes', 'isToday',
             'driverStartLocal', 'attendance', 'daysMask', 'pickup', 'dropoff', 'live', 'checkIn', 'canLeaveWithoutFee',
-            'endedAt', 'alternatives', 'completedAt', 'canRate', 'isSeen', 'sameCancellation', 'isOneRide', 'driver',
+            'endedAt', 'alternatives', 'alternativesCount', 'completedAt', 'canRate', 'isSeen', 'sameCancellation', 'isOneRide', 'driver',
             'vehicle',
         ])
         ->and(array_keys($journey['price']))->toBe(['seatPricePiastres', 'totalPiastres'])

@@ -3,12 +3,15 @@
 namespace App\Domains\Identity\Support;
 
 use App\Domains\Booking\Enums\BookingStatus;
+use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Identity\Models\User;
 use App\Domains\Identity\Models\UserStat;
 use App\Domains\Matching\Enums\CommuteDemandStatus;
+use App\Domains\Payment\Actions\ChargePendingFeesAction;
 use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtStanding;
 use App\Domains\Payment\Support\FeeSettings;
+use App\Domains\Payment\Support\PassengerFees;
 use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\Trip\Enums\DisputeResolution;
 use App\Domains\Trip\Enums\WarningFeeStatus;
@@ -80,7 +83,7 @@ final class PassengerProfile
     }
 
     /**
-     * @return array{onTimeRate: float|null, window: int, counts: array{rides: int, lateCancels: int, missedPickups: int, lateAtPickup: int}, recent: list<array{id: string, date: string, kind: string, detail: string|null, status: string, disputeBy: string|null}>, ladder: array{priceExamplePiastres: int|null, steps: list<array{ordinal: int, kind: string, feePiastres: int}>}}
+     * @return array{onTimeRate: float|null, window: int, counts: array{rides: int, lateCancels: int, missedPickups: int, lateAtPickup: int}, recent: list<array{id: string, date: string, kind: string, detail: string|null, status: string, disputeBy: string|null, hoursBefore: int|null, ordinal: int|null, driverFirstName: string|null, reason: string|null}>, ladders: array{lateCancel: array{priceExamplePiastres: int|null, steps: list<array{ordinal: int, kind: string, feePiastres: int}>}, missedPickup: array{priceExamplePiastres: int|null, steps: list<array{ordinal: int, kind: string, feePiastres: int}>}, lateBoarding: array{priceExamplePiastres: int|null, steps: list<array{ordinal: int, kind: string, feePiastres: int}>}}}
      */
     public static function record(User $user, ?UserStat $stats): array
     {
@@ -103,34 +106,29 @@ final class PassengerProfile
         $standing = $warnings->filter(fn (MemberWarning $warning): bool => ! in_array($warning->dispute_resolution, [DisputeResolution::Overturned, DisputeResolution::Refunded], true));
         $price = $row?->last_price === null ? null : (int) $row->last_price;
         $recent = [];
+        $shown = $warnings->take(self::RECENT);
+        $shown->load('booking.scheduledTrip.commuteOffer.driverProfile.user');
 
-        foreach ($warnings->take(self::RECENT) as $warning) {
+        foreach ($shown as $warning) {
             $disputeBy = $warning->delivered_at->addHours(FeeSettings::appealHours());
+            $status = match (true) {
+                in_array($warning->dispute_resolution, [DisputeResolution::Overturned, DisputeResolution::Refunded], true) => 'removed',
+                $warning->fee_status === WarningFeeStatus::Waived => 'waived',
+                $warning->disputed_at === null && $disputeBy->isFuture() => 'disputable',
+                default => 'counted',
+            };
 
             $recent[] = [
                 'id' => (string) $warning->id,
                 'date' => $warning->occurred_on->toDateString(),
                 'kind' => $warning->kind->value,
                 'detail' => $warning->fee_piastres > 0 ? (string) $warning->fee_piastres : null,
-                'status' => match (true) {
-                    in_array($warning->dispute_resolution, [DisputeResolution::Overturned, DisputeResolution::Refunded], true) => 'removed',
-                    $warning->fee_status === WarningFeeStatus::Waived => 'waived',
-                    $warning->disputed_at === null && $disputeBy->isFuture() => 'disputable',
-                    default => 'counted',
-                },
+                'status' => $status,
                 'disputeBy' => $warning->disputed_at === null && $disputeBy->isFuture() ? $disputeBy->toIso8601String() : null,
-            ];
-        }
-
-        $steps = [];
-
-        for ($ordinal = 1; $ordinal <= self::LADDER_STEPS; $ordinal++) {
-            $percent = FeeSettings::noShowPercent($ordinal);
-
-            $steps[] = [
-                'ordinal' => $ordinal,
-                'kind' => $percent > 0 ? 'fee' : 'warning',
-                'feePiastres' => $price === null ? 0 : (int) round($price * $percent / 100),
+                'hoursBefore' => self::hoursBefore($warning),
+                'ordinal' => $warning->ordinal > 0 ? (int) $warning->ordinal : null,
+                'driverFirstName' => $warning->booking?->scheduledTrip?->commuteOffer?->driverProfile?->user?->public_first_name,
+                'reason' => self::reason($warning, $status),
             ];
         }
 
@@ -144,7 +142,67 @@ final class PassengerProfile
                 'lateAtPickup' => $standing->where('kind', WarningKind::LateBoarding)->count(),
             ],
             'recent' => $recent,
-            'ladder' => ['priceExamplePiastres' => $price, 'steps' => $steps],
+            'ladders' => [
+                'lateCancel' => self::ladder(WarningKind::LateCancel, $price),
+                'missedPickup' => self::ladder(WarningKind::NoShow, $price),
+                'lateBoarding' => self::ladder(WarningKind::LateBoarding, $price),
+            ],
         ];
+    }
+
+    /**
+     * @return array{priceExamplePiastres: int|null, steps: list<array{ordinal: int, kind: string, feePiastres: int}>}
+     */
+    private static function ladder(WarningKind $kind, ?int $price): array
+    {
+        $steps = [];
+
+        for ($ordinal = 1; $ordinal <= self::LADDER_STEPS; $ordinal++) {
+            $points = PassengerFees::basisPoints($kind, $ordinal);
+
+            $steps[] = [
+                'ordinal' => $ordinal,
+                'kind' => $points > 0 ? 'fee' : 'warning',
+                'feePiastres' => $price === null ? 0 : intdiv($price * $points, 10_000),
+            ];
+        }
+
+        return ['priceExamplePiastres' => $price, 'steps' => $steps];
+    }
+
+    /**
+     * "6 h before pickup": how long before the pickup she cancelled. Only a late cancel has one.
+     */
+    private static function hoursBefore(MemberWarning $warning): ?int
+    {
+        $booking = $warning->booking;
+
+        if ($warning->kind !== WarningKind::LateCancel || $booking?->cancelled_at === null) {
+            return null;
+        }
+
+        $pickup = $booking->agreed_pickup_at ?? $booking->scheduledTrip?->departure_at;
+
+        return $pickup === null ? null : (int) max(0, floor($booking->cancelled_at->diffInMinutes($pickup, false) / 60));
+    }
+
+    /**
+     * Why a waived fee or a removed warning stopped counting: the seat was taken again
+     * (`seat_refilled`), the day did not run (`trip_cancelled`), or staff overturned it on her
+     * appeal (`overturned`, or `refunded` when the ride money was returned too).
+     */
+    private static function reason(MemberWarning $warning, string $status): ?string
+    {
+        return match ($status) {
+            'removed' => $warning->dispute_resolution?->value,
+            'waived' => match (true) {
+                $warning->dispute_resolution === DisputeResolution::Overturned => DisputeResolution::Overturned->value,
+                $warning->booking?->scheduledTrip === null,
+                in_array($warning->booking->scheduledTrip->status, [ScheduledTripStatus::Cancelled, ScheduledTripStatus::Expired], true) => 'trip_cancelled',
+                ChargePendingFeesAction::wasRefilled($warning->booking) => 'seat_refilled',
+                default => null,
+            },
+            default => null,
+        };
     }
 }

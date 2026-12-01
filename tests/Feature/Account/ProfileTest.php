@@ -112,12 +112,21 @@ it('shows her record with counts, recent items and the fee ladder (P-38)', funct
 
     $record = test()->flushHeaders()->withToken($this->token)->getJson('/api/v1/account/record')->assertOk()->json('data');
 
-    expect(array_keys($record))->toBe(['onTimeRate', 'window', 'counts', 'recent', 'ladder'])
+    expect(array_keys($record))->toBe(['onTimeRate', 'window', 'counts', 'recent', 'ladders'])
         ->and($record['window'])->toBe(90)
         ->and($record['counts'])->toBe(['rides' => 0, 'lateCancels' => 1, 'missedPickups' => 0, 'lateAtPickup' => 0])
         ->and(array_column($record['recent'], 'status'))->toBe(['disputable', 'removed'])
-        ->and($record['ladder']['steps'])->toHaveCount(5)
-        ->and($record['ladder']['steps'][0]['kind'])->toBe('warning');
+        ->and($record['recent'][0])->toHaveKeys(['hoursBefore', 'ordinal', 'driverFirstName', 'reason'])
+        ->and($record['recent'][0]['ordinal'])->toBe(1)
+        ->and($record['recent'][0]['reason'])->toBeNull()
+        ->and($record['recent'][1]['reason'])->toBe('overturned')
+        ->and(array_keys($record['ladders']))->toBe(['lateCancel', 'missedPickup', 'lateBoarding']);
+
+    foreach ($record['ladders'] as $ladder) {
+        expect(array_keys($ladder))->toBe(['priceExamplePiastres', 'steps'])
+            ->and($ladder['steps'])->toHaveCount(5)
+            ->and($ladder['steps'][0]['kind'])->toBe('warning');
+    }
 });
 
 it('changes the phone number by a code sent to the new one (P-43)', function () {

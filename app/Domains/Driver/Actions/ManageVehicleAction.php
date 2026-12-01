@@ -58,7 +58,9 @@ final readonly class ManageVehicleAction
             throw DomainException::of(ErrorCode::VehicleLimitReached);
         }
 
-        $this->assertPlateIsFree($attributes['plateNumber']);
+        if (filled($attributes['plateNumber'] ?? null)) {
+            $this->assertPlateIsFree($attributes['plateNumber']);
+        }
 
         return DB::transaction(function () use ($profile, $attributes): Vehicle {
             $vehicle = new Vehicle;
@@ -94,7 +96,7 @@ final readonly class ManageVehicleAction
     {
         DriverApplicationState::assertVehicleEditable($profile->status, $vehicle);
 
-        if (array_key_exists('plateNumber', $attributes)) {
+        if (filled($attributes['plateNumber'] ?? null)) {
             $this->assertPlateIsFree($attributes['plateNumber'], exceptVehicleId: $vehicle->id);
         }
 

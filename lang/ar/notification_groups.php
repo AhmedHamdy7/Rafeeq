@@ -5,6 +5,13 @@ return [
         'passenger' => 'الركوب',
         'driver' => 'السواقة',
     ],
+    'subsections' => [
+        'rides' => 'الرحلات',
+        'requests_routes' => 'الطلبات والطرق',
+        'drives' => 'السواقة',
+        'riders' => 'الركاب',
+        'money_account' => 'الفلوس والحساب',
+    ],
     'groups' => [
         'ride_day' => ['label' => 'يوم المشوار', 'description' => 'اتحركي دلوقتي، السواق في الطريق، عند نقطة الركوب'],
         'evening_before' => ['label' => 'الليلة اللي قبلها', 'description' => 'راكبة بكرة؟ مين جاي بكرة'],

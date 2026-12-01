@@ -264,6 +264,7 @@ it('names the item at fault in the block', function () {
         'key' => 'driving_licence',
         'status' => 'action_needed',
         'rejectionReason' => 'The licence photo is too blurry.',
+        'side' => null,
     ]);
 });
 
@@ -304,6 +305,7 @@ it('reads a rejected application as action required, not under review', function
             'key' => 'application',
             'status' => 'action_needed',
             'rejectionReason' => 'The registration is unreadable.',
+            'side' => null,
         ]);
 });
 

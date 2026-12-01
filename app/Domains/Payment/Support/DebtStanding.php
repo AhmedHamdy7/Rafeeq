@@ -98,6 +98,16 @@ final readonly class DebtStanding
     }
 
     /**
+     * When driving stops if the oldest unpaid week is still unpaid (PAY-45), or null when nothing is owed.
+     */
+    public function stopsDrivingAt(): ?CarbonImmutable
+    {
+        return $this->oldestUnpaidWeekOf === null
+            ? null
+            : SettlementWeek::dueAt(SettlementWeek::shift($this->oldestUnpaidWeekOf, DebtSettings::weeksBeforeSuspension() - 1));
+    }
+
+    /**
      * Everything that ADDED to the debt in this week or later.
      */
     private static function addedSince(string $userId, DebtSide $side, string $weekOf, int $balance = 1): int

@@ -71,6 +71,7 @@ it('names the rejected registration on its item and in actionItem, and leaves th
             'key' => 'vehicle_registration',
             'status' => 'action_needed',
             'rejectionReason' => 'The registration photo is too blurry to read.',
+            'side' => null,
         ])
         ->and($data['byKey']['vehicle_registration']['status'])->toBe('action_needed')
         ->and($data['byKey']['vehicle_registration']['rejectionReason'])->toBe('The registration photo is too blurry to read.')
@@ -87,6 +88,7 @@ it('names the rejected details on their item and in actionItem, and leaves the r
         'key' => 'vehicle_details',
         'status' => 'action_needed',
         'rejectionReason' => 'The plate number does not match the car.',
+        'side' => null,
     ])
         ->and($data['byKey']['vehicle_registration']['status'])->toBe('in_progress')
         ->and($data['byKey']['vehicle_registration']['rejectionReason'])->toBeNull();
@@ -112,6 +114,7 @@ it('still reads the application key when the whole application is rejected', fun
         'key' => 'application',
         'status' => 'action_needed',
         'rejectionReason' => 'This licence belongs to somebody else.',
+        'side' => null,
     ])
         ->and($this->vehicle->refresh()->verification_status)->not->toBe(VehicleVerificationStatus::Rejected);
 });

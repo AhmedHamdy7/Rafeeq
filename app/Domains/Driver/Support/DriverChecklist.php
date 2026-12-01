@@ -16,6 +16,7 @@ use App\Domains\Verification\Enums\VerificationStatus;
 use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Models\IdentityDocument;
 use App\Domains\Verification\Models\UserVerification;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -53,9 +54,9 @@ final class DriverChecklist
      *     of: int,
      *     items: array<int, array<string, mixed>>,
      *     licenceExpiresAt: string|null,
-     *     actionItem: array{key: string, status: string, rejectionReason: string|null}|null,
+     *     actionItem: array{key: string, status: string, rejectionReason: string|null, side: string|null}|null,
      *     suspensionReason: string|null,
-     *     groups: list<array{key: string, state: string, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>,
+     *     groups: list<array{key: string, state: string, detail: string|null, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>,
      *     expectedHours: int,
      *     seatsOnLicence: int|null,
      *     seatsOffered: int|null,
@@ -97,7 +98,7 @@ final class DriverChecklist
             }
         }
 
-        $groups = self::groups($items, $photos, $profile);
+        $groups = self::groups($items, $photos, $profile, self::licenceExpiry($verifications, $profile), $vehicle);
 
         return [
             'overall' => $overall,
@@ -134,10 +135,17 @@ final class DriverChecklist
     /**
      * @param  array<int, array<string, mixed>>  $items
      * @param  list<array{key: string, status: string, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>  $photos
-     * @return list<array{key: string, state: string, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>
+     * @return list<array{key: string, state: string, detail: string|null, parts: list<array{key: string, state: string}>, editableUntil: string|null, editable: bool, rejection: array{reason: string|null, reasonCode: string, side: string|null, canRetake: bool, talkToUs: bool}|null}>
      */
-    private static function groups(array $items, array $photos, ?DriverProfile $profile): array
+    private static function groups(array $items, array $photos, ?DriverProfile $profile, ?CarbonInterface $licenceEnds, ?Vehicle $vehicle): array
     {
+        $car = self::carDetail($vehicle);
+        $details = [
+            'id_selfie' => null,
+            'driving_licence' => $licenceEnds === null ? null : (string) __('driver.checklist.until', ['date' => CarbonImmutable::instance($licenceEnds)->locale(app()->getLocale())->translatedFormat('M Y')]),
+            'car_licence' => $car,
+            'car_photos' => $car,
+        ];
         $byKey = array_column($items, null, 'key');
         $editable = $profile === null || in_array($profile->status, [DriverProfileStatus::Draft, DriverProfileStatus::Rejected], true);
         $groups = [];
@@ -159,6 +167,7 @@ final class DriverChecklist
             $groups[] = [
                 'key' => $key,
                 'state' => $rejection !== null ? 'action_needed' : self::worst(array_column($parts, 'state')),
+                'detail' => $details[$key],
                 'parts' => $parts,
                 'editableUntil' => null,
                 'editable' => $editable,
@@ -167,6 +176,24 @@ final class DriverChecklist
         }
 
         return $groups;
+    }
+
+    /**
+     * The car as he would recognise it on the checklist: its plate, else make and model.
+     */
+    private static function carDetail(?Vehicle $vehicle): ?string
+    {
+        if ($vehicle === null) {
+            return null;
+        }
+
+        if (filled($vehicle->plate_number)) {
+            return (string) $vehicle->plate_number;
+        }
+
+        $name = trim(((string) $vehicle->make).' '.((string) $vehicle->model));
+
+        return $name === '' ? null : $name;
     }
 
     private static function state(string $status): string
@@ -221,14 +248,14 @@ final class DriverChecklist
      *     completed: int,
      *     of: int,
      *     licenceExpiresAt: string|null,
-     *     actionItem: array{key: string, status: string, rejectionReason: string|null}|null,
+     *     actionItem: array{key: string, status: string, rejectionReason: string|null, side: string|null}|null,
      *     suspensionReason: string|null,
      * }
      */
     public const int CACHE_SECONDS = 60;
 
     /**
-     * @return array{overall: string, completed: int, of: int, licenceExpiresAt: string|null, actionItem: array{key: string, status: string, rejectionReason: string|null}|null, suspensionReason: string|null}
+     * @return array{overall: string, completed: int, of: int, licenceExpiresAt: string|null, actionItem: array{key: string, status: string, rejectionReason: string|null, side: string|null}|null, suspensionReason: string|null, groups: list<array{key: string, state: string}>}
      */
     public static function cachedSummary(User $user, ?DriverProfile $profile = null): array
     {
@@ -275,12 +302,13 @@ final class DriverChecklist
             'licenceExpiresAt' => $checklist['licenceExpiresAt'],
             'actionItem' => $checklist['actionItem'],
             'suspensionReason' => $checklist['suspensionReason'],
+            'groups' => array_map(fn (array $group): array => ['key' => $group['key'], 'state' => $group['state'], 'detail' => $group['detail']], $checklist['groups']),
         ];
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $items
-     * @return array{key: string, status: string, rejectionReason: string|null}|null
+     * @return array{key: string, status: string, rejectionReason: string|null, side: string|null}|null
      */
     private static function actionItem(array $items, ?DriverProfile $profile): ?array
     {
@@ -296,6 +324,7 @@ final class DriverChecklist
                 'key' => (string) $item['key'],
                 'status' => (string) $item['status'],
                 'rejectionReason' => $item['rejectionReason'],
+                'side' => $item['rejection']['side'] ?? null,
             ];
         }
 
@@ -304,6 +333,7 @@ final class DriverChecklist
                 'key' => 'application',
                 'status' => 'action_needed',
                 'rejectionReason' => $profile->rejection_reason,
+                'side' => null,
             ];
         }
 

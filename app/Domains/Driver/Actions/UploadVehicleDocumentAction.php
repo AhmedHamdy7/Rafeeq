@@ -10,7 +10,10 @@ use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Driver\Models\Vehicle;
 use App\Domains\Driver\Models\VehicleDocument;
+use App\Domains\Driver\Support\DuplicateDetector;
 use App\Domains\Identity\Models\User;
+use App\Domains\Shared\Exceptions\DomainException;
+use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Verification\Support\DocumentIntake;
 use App\Domains\Verification\Support\DocumentStorage;
 use App\Domains\Verification\Support\VerificationSettings;
@@ -58,9 +61,18 @@ final readonly class UploadVehicleDocumentAction
         ]);
 
         $expiresAt = $details['expiresAt'] ?? null;
-        $details = $type->isRegistration() ? $details : [];
+        $typed = $this->typedCarFields($vehicle, $type, $details, $renewal);
+        $details = match (true) {
+            $type->isRegistration() => $details,
+            $type === VehicleDocumentType::CarPhotoPlate => array_intersect_key($details, ['plate' => true]),
+            default => [],
+        };
 
-        return DB::transaction(function () use ($profile, $vehicle, $type, $stored, $expiresAt, $details, $renewal): VehicleDocument {
+        return DB::transaction(function () use ($profile, $vehicle, $type, $stored, $expiresAt, $details, $renewal, $typed): VehicleDocument {
+            if ($typed !== []) {
+                $vehicle->forceFill($typed)->save();
+            }
+
             $previousExpiry = $vehicle->documents()->where('type', $type->value)->value('expires_at');
 
             // One document per type: re-uploading a blurry registration
@@ -96,6 +108,45 @@ final readonly class UploadVehicleDocumentAction
 
             return $document;
         });
+    }
+
+    /**
+     * The details he typed with the car licence (make, model, colour, seats, plate) or with the plate
+     * photo (plate) complete his car while it is waiting for review; the reviewer can still correct
+     * every one of them.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private function typedCarFields(Vehicle $vehicle, VehicleDocumentType $type, array $details, bool $renewal): array
+    {
+        if ($renewal || $vehicle->verification_status === VehicleVerificationStatus::Approved) {
+            return [];
+        }
+
+        $fields = match (true) {
+            $type->isRegistration() => ['make' => 'make', 'model' => 'model', 'colour' => 'colour', 'seats' => 'seats', 'plate' => 'plate_number'],
+            $type === VehicleDocumentType::CarPhotoPlate => ['plate' => 'plate_number'],
+            default => [],
+        };
+
+        $typed = [];
+
+        foreach ($fields as $input => $column) {
+            if (isset($details[$input])) {
+                $typed[$column] = $details[$input];
+            }
+        }
+
+        if (isset($typed['seats']) && ($typed['seats'] < (int) config('rafeeq.driver.vehicle_minimum_seats') || $typed['seats'] > (int) config('rafeeq.driver.vehicle_maximum_seats'))) {
+            unset($typed['seats']);
+        }
+
+        if (isset($typed['plate_number']) && DuplicateDetector::plateTaken((string) $typed['plate_number'], $vehicle->id)) {
+            throw DomainException::of(ErrorCode::DriverDuplicateDetected);
+        }
+
+        return $typed;
     }
 
     private function isRenewal(DriverProfile $profile, Vehicle $vehicle, VehicleDocumentType $type): bool

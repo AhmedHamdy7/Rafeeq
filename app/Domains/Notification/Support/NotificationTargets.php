@@ -27,6 +27,7 @@ use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Notification;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 final class NotificationTargets
 {
@@ -46,12 +47,19 @@ final class NotificationTargets
         NotificationType::RemovedFromWaitlist,
     ];
 
+    /** @var array<string, array<string, string>> */
+    private static array $others = [];
+
+    /** @var array<string, string> */
+    private static array $offerRequests = [];
+
     /**
      * @param  iterable<Notification>  $rows
-     * @return array<string, array{kind: string, id: string, card: array<string, mixed>|null}|null>
+     * @return array<string, array{kind: string, id: string, card: array<string, mixed>|null, person: array{firstName: string|null}|null}|null>
      */
     public static function for(iterable $rows, User $viewer): array
     {
+        self::$others = [];
         $refs = [];
 
         foreach ($rows as $row) {
@@ -80,17 +88,60 @@ final class NotificationTargets
             };
         }
 
+        foreach ($ids as $kind => $list) {
+            self::$others[$kind] = (self::$others[$kind] ?? []) + self::people($kind, array_values(array_unique($list)));
+        }
+
+        $userIds = array_values(array_unique(array_merge([], ...array_values(array_map('array_values', self::$others)))));
+        $names = $userIds === [] ? collect() : User::withTrashed()->whereKey($userIds)->pluck('public_first_name', 'id');
+        $people = [];
+
+        foreach (self::$others as $kind => $byId) {
+            foreach ($byId as $id => $userId) {
+                $people[$kind][$id] = $userId === (string) $viewer->id ? null : $names->get($userId);
+            }
+        }
+
+        self::$others = [];
+
         $targets = [];
 
         foreach ($refs as $rowId => $ref) {
+            $firstName = $ref === null ? null : ($people[$ref['kind']][$ref['id']] ?? null);
             $targets[$rowId] = $ref === null ? null : [
                 'kind' => $ref['kind'],
                 'id' => $ref['id'],
                 'card' => ($cards[$ref['kind']][$ref['id']] ?? null)?->toArray(),
+                'person' => $firstName === null ? null : ['firstName' => $firstName],
+                'seatRequestId' => $ref['kind'] === CardKind::SeatOffer->value ? (self::$offerRequests[$ref['id']] ?? null) : null,
             ];
         }
 
+        self::$offerRequests = [];
+
         return $targets;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return array<string, string|null>
+     */
+    private static function people(string $kind, array $ids): array
+    {
+        $rows = match ($kind) {
+            CardKind::SeatOffer->value => DB::table('seat_offers')
+                ->join('scheduled_trips', 'scheduled_trips.id', '=', 'seat_offers.scheduled_trip_id')
+                ->join('commute_offers', 'commute_offers.id', '=', 'scheduled_trips.commute_offer_id')
+                ->whereIn('seat_offers.id', $ids)
+                ->pluck('commute_offers.driver_profile_id', 'seat_offers.id'),
+            CardKind::ChangeProposal->value => DB::table('change_proposals')
+                ->join('commute_offers', 'commute_offers.id', '=', 'change_proposals.commute_offer_id')
+                ->whereIn('change_proposals.id', $ids)
+                ->pluck('commute_offers.driver_profile_id', 'change_proposals.id'),
+            default => collect(),
+        };
+
+        return $rows->map(fn ($id): string => (string) $id)->all();
     }
 
     /**
@@ -125,7 +176,16 @@ final class NotificationTargets
      */
     private static function requests(array $ids, User $viewer): array
     {
-        return self::keyed(SeatRequest::query()->whereKey(array_unique($ids))->get(['id', 'passenger_user_id', 'status', 'updated_at']), fn (SeatRequest $request): Card => (string) $request->passenger_user_id === (string) $viewer->id
+        $rows = SeatRequest::query()
+            ->leftJoin('commute_offers', 'commute_offers.id', '=', 'seat_requests.commute_offer_id')
+            ->whereIn('seat_requests.id', array_unique($ids))
+            ->get(['seat_requests.id', 'seat_requests.passenger_user_id', 'seat_requests.status', 'seat_requests.updated_at', 'commute_offers.driver_profile_id as driver_id']);
+
+        foreach ($rows as $row) {
+            self::$others[CardKind::SeatRequest->value][(string) $row->id] = (string) $row->passenger_user_id === (string) $viewer->id ? (string) $row->getAttribute('driver_id') : (string) $row->passenger_user_id;
+        }
+
+        return self::keyed($rows, fn (SeatRequest $request): Card => (string) $request->passenger_user_id === (string) $viewer->id
             ? SeatRequestCardState::forPassenger($request->status, $request->updated_at)
             : SeatRequestCardState::forDriver($request->status, $request->updated_at));
     }
@@ -136,11 +196,15 @@ final class NotificationTargets
      */
     private static function offers(array $ids): array
     {
-        return self::keyed(SeatOffer::query()->whereKey(array_unique($ids))->get(['id', 'status', 'source', 'updated_at']), fn (SeatOffer $offer): Card => SeatOfferCardState::forPassenger(
-            $offer->status,
-            SeatOfferSource::tryFrom((string) $offer->getRawOriginal('source')),
-            $offer->updated_at,
-        ));
+        return self::keyed(SeatOffer::query()->whereKey(array_unique($ids))->get(['id', 'status', 'source', 'updated_at', 'seat_request_id']), function (SeatOffer $offer): Card {
+            self::$offerRequests[(string) $offer->id] = (string) $offer->seat_request_id;
+
+            return SeatOfferCardState::forPassenger(
+                $offer->status,
+                SeatOfferSource::tryFrom((string) $offer->getRawOriginal('source')),
+                $offer->updated_at,
+            );
+        });
     }
 
     /**
@@ -153,6 +217,10 @@ final class NotificationTargets
             ->whereKey(array_unique($ids))
             ->with(['scheduledTrip.commuteOffer', 'scheduledTrip.tripSession', 'attendance'])
             ->get();
+
+        foreach ($rows as $row) {
+            self::$others[CardKind::Booking->value][(string) $row->id] = (string) $row->passenger_user_id === (string) $viewer->id ? (string) $row->driver_profile_id : (string) $row->passenger_user_id;
+        }
 
         return self::keyed($rows, fn (Booking $booking): Card => (string) $booking->passenger_user_id === (string) $viewer->id
             ? PassengerBookingCard::for($booking)

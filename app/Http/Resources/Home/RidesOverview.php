@@ -97,7 +97,7 @@ final readonly class RidesOverview
     }
 
     /**
-     * @return array{items: list<array{bookingId: string, date: string, time: string, driverFirstName: string|null, from: string|null, to: string|null}>, total: int}
+     * @return array{items: list<array{bookingId: string, date: string, time: string, driverFirstName: string|null, from: string|null, to: string|null, direction: string|null}>, total: int}
      */
     private function bookedThisWeek(string $userId): array
     {
@@ -116,7 +116,7 @@ final readonly class RidesOverview
             ->orderBy('bookings.id')
             ->limit(self::ROWS)
             ->selectRaw('count(*) over () as week_total')
-            ->addSelect(['bookings.id', 'scheduled_trips.departure_at', 'scheduled_trips.commute_offer_id', 'drivers.public_first_name as driver_first_name'])
+            ->addSelect(['bookings.id', 'scheduled_trips.departure_at', 'scheduled_trips.commute_offer_id', 'commute_offers.direction', 'drivers.public_first_name as driver_first_name'])
             ->toBase()
             ->get();
 
@@ -131,7 +131,7 @@ final readonly class RidesOverview
     /**
      * @param  Collection<int, object>  $rows
      * @param  Collection<string, mixed>  $offers
-     * @return list<array{bookingId: string, date: string, time: string, driverFirstName: string|null, from: string|null, to: string|null}>
+     * @return list<array{bookingId: string, date: string, time: string, driverFirstName: string|null, from: string|null, to: string|null, direction: string|null}>
      */
     private function items(Collection $rows, Collection $offers): array
     {
@@ -149,6 +149,7 @@ final readonly class RidesOverview
                 'driverFirstName' => $row->driver_first_name === null ? null : (string) $row->driver_first_name,
                 'from' => $route['originLabel'],
                 'to' => $route['destinationLabel'],
+                'direction' => $row->direction === null ? null : (string) $row->direction,
             ];
         }
 

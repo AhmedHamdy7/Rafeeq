@@ -5,6 +5,13 @@ return [
         'passenger' => 'Riding',
         'driver' => 'Driving',
     ],
+    'subsections' => [
+        'rides' => 'Rides',
+        'requests_routes' => 'Requests and routes',
+        'drives' => 'Drives',
+        'riders' => 'Riders',
+        'money_account' => 'Money and account',
+    ],
     'groups' => [
         'ride_day' => ['label' => 'Ride day', 'description' => 'Leave now, driver on the way, at the pickup'],
         'evening_before' => ['label' => 'Evening before', 'description' => 'Riding tomorrow? Who is coming tomorrow'],

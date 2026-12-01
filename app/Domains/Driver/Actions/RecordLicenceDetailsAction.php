@@ -26,33 +26,51 @@ final readonly class RecordLicenceDetailsAction
 {
     public function execute(
         DriverProfile $profile,
-        string $nationalId,
-        string $licenceNumber,
-        CarbonImmutable $licenceExpiry,
+        ?string $nationalId,
+        ?string $licenceNumber,
+        ?CarbonImmutable $licenceExpiry,
     ): DriverProfile {
         DriverApplicationState::assertEditable($profile->status);
-        $this->assertLicenceIsValidLongEnough($licenceExpiry);
+
+        if ($licenceExpiry !== null) {
+            $this->assertLicenceIsValidLongEnough($licenceExpiry);
+        }
 
         // Checked before writing, so a duplicate never lands in the table even
         // briefly — and excluding this profile, because re-submitting one's own
         // unchanged details is not a duplicate.
-        if (DuplicateDetector::nationalIdTaken($nationalId, exceptUserId: $profile->user_id)
-            || DuplicateDetector::licenceNumberTaken($licenceNumber, exceptUserId: $profile->user_id)) {
+        $nationalIdTaken = $nationalId !== null && DuplicateDetector::nationalIdTaken($nationalId, exceptUserId: $profile->user_id);
+        $licenceTaken = $licenceNumber !== null && DuplicateDetector::licenceNumberTaken($licenceNumber, exceptUserId: $profile->user_id);
+
+        if ($nationalIdTaken || $licenceTaken) {
             SecurityLog::record(SecurityEventType::DriverDuplicateDetected, $profile->user, metadata: [
                 // Which field matched is recorded for a fraud reviewer but
                 // never returned to the applicant.
-                'national_id_match' => DuplicateDetector::nationalIdTaken($nationalId, $profile->user_id),
-                'licence_match' => DuplicateDetector::licenceNumberTaken($licenceNumber, $profile->user_id),
+                'national_id_match' => $nationalIdTaken,
+                'licence_match' => $licenceTaken,
             ]);
 
             throw DomainException::of(ErrorCode::DriverDuplicateDetected);
         }
 
         return DB::transaction(function () use ($profile, $nationalId, $licenceNumber, $licenceExpiry): DriverProfile {
-            $profile->national_id = $nationalId;
-            $profile->licence_number = $licenceNumber;
-            $profile->licence_expiry = $licenceExpiry;
+            if ($nationalId !== null) {
+                $profile->national_id = $nationalId;
+            }
+
+            if ($licenceNumber !== null) {
+                $profile->licence_number = $licenceNumber;
+            }
+
+            if ($licenceExpiry !== null) {
+                $profile->licence_expiry = $licenceExpiry;
+            }
+
             $profile->save();
+
+            if ($licenceExpiry === null) {
+                return $profile;
+            }
 
             UserVerification::query()
                 ->where('user_id', $profile->user_id)

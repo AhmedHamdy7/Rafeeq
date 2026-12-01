@@ -9,6 +9,7 @@ use App\Domains\Geo\Models\Area;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Support\MatchResult;
 use App\Domains\Matching\Support\PassengerStanding;
+use App\Domains\Matching\Support\ReturnCounts;
 use App\Domains\Matching\Support\SearchCriteria;
 use App\Domains\Matching\Support\SearchFit;
 use Carbon\CarbonImmutable;
@@ -42,6 +43,8 @@ final class MatchResultResource extends JsonResource
     private ?PassengerStanding $standing = null;
 
     private ?SearchFit $fit = null;
+
+    private ?int $returnCount = null;
 
     /**
      * A page of results, with the viewer's own standing worked out once for all of them.
@@ -78,6 +81,7 @@ final class MatchResultResource extends JsonResource
         }
 
         $standing = PassengerStanding::for($viewer, $days);
+        $returns = ReturnCounts::for(array_values(array_map(fn (MatchResult $result): string => (string) $result->offer->id, array_merge(...$lists))));
         $pages = [];
 
         foreach ($lists as $results) {
@@ -88,6 +92,7 @@ final class MatchResultResource extends JsonResource
                 $row = new self($result);
                 $row->standing = $standing;
                 $row->fit = $fit;
+                $row->returnCount = $returns[(string) $result->offer->id] ?? 0;
                 $rows[] = $row;
             }
 
@@ -116,6 +121,8 @@ final class MatchResultResource extends JsonResource
             'isOwn' => $offer->driver_profile_id === $request->user()?->id,
             // B3: the published Return of a Going commute, or null.
             'returnCommute' => CommuteLink::returnOf($offer, passenger: true),
+            // "· 3 rides back": days of that way back she can still book in the next week.
+            'returnCount' => $this->returnCount ?? ReturnCounts::for([(string) $offer->id])[(string) $offer->id] ?? 0,
             // The day this card was matched on — the soonest one that fits.
             'tripId' => $this->trip->id,
             'tripDate' => $this->trip->trip_date->toDateString(),

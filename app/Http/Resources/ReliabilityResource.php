@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Domains\Reliability\Enums\ReliabilityEventKind;
 use App\Domains\Reliability\Enums\ReliabilityRole;
 use App\Domains\Reliability\Models\ReliabilityAppealEvidence;
 use App\Domains\Reliability\Models\ReliabilityEvent;
@@ -80,6 +81,36 @@ final class ReliabilityResource
     }
 
     /**
+     * "12 min late": on a late drive only.
+     */
+    private static function lateMinutes(ReliabilityEvent $event): ?int
+    {
+        $minutes = $event->kind === ReliabilityEventKind::DriverLate ? ($event->details['minutesLate'] ?? null) : null;
+
+        return $minutes === null ? null : (int) $minutes;
+    }
+
+    /**
+     * "By GPS at Rehab Gate 2": the pickup a late drive was measured at.
+     */
+    private static function lateStop(ReliabilityEvent $event): ?string
+    {
+        $label = $event->kind === ReliabilityEventKind::DriverLate ? ($event->details['stopLabel'] ?? null) : null;
+
+        return $label === null ? null : (string) $label;
+    }
+
+    /**
+     * "Told riders 34 h before": on a cancel only.
+     */
+    private static function noticeHours(ReliabilityEvent $event): ?int
+    {
+        $hours = $event->kind->dependsOnNotice() ? ($event->details['noticeHours'] ?? null) : null;
+
+        return $hours === null ? null : (int) $hours;
+    }
+
+    /**
      * @param  array{debtEntryId: string, amountPiastres: int, reversed: bool}|null  $fee
      */
     private static function item(ReliabilityEvent $event, ?array $fee): array
@@ -107,6 +138,9 @@ final class ReliabilityResource
             'cause' => $event->cause?->value,
             'groupId' => $event->group_id,
             'cancelReason' => $event->cancel_reason,
+            'minutesLate' => self::lateMinutes($event),
+            'stopLabel' => self::lateStop($event),
+            'noticeHours' => self::noticeHours($event),
             'person' => $passenger === null ? null : [
                 'userId' => (string) $passenger->getKey(),
                 'publicFirstName' => $passenger->public_first_name,

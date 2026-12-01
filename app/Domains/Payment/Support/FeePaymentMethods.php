@@ -37,7 +37,7 @@ final class FeePaymentMethods
     }
 
     /**
-     * @return list<array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, logoUrl: string|null, lastUsed: bool}>
+     * @return list<array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, instructionsIos: string|null, logoUrl: string|null, lastUsed: bool}>
      */
     public static function forDebt(?string $userId, int $owedPiastres, string $reference, ?string $locale = null): array
     {
@@ -80,7 +80,7 @@ final class FeePaymentMethods
     }
 
     /**
-     * @return array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, logoUrl: string|null, lastUsed: bool}
+     * @return array{id: string, type: string, label: string, subtitle: string|null, payTo: string, reference: string|null, openUrl: string|null, ussd: string|null, instructions: string|null, instructionsIos: string|null, logoUrl: string|null, lastUsed: bool}
      */
     private static function present(FeePaymentMethod $method, int $owedPiastres, string $reference, string $locale, bool $lastUsed): array
     {
@@ -104,6 +104,7 @@ final class FeePaymentMethods
             'openUrl' => self::isAllowedOpenUrl((string) $method->type, $method->open_url) && $method->open_url !== '' ? $method->open_url : null,
             'ussd' => $method->ussd_template === null || $method->ussd_template === '' || $owedPiastres <= 0 ? null : $fill($method->ussd_template),
             'instructions' => $fill($ar ? ($method->instructions_ar ?: $method->instructions) : $method->instructions),
+            'instructionsIos' => $method->type === 'vodafone_cash' ? __('payment_methods.vodafone_cash_ios', ['payTo' => (string) $method->pay_to, 'amount' => $amount], $locale) : null,
             'logoUrl' => $method->logo_url === null || $method->logo_url === '' ? null : $method->logo_url,
             'lastUsed' => $lastUsed,
         ];

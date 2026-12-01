@@ -59,7 +59,7 @@ class Vehicle extends Model
     {
         static::saving(function (self $vehicle): void {
             if ($vehicle->isDirty('plate_number')) {
-                $vehicle->plate_normalized = static::normalizePlate($vehicle->plate_number);
+                $vehicle->plate_normalized = $vehicle->plate_number === null ? null : static::normalizePlate($vehicle->plate_number);
             }
         });
     }

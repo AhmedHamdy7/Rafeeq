@@ -50,7 +50,7 @@ final readonly class SubmitDriverApplicationAction
         // Re-checked at submission, not only when it was typed: an application
         // can sit in draft for weeks, and a licence that was valid then may not
         // be now.
-        if (! $profile->hasValidLicence()) {
+        if ($profile->licence_expiry !== null && ! $profile->hasValidLicence()) {
             throw DomainException::of(
                 ErrorCode::LicenceExpired,
                 message: __('errors.DRIVER_LICENCE_MINIMUM_VALIDITY', [

@@ -24,6 +24,7 @@ use App\Domains\Matching\Support\PassengerStanding;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use App\Domains\Shared\ValueObjects\Distance;
+use App\Domains\Verification\Enums\VerificationType;
 use App\Domains\Verification\Support\Avatar;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -112,6 +113,7 @@ final class SeatRequestResource extends JsonResource
             'groupLegs.commuteOffer',
             'groupLegs.scheduledTrip',
             'waitlistEntries',
+            'nextBooking',
             'scheduledTrip',
             'commuteOffer.locations',
             'commuteOffer.vehicle',
@@ -146,6 +148,7 @@ final class SeatRequestResource extends JsonResource
             'commuteId' => $this->commute_offer_id,
             'tripId' => $this->scheduled_trip_id,
             'status' => strtoupper($this->status->value),
+            'bookingId' => $hers && $this->status === SeatRequestStatus::Approved ? $this->nextBooking?->id : null,
             'commitment' => $this->commitment->value,
 
             /*
@@ -262,7 +265,7 @@ final class SeatRequestResource extends JsonResource
                 (float) $this->requested_dropoff_lng,
                 (string) $this->id,
             )),
-            'alternatives' => $this->when($this->withAlternatives, fn (): array => RideAlternatives::forRequest($this->resource)),
+            'alternatives' => $this->withAlternatives ? RideAlternatives::forRequest($this->resource) : null,
             'seenAt' => $this->seen_at?->toIso8601String(),
             'origin' => $this->origin_lat === null ? null : ['lat' => (float) $this->origin_lat, 'lng' => (float) $this->origin_lng, 'label' => $this->origin_label],
             'card' => ($hers ? SeatRequestCardState::forPassenger($this->status, $this->updated_at) : SeatRequestCardState::forDriver($this->status, $this->updated_at))->toArray(),
@@ -375,6 +378,7 @@ final class SeatRequestResource extends JsonResource
             'rides' => $person['completedTrips'],
             'onTimeRate' => $person['onTimeRate'],
             'photoUrl' => Avatar::urlFor($this->passenger),
+            'verified' => in_array(VerificationType::GovernmentId->value, $person['verifiedLevels'], true),
         ];
     }
 

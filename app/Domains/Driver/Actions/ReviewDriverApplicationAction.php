@@ -57,7 +57,15 @@ final readonly class ReviewDriverApplicationAction
 
         // §16 story 2: an expired licence blocks approval, not just
         // submission. Time passes while an application sits in the queue.
-        if (! $profile->hasValidLicence()) {
+        $licenceEnds = $licenceEndsOn ?? $profile->licence_expiry;
+
+        if ($licenceEnds === null) {
+            throw DomainException::of(ErrorCode::ValidationFailed, fields: [
+                'licenceEndsOn' => [__('validation.required', ['attribute' => 'licence end date'])],
+            ]);
+        }
+
+        if (! $licenceEnds->isFuture()) {
             throw DomainException::of(ErrorCode::LicenceExpired);
         }
 
@@ -92,6 +100,10 @@ final readonly class ReviewDriverApplicationAction
             if ($licence !== null && $licence->status !== VerificationStatus::Approved) {
                 $licence->forceFill(['status' => VerificationStatus::Pending->value])->save();
                 $this->reviewVerification->approve($licence, $reviewer, $licenceEndsOn, notify: false);
+            }
+
+            if ($licenceEndsOn !== null) {
+                $profile->licence_expiry = $licenceEndsOn;
             }
 
             $profile->status = DriverProfileStatus::Approved->value;

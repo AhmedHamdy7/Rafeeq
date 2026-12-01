@@ -42,6 +42,7 @@ class ReliabilityEvent extends Model
             'cause' => ReliabilityEventCause::class,
             'weight' => 'integer',
             'occurred_at' => 'datetime',
+            'details' => 'array',
             'reversed_at' => 'datetime',
 
             /*

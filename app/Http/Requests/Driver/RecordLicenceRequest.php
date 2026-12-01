@@ -28,15 +28,15 @@ final class RecordLicenceRequest extends FormRequest
         return [
             // Your 14-digit national ID number, exactly as printed on the
             // card. Stored encrypted and never shown back to you.
-            'nationalId' => ['required', 'string', 'digits:14'],
+            'nationalId' => ['nullable', 'string', 'digits:14'],
 
             // Your driving licence number, as printed on the licence.
-            'licenceNumber' => ['required', 'string', 'min:4', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+            'licenceNumber' => ['nullable', 'string', 'min:4', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
 
             // The licence expiry date. It has to stay valid long enough for
             // the review itself, so a licence expiring within the next few
             // weeks is refused.
-            'licenceExpiry' => ['required', 'date', 'date_format:Y-m-d', 'after:today'],
+            'licenceExpiry' => ['nullable', 'date', 'date_format:Y-m-d', 'after:today'],
         ];
     }
 }
