@@ -116,6 +116,7 @@ final class Navigation
             'team' => [
                 ['key' => 'team', 'route' => 'admin.team', 'icon' => 'users', 'can' => AdminPermission::AdminManage],
                 ['key' => 'audit', 'route' => 'admin.audit', 'icon' => 'file', 'can' => AdminPermission::AuditLogView],
+                ['key' => 'otp_logs', 'route' => 'admin.otp-logs', 'icon' => 'lock', 'can' => AdminPermission::MemberView],
             ],
         ];
     }

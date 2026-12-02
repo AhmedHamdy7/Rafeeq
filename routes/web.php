@@ -37,6 +37,7 @@ use App\Livewire\Admin\LiveTrips;
 use App\Livewire\Admin\Login;
 use App\Livewire\Admin\MemberProfile;
 use App\Livewire\Admin\Members;
+use App\Livewire\Admin\OtpLogs;
 use App\Livewire\Admin\PaymentMethods;
 use App\Livewire\Admin\Payments;
 use App\Livewire\Admin\ProfilePhotos;
@@ -174,6 +175,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('ledger', Ledger::class)->name('ledger');
         Route::get('coupons', Coupons::class)->name('coupons');
         Route::get('audit', AuditLog::class)->name('audit');
+        Route::get('otp-logs', OtpLogs::class)->name('otp-logs');
         Route::get('settings', Settings::class)->name('settings');
         Route::get('announcements', Announcements::class)->name('announcements');
         Route::get('content', Content::class)->name('content');

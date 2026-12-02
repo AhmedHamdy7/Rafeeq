@@ -62,6 +62,7 @@ return [
         'monitoring' => 'Monitoring (Pulse)',
         'team' => 'Team and roles',
         'audit' => 'Audit log',
+        'otp_logs' => 'Sign-in codes',
     ],
 
     'search' => [

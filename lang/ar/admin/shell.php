@@ -62,6 +62,7 @@ return [
         'monitoring' => 'المراقبة (Pulse)',
         'team' => 'الفريق والأدوار',
         'audit' => 'سجل التدقيق',
+        'otp_logs' => 'رموز الدخول',
     ],
 
     'search' => [
