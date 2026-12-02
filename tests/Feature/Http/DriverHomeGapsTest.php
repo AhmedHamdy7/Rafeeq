@@ -46,6 +46,13 @@ function driverHome(): array
     return test()->withToken(test()->driverToken)->getJson('/api/v1/driver/home')->assertOk()->json('data');
 }
 
+function bookARider(): void
+{
+    $rider = verifiedPassenger('01223339999', device: 'pax-9');
+
+    approveSeat(test()->driverToken, requestSeat($rider, test()->commuteId, ['scheduledTripId' => test()->tripId])->assertStatus(201)->json('data.id'));
+}
+
 function waitlistEntry(string $commuteId, array $attributes = []): SeatRequest
 {
     return SeatRequest::factory()->waitlisted()->create([
@@ -66,6 +73,7 @@ it('keeps a late run on the card until the sweep expires it', function (int $lat
 })->with([1, 10, 19]);
 
 it('moves on once the sweep has expired the run, and shows it as expired today', function () {
+    bookARider();
     runLeavingIn($this->tripId, -21);
 
     app(SweepDelayedTripsAction::class)->sweep();
@@ -83,6 +91,7 @@ it('moves on once the sweep has expired the run, and shows it as expired today',
 });
 
 it('stops showing an expired run on the next local day', function () {
+    bookARider();
     runLeavingIn($this->tripId, -21);
     app(SweepDelayedTripsAction::class)->sweep();
 
@@ -118,6 +127,7 @@ it('publishes the deadlines from the settings, within 3 hours or late, and null 
         'rafeeq.trip.delay_expiry_minutes' => 21,
     ]);
 
+    bookARider();
     $trip = runLeavingIn($this->tripId, 60);
     $deadlines = driverHome()['nextRun']['startDeadlines'];
 

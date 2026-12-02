@@ -61,14 +61,14 @@ it('takes the first weekday of a weekly request whose pickup is more than 30 min
     expect(SeatRequest::sole()->expires_at->toIso8601String())->toBe(deadlineCairoUtc('2026-10-15 10:00'));
 });
 
-it('refuses a request under 30 minutes before the pickup', function () {
+it('takes a request minutes before the pickup, answered by the pickup', function () {
     deadlineTripOn('2026-10-15')->forceFill(['departure_at' => now()->addMinutes(20)])->save();
 
     requestSeat($this->paxToken, $this->commuteId, [
         'scheduledTripId' => deadlineTripOn('2026-10-15')->id,
         'pickup' => ['lat' => 30.0594, 'lng' => 31.4913, 'label' => 'Rehab Gate 2'],
     ])
-        ->assertStatus(422)->assertJsonPath('error.code', 'REQUEST_TOO_LATE');
+        ->assertStatus(201)->assertJsonPath('data.answerBy', deadlineCairoUtc('2026-10-14 10:20'));
 });
 
 it('expires an unanswered request with endedAt and one push', function () {

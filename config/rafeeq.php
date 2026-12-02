@@ -592,9 +592,10 @@ return [
          * How long before departure a driver may press "start".
          *
          * 0 (owner, 2026-12-02): a drive starts at its departure time or any time after it, so
-         * a driver with nobody booked may wait for requests and set off later.
+         * a driver with nobody booked may wait for requests and set off later. `phpunit.xml` keeps
+         * 90 so the tests that start a run shortly before it leaves keep running.
          */
-        'start_window_minutes' => 0,
+        'start_window_minutes' => (int) env('RAFEEQ_TRIP_START_WINDOW_MINUTES', 0),
 
         'driver_starting_soon_minutes' => 15,
         'leave_now_buffer_minutes' => 2,

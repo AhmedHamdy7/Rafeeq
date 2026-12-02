@@ -79,7 +79,7 @@ it('turns the way back off on the draft', function () {
     setupAs($token)->patchJson("/api/v1/commutes/{$going}", ['return' => ['enabled' => false]])->assertOk()->assertJsonPath('data.returnCommute', null);
 });
 
-it('lists the first three trips and names the day too soon to fill', function () {
+it('lists the first three trips, tomorrow included, with no notice before the first', function () {
     test()->travelTo(CarbonImmutable::parse('2026-10-17 10:00', 'Africa/Cairo'));
 
     $token = approvedDriver();
@@ -90,8 +90,8 @@ it('lists the first three trips and names the day too soon to fill', function ()
         'going' => ['arriveByLocal' => '08:00'],
     ])->assertOk()->json('data');
 
-    expect($data['firstTripSkipped'])->toBe('2026-10-18')
-        ->and($data['firstTrips'])->toBe(['2026-10-20', '2026-10-22', '2026-10-25']);
+    expect($data['firstTripSkipped'])->toBeNull()
+        ->and($data['firstTrips'])->toBe(['2026-10-18', '2026-10-20', '2026-10-22']);
 });
 
 it('publishes both directions with one call', function () {

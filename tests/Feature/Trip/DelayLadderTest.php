@@ -177,21 +177,18 @@ it('records her lateness once and tells the passengers again at ten minutes', fu
 });
 
 /**
- * 🔴 A morning nobody had booked harms nobody, so it costs nothing on the score — neither the
- * lateness at +10 nor anything at expiry.
+ * 🔴 A morning nobody had booked harms nobody, so it costs nothing on the score. The driver may
+ * wait for requests and start it late (owner, 2026-12-02), so it is not expired on its day either.
  */
-it('costs nothing on a day nobody had booked', function () {
+it('costs nothing on a day nobody had booked, and leaves it startable that day', function () {
     $empty = ScheduledTrip::query()
         ->where('commute_offer_id', $this->commuteId)
         ->whereKeyNot($this->tripId)
         ->orderBy('trip_date')
         ->firstOrFail();
 
-    sweepAt($empty->getKey(), 25);
-
-    expect(ScheduledTrip::query()->whereKey($empty->getKey())->sole()->status)
-        ->toBe(ScheduledTripStatus::Expired)
-        // The day is written off and her record is untouched.
+    expect(sweepAt($empty->getKey(), 25))->toBe(['reminded' => 0, 'warned' => 0, 'violations' => 0, 'expired' => 0])
+        ->and(ScheduledTrip::query()->whereKey($empty->getKey())->sole()->status)->toBe(ScheduledTripStatus::Scheduled)
         ->and(ReliabilityEvent::query()->count())->toBe(0);
 });
 

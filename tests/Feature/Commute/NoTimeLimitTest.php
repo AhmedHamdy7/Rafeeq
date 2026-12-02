@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
  */
 beforeEach(function () {
     Storage::fake('documents');
+    config(['rafeeq.trip.start_window_minutes' => 0]);
 
     $this->driverToken = approvedDriver(phone: '01012345678', devicePublicId: 'driver-1');
 });
