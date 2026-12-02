@@ -22,7 +22,7 @@ return new class extends Migration
             $table->ulid('entity_id')->nullable();
             $table->json('metadata')->nullable(); // NO personal data, ever
             $table->dateTime('occurred_at');
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index('event_name');
             $table->index(['entity_type', 'entity_id']);

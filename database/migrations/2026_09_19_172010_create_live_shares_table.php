@@ -23,7 +23,7 @@ return new class extends Migration
             $table->dateTime('revoked_at')->nullable();
             $table->unsignedInteger('view_count')->default(0);
             $table->dateTime('last_viewed_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique('token_hash');
         });

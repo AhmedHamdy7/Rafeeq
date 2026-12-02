@@ -14,15 +14,15 @@ return new class extends Migration
             $table->string('email', 150)->unique();
             $table->string('password_hash', 255);
             $table->text('mfa_secret'); // mandatory — encrypted at rest
-            $table->timestamp('mfa_confirmed_at')->nullable();
+            $table->dateTime('mfa_confirmed_at')->nullable();
             $table->string('status', 20)->default('active'); // active|suspended
-            $table->timestamp('last_login_at')->nullable();
+            $table->dateTime('last_login_at')->nullable();
             $table->string('last_login_ip_hash', 64)->nullable();
             // Required by the session-driver `admin` guard: SessionGuard::logout()
             // reads getRememberToken() unconditionally, which throws under
             // Model::shouldBeStrict() if the column is absent.
             $table->rememberToken();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

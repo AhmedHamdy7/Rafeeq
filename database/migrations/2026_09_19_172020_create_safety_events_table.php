@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('severity', 20); // low|medium|high|critical
             $table->json('metadata')->nullable();
             $table->dateTime('occurred_at'); // event time, not insert time
-            $table->timestamps(); // updates allowed (e.g. an admin note) — only deletion is forbidden
+            $table->datetimes(); // updates allowed (e.g. an admin note) — only deletion is forbidden
 
             $table->index(['user_id', 'type']);
             $table->index('severity');

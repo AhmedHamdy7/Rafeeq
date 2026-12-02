@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('address', 255)->nullable();
             $table->boolean('is_default_origin')->default(false); // drives the Home screen
             $table->unsignedTinyInteger('blur_radius_meters')->default(200);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('user_id');
             $table->index('place_id');

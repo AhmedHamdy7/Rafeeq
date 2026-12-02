@@ -28,10 +28,10 @@ return new class extends Migration
             // TIMESTAMP columns.
             $table->dateTime('access_expires_at');
             $table->dateTime('refresh_expires_at');
-            $table->timestamp('last_refreshed_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
+            $table->dateTime('last_refreshed_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
             $table->string('revocation_reason', 50)->nullable(); // user_logout|token_reuse|admin|stolen_device
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('refresh_token_hash');
             $table->index('token_family_id');

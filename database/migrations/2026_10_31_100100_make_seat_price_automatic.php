@@ -43,17 +43,17 @@ return new class extends Migration
         });
 
         Schema::table('scheduled_trips', function (Blueprint $table) {
-            $table->unsignedInteger('driver_share_piastres')->default(0)->after('seat_price_piastres');
-            $table->unsignedInteger('commission_piastres')->default(0)->after('driver_share_piastres');
+            $table->unsignedBigInteger('driver_share_piastres')->default(0)->after('seat_price_piastres');
+            $table->unsignedBigInteger('commission_piastres')->default(0)->after('driver_share_piastres');
 
             $table->unsignedInteger('pricing_route_distance_meters')->nullable()->after('commission_piastres');
             $table->string('pricing_vehicle_tier', 16)->nullable()->after('pricing_route_distance_meters');
-            $table->unsignedInteger('pricing_km_rate_piastres')->nullable()->after('pricing_vehicle_tier');
+            $table->unsignedBigInteger('pricing_km_rate_piastres')->nullable()->after('pricing_vehicle_tier');
             $table->unsignedTinyInteger('pricing_approved_seats')->nullable()->after('pricing_km_rate_piastres');
             $table->unsignedTinyInteger('pricing_seat_divisor')->nullable()->after('pricing_approved_seats');
             $table->unsignedTinyInteger('pricing_commission_rate_percent')->nullable()->after('pricing_seat_divisor');
-            $table->unsignedInteger('pricing_min_commission_piastres')->nullable()->after('pricing_commission_rate_percent');
-            $table->unsignedInteger('pricing_rounding_step_piastres')->nullable()->after('pricing_min_commission_piastres');
+            $table->unsignedBigInteger('pricing_min_commission_piastres')->nullable()->after('pricing_commission_rate_percent');
+            $table->unsignedBigInteger('pricing_rounding_step_piastres')->nullable()->after('pricing_min_commission_piastres');
         });
 
         DB::table('scheduled_trips')->update(['driver_share_piastres' => DB::raw('seat_price_piastres')]);
@@ -66,8 +66,8 @@ return new class extends Migration
         });
 
         Schema::table('commute_offers', function (Blueprint $table) {
-            $table->unsignedInteger('seat_price_piastres')->nullable()->change();
-            $table->unsignedInteger('driver_share_piastres')->nullable()->after('seat_price_piastres');
+            $table->unsignedBigInteger('seat_price_piastres')->nullable()->change();
+            $table->unsignedBigInteger('driver_share_piastres')->nullable()->after('seat_price_piastres');
         });
 
         // Drafts were priced by hand; they will be priced by the server when published.
@@ -84,7 +84,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('commute_weekday_schedules', function (Blueprint $table) {
-            $table->integer('price_per_seat_piastres')->nullable();
+            $table->bigInteger('price_per_seat_piastres')->nullable();
         });
 
         DB::table('commute_offers')->whereNull('seat_price_piastres')->update(['seat_price_piastres' => 0]);
@@ -94,7 +94,7 @@ return new class extends Migration
         });
 
         Schema::table('commute_offers', function (Blueprint $table) {
-            $table->unsignedInteger('seat_price_piastres')->nullable(false)->change();
+            $table->unsignedBigInteger('seat_price_piastres')->nullable(false)->change();
         });
 
         Schema::table('commute_offers', function (Blueprint $table) {

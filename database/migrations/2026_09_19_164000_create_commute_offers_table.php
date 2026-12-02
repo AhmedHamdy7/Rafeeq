@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('status', 20)->default('draft'); // draft|published|paused|archived
             $table->string('direction', 20); // to_work | to_home
             $table->unsignedTinyInteger('seats_total'); // enforced <= vehicle.seats in the Action layer
-            $table->unsignedInteger('price_per_seat_piastres');
+            $table->unsignedBigInteger('price_per_seat_piastres');
             $table->char('currency', 3)->default('EGP');
             $table->unsignedTinyInteger('max_detour_minutes');
             $table->unsignedTinyInteger('max_walk_minutes');
@@ -35,7 +35,7 @@ return new class extends Migration
             $table->dateTime('paused_at')->nullable();
             $table->string('paused_reason', 30)->nullable(); // vehicle_suspended|licence_expired|by_driver
             $table->dateTime('archived_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             // ERD §21 — the single most important index in the system.
             $table->index(

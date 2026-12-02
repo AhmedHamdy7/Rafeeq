@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('weekday', 3);
             $table->foreignUlid('vehicle_id')->constrained('vehicles')->cascadeOnDelete();
             $table->date('from_date');
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['commute_offer_id', 'weekday', 'from_date'], 'cvs_offer_weekday_from_unique');
             $table->index('vehicle_id');
@@ -31,7 +31,7 @@ return new class extends Migration
             $table->json('booking_ids');
             $table->string('status', 20);
             $table->dateTime('declined_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['seat_request_id', 'status']);
             $table->index('commute_offer_id');

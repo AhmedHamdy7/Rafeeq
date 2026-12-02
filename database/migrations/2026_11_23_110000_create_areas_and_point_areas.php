@@ -18,7 +18,7 @@ return new class extends Migration
             $table->decimal('lng', 10, 7)->nullable();
             $table->json('viewport')->nullable();
             $table->string('group_id', 255)->nullable()->index();
-            $table->timestamps();
+            $table->datetimes();
         });
 
         Schema::table('commute_locations', function (Blueprint $table) {

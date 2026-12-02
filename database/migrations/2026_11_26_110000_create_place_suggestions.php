@@ -23,7 +23,7 @@ return new class extends Migration
             $table->unsignedInteger('uses')->default(0);
             $table->dateTime('last_used_at')->nullable();
             $table->dateTime('coords_fetched_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['lat', 'lng']);
             $table->index(['kind', 'coords_fetched_at']);
@@ -40,7 +40,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('roles')->default(0);
             $table->unsignedInteger('uses')->default(0);
             $table->dateTime('last_used_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['lat', 'lng']);
             $table->index('user_id');

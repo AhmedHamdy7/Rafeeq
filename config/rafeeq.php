@@ -362,6 +362,7 @@ return [
         'ended_journey_fresh_hours' => (int) env('RAFEEQ_HOME_ENDED_FRESH_HOURS', 24),
         'etag_timezone' => 'Africa/Cairo',
         'etag_max_age_seconds' => (int) env('RAFEEQ_HOME_ETAG_MAX_AGE_SECONDS', 300),
+        'etag_live_seconds' => (int) env('RAFEEQ_HOME_ETAG_LIVE_SECONDS', 30),
     ],
 
     'ui' => [
@@ -1462,7 +1463,6 @@ return [
         'otp_challenges_days' => 7,
         'notifications_days' => 90,
         'messages_days' => 90,
-        'payment_webhooks_days' => 90,
         'security_events_months' => 24,
         'admin_actions_months' => 24,
 

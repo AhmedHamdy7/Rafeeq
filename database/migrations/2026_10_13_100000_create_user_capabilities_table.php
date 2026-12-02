@@ -39,7 +39,7 @@ return new class extends Migration
             $table->string('status', 20)->default('active'); // active | withdrawn
             $table->dateTime('enrolled_at');
             $table->dateTime('withdrawn_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             /*
              * 🔴 The constraint behind the acceptance criterion "repeat role submit does not

@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'name', 'name_ar', 'origin_place_id', 'destination_place_id',
@@ -40,11 +39,6 @@ class Corridor extends Model
     public function destinationPlace(): BelongsTo
     {
         return $this->belongsTo(Place::class, 'destination_place_id');
-    }
-
-    public function stats(): HasMany
-    {
-        return $this->hasMany(CorridorStat::class);
     }
 
     public function daysMask(): DaysMask

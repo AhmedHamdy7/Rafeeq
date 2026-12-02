@@ -18,7 +18,7 @@ return new class extends Migration
             $table->foreignUlid('blocker_user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignUlid('blocked_user_id')->constrained('users')->cascadeOnDelete();
             $table->string('reason', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['blocker_user_id', 'blocked_user_id']);
         });

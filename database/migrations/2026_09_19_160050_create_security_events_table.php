@@ -15,8 +15,8 @@ return new class extends Migration
             $table->string('event_type', 50); // otp_requested|login_success|login_failed|pin_lockout|token_reuse|pin_reset|device_revoked
             $table->string('risk_level', 10)->default('low'); // low|medium|high
             $table->json('metadata')->nullable(); // never a secret in here
-            $table->timestamp('reviewed_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('reviewed_at')->nullable();
+            $table->datetimes();
 
             $table->index('event_type');
         });

@@ -17,7 +17,7 @@ return new class extends Migration
             $table->boolean('auto_share_trips')->default(false); // sees every trip automatically
             $table->boolean('is_guardian')->default(false); // elevated access during an emergency
             $table->dateTime('verified_at')->nullable(); // confirmed the number actually receives messages
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('user_id');
         });

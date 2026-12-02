@@ -707,6 +707,8 @@ final readonly class DriverHome
             return ['stops' => [], 'nextRider' => null, 'live' => null];
         }
 
+        app(NextBoundary::class)->offer(CarbonImmutable::now()->addSeconds(max(1, (int) config('rafeeq.home.etag_live_seconds'))));
+
         $stops = [];
         $nextRider = null;
 

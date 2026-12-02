@@ -17,9 +17,9 @@ return new class extends Migration
             $table->string('payment_type', 10); // cash | online
             $table->string('provider', 20)->nullable();
             $table->string('provider_ref', 120)->nullable();
-            $table->unsignedInteger('amount_piastres');
-            $table->unsignedInteger('platform_fee_piastres');
-            $table->unsignedInteger('driver_amount_piastres');
+            $table->unsignedBigInteger('amount_piastres');
+            $table->unsignedBigInteger('platform_fee_piastres');
+            $table->unsignedBigInteger('driver_amount_piastres');
             $table->string('type', 20); // charge|refund|partial_refund
             $table->string('status', 25)->default('pending'); // pending|authorized|captured|failed|refunded|settled_offline
             $table->string('idempotency_key', 64); // 🔴 the double-charge guard
@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('failure_reason', 255)->nullable();
             $table->dateTime('confirmed_by_driver_at')->nullable(); // cash only
             $table->unsignedTinyInteger('retry_count')->default(0);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique('idempotency_key');
             $table->index(['booking_id', 'status']);

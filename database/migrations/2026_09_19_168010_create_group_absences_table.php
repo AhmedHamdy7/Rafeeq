@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('reason', 255)->nullable();
             $table->boolean('releases_seat')->default(false); // opens the seat to the waitlist
 
-            $table->timestamps();
+            $table->datetimes();
         });
 
         DB::statement('ALTER TABLE group_absences ADD CONSTRAINT chk_group_absences_range CHECK (to_date >= from_date)');

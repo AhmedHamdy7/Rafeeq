@@ -21,9 +21,9 @@ return new class extends Migration
             $table->unsignedTinyInteger('seats_reserved')->default(1);
             // 🔒 Frozen forever at approval time — the offer's price/fee %
             // can change tomorrow without touching bookings made today.
-            $table->unsignedInteger('price_snapshot_piastres');
-            $table->unsignedInteger('platform_fee_snapshot_piastres');
-            $table->unsignedInteger('driver_amount_snapshot_piastres');
+            $table->unsignedBigInteger('price_snapshot_piastres');
+            $table->unsignedBigInteger('platform_fee_snapshot_piastres');
+            $table->unsignedBigInteger('driver_amount_snapshot_piastres');
             $table->string('payment_type', 10); // cash | online
             $table->string('payment_status', 20)->default('not_due'); // not_due|pending|paid|failed|refunded|disputed
             $table->string('status', 30)->default('pending'); // pending|confirmed|completed|cancelled_by_passenger|cancelled_by_driver|expired|no_show
@@ -31,8 +31,8 @@ return new class extends Migration
             $table->geography('pickup_point', subtype: 'point', srid: 4326)->nullable();
             $table->dateTime('cancelled_at')->nullable();
             $table->string('cancelled_reason', 255)->nullable();
-            $table->unsignedInteger('cancellation_fee_piastres')->default(0);
-            $table->timestamps();
+            $table->unsignedBigInteger('cancellation_fee_piastres')->default(0);
+            $table->datetimes();
 
             // 🔴 ERD §20 constraint #7 — the second line of defense against a
             // double booking (lockForUpdate on the trip is the first, Phase 7).

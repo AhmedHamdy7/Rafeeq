@@ -12,9 +12,9 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->foreignUlid('driver_id')->constrained('users')->cascadeOnDelete();
             $table->date('date');
-            $table->integer('kept_piastres');
+            $table->bigInteger('kept_piastres');
             $table->unsignedInteger('rides');
-            $table->timestamps();
+            $table->datetimes();
             $table->unique(['driver_id', 'date']);
         });
     }

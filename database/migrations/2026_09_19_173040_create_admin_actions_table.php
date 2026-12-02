@@ -25,7 +25,7 @@ return new class extends Migration
             $table->string('reason', 255)->nullable(); // mandatory for sensitive actions — enforced at the Action layer
             $table->string('ip_hash', 64)->nullable();
             $table->string('user_agent_hash', 64)->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['entity_type', 'entity_id']);
             $table->index('admin_id');

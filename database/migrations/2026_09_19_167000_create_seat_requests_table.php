@@ -27,7 +27,7 @@ return new class extends Migration
             $table->dateTime('responded_at')->nullable();
             $table->string('response_note', 255)->nullable();
             $table->dateTime('expires_at')->nullable(); // 48h then auto-expire
-            $table->timestamps();
+            $table->datetimes();
 
             // 🔴 Bible §4, group ⑦ — no fluent partial-index helper exists, so
             // "only one pending/approved request per passenger per offer" is

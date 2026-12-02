@@ -14,7 +14,7 @@ return new class extends Migration
             $table->dateTime('evening_check_sent_at')->nullable()->after('attendance_answered_at');
             $table->dateTime('leave_now_sent_at')->nullable()->after('evening_check_sent_at');
             $table->string('cash_status', 16)->default('unknown')->after('payment_status');
-            $table->unsignedInteger('owed_rides_piastres')->default(0)->after('fee_line_piastres');
+            $table->unsignedBigInteger('owed_rides_piastres')->default(0)->after('fee_line_piastres');
         });
 
         Schema::table('scheduled_trips', function (Blueprint $table) {
@@ -48,7 +48,7 @@ return new class extends Migration
             $table->integer('last_eta_minutes')->nullable();
             $table->dateTime('last_sent_at')->nullable();
             $table->dateTime('ended_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
             $table->index(['booking_id', 'ended_at']);
             $table->index(['scheduled_trip_id', 'ended_at']);
             $table->index('updated_at');
@@ -63,7 +63,7 @@ return new class extends Migration
             $table->decimal('lng', 10, 7);
             $table->geography('point', subtype: 'point', srid: 4326);
             $table->boolean('active')->default(true);
-            $table->timestamps();
+            $table->datetimes();
             $table->spatialIndex('point');
             $table->index(['active', 'lat', 'lng']);
         });
@@ -73,7 +73,7 @@ return new class extends Migration
             $table->foreignUlid('booking_id')->unique()->constrained('bookings')->cascadeOnDelete();
             $table->foreignUlid('passenger_user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignUlid('driver_user_id')->constrained('users')->cascadeOnDelete();
-            $table->unsignedInteger('amount_piastres');
+            $table->unsignedBigInteger('amount_piastres');
             $table->string('status', 16);
             $table->foreignUlid('settle_booking_id')->nullable()->constrained('bookings')->nullOnDelete();
             $table->dateTime('settle_by');
@@ -85,7 +85,7 @@ return new class extends Migration
             $table->string('decision', 16)->nullable();
             $table->dateTime('settled_at')->nullable();
             $table->foreignUlid('debt_entry_id')->nullable()->constrained('debt_entries')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
             $table->index(['passenger_user_id', 'driver_user_id', 'status']);
             $table->index(['status', 'settle_by']);
             $table->index('settle_booking_id');
@@ -103,7 +103,7 @@ return new class extends Migration
             $table->foreignUlid('user_id')->constrained('users')->cascadeOnDelete();
             $table->string('status', 20);
             $table->dateTime('marked_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
             $table->unique(['commute_group_id', 'scheduled_trip_id', 'user_id'], 'group_attendance_unique_declaration');
         });
 

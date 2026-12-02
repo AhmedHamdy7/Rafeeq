@@ -15,7 +15,7 @@ return new class extends Migration
             $table->foreignUlid('user_id')->constrained('users')->cascadeOnDelete();
             $table->string('group_key', 30);
             $table->boolean('enabled');
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['user_id', 'group_key']);
         });
@@ -31,7 +31,7 @@ return new class extends Migration
             $table->string('category', 20);
             $table->string('channel', 20);
             $table->boolean('enabled')->default(true);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['user_id', 'category', 'channel']);
         });

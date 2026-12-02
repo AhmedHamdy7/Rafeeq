@@ -22,7 +22,7 @@ return new class extends Migration
             $table->dateTime('sla_due_at')->nullable();
             $table->string('resolution', 255)->nullable();
             $table->dateTime('resolved_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('status');
             $table->index(['assigned_admin_id', 'status']);

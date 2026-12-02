@@ -18,7 +18,7 @@ return new class extends Migration
             $table->unsignedInteger('rides_together_count')->default(0);
             $table->unsignedTinyInteger('seats_open')->default(0); // denormalized
             $table->unsignedTinyInteger('notice_period_days')->default(7);
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

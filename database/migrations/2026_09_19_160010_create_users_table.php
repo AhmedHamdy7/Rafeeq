@@ -11,14 +11,14 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->string('phone_e164', 20);
-            $table->timestamp('phone_verified_at')->nullable();
+            $table->dateTime('phone_verified_at')->nullable();
             $table->string('full_name', 100)->nullable();
             $table->string('public_first_name', 50)->nullable();
             $table->string('profile_photo_path', 255)->nullable();
             $table->string('gender', 20); // woman | man | prefer_not_to_say — hard filter, never in API output
             $table->date('date_of_birth')->nullable();
             $table->string('email', 150)->nullable();
-            $table->timestamp('email_verified_at')->nullable();
+            $table->dateTime('email_verified_at')->nullable();
             $table->string('account_status', 30)->default('active'); // active|suspended|pending_deletion|deleted
             $table->string('suspension_reason', 255)->nullable();
             $table->string('profile_status', 30)->default('not_started'); // not_started|basic_complete
@@ -27,8 +27,8 @@ return new class extends Migration
             $table->string('registered_role', 20); // driver | passenger | both
             $table->string('preferred_language', 5)->default('ar');
             $table->unsignedTinyInteger('trust_level')->default(0);
-            $table->timestamps();
-            $table->softDeletes();
+            $table->datetimes();
+            $table->softDeletesDatetime();
 
             // Pitfall #60: a plain UNIQUE(phone_e164) breaks re-registration
             // after a soft delete, but UNIQUE(phone_e164, deleted_at) does NOT

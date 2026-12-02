@@ -15,7 +15,7 @@ return new class extends Migration
             $table->dateTime('opened_at'); // on booking confirmation
             $table->dateTime('closed_at')->nullable(); // after the trip + a grace period
             $table->string('status', 20)->default('open');
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

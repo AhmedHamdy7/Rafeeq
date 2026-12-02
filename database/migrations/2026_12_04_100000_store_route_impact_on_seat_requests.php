@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::table('seat_requests', function (Blueprint $table): void {
             $table->json('route_impact')->nullable();
-            $table->timestamp('route_impact_due_at')->nullable();
+            $table->dateTime('route_impact_due_at')->nullable();
             $table->unsignedInteger('route_impact_revision')->default(0);
             $table->index(['status', 'route_impact_due_at'], 'seat_requests_route_impact_due_index');
         });

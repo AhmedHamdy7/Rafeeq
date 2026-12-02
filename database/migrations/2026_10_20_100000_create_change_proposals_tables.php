@@ -81,7 +81,7 @@ return new class extends Migration
 
             $table->dateTime('applied_at')->nullable();
             $table->dateTime('withdrawn_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['commute_offer_id', 'status']);
             $table->index(['status', 'expires_at']);
@@ -105,7 +105,7 @@ return new class extends Migration
             $table->unsignedInteger('proposal_version');
 
             $table->dateTime('responded_at');
-            $table->timestamps();
+            $table->datetimes();
 
             /*
              * One standing answer per booking per version. She may change her mind — v5 lets her

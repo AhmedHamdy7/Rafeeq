@@ -103,24 +103,24 @@ return new class extends Migration
             $table->foreignUlid('driver_profile_id')->constrained('driver_profiles', 'user_id');
             $table->foreignUlid('booking_id')->nullable()->constrained('bookings')->nullOnDelete();
             $table->string('type', 20);
-            $table->integer('amount_piastres');
-            $table->integer('balance_after_piastres');
+            $table->bigInteger('amount_piastres');
+            $table->bigInteger('balance_after_piastres');
             $table->foreignUlid('settled_from_payment_id')->nullable()->constrained('payments')->nullOnDelete();
             $table->string('note', 255)->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['driver_profile_id', 'created_at']);
         });
 
         Schema::create('driver_balances', function (Blueprint $table) {
             $table->foreignUlid('driver_profile_id')->primary()->constrained('driver_profiles', 'user_id')->cascadeOnDelete();
-            $table->unsignedInteger('outstanding_fee_piastres')->default(0);
+            $table->unsignedBigInteger('outstanding_fee_piastres')->default(0);
             $table->unsignedBigInteger('lifetime_earnings_piastres')->default(0);
             $table->dateTime('last_settled_at')->nullable();
             $table->boolean('is_blocked_from_publishing')->default(false);
             $table->string('block_reason', 255)->nullable();
             $table->dateTime('reconciled_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 };

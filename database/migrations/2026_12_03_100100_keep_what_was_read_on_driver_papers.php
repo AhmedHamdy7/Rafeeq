@@ -11,13 +11,13 @@ return new class extends Migration
         Schema::table('vehicle_documents', function (Blueprint $table) {
             $table->text('ocr_payload')->nullable()->after('file_hash');
             $table->text('declared_payload')->nullable()->after('ocr_payload');
-            $table->timestamp('read_at')->nullable()->after('declared_payload');
+            $table->dateTime('read_at')->nullable()->after('declared_payload');
             $table->boolean('is_renewal')->default(false)->after('read_at');
         });
 
         Schema::table('identity_documents', function (Blueprint $table) {
             $table->text('declared_payload')->nullable()->after('ocr_payload');
-            $table->timestamp('read_at')->nullable()->after('declared_payload');
+            $table->dateTime('read_at')->nullable()->after('declared_payload');
         });
     }
 

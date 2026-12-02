@@ -72,10 +72,10 @@ return new class extends Migration
              * most drivers will set neither, and a row full of copies of the parent's values is a
              * row that silently stops following it when the parent changes.
              */
-            $table->integer('price_per_seat_piastres')->nullable();
+            $table->bigInteger('price_per_seat_piastres')->nullable();
             $table->unsignedTinyInteger('seats_total')->nullable();
 
-            $table->timestamps();
+            $table->datetimes();
 
             // One row per weekday per commute. Enforced here because the save action replaces the
             // whole set in a transaction and a retry must not double it.

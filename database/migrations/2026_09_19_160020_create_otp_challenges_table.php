@@ -26,8 +26,8 @@ return new class extends Migration
             $table->string('status', 20)->default('pending'); // pending|verified|expired|blocked
             $table->string('device_fingerprint_hash', 64)->nullable();
             $table->string('ip_hash', 64)->nullable();
-            $table->timestamp('verified_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('verified_at')->nullable();
+            $table->datetimes();
 
             $table->index('phone_e164');
             $table->index('expires_at');

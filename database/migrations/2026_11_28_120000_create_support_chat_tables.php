@@ -27,7 +27,7 @@ return new class extends Migration
             $table->dateTime('staff_unread_since')->nullable();
             $table->dateTime('closed_at')->nullable();
             $table->foreignUlid('closed_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'status']);
             $table->index(['status', 'last_message_at']);
@@ -41,7 +41,7 @@ return new class extends Migration
             $table->foreignUlid('admin_id')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->text('body');
             $table->dateTime('read_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['conversation_id', 'created_at']);
         });
@@ -51,7 +51,7 @@ return new class extends Migration
             $table->string('title', 80);
             $table->text('body');
             $table->foreignUlid('created_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

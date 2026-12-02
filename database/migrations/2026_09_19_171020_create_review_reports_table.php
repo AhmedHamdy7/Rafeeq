@@ -15,7 +15,7 @@ return new class extends Migration
             $table->string('reason', 255)->nullable();
             $table->string('status', 20)->default('pending');
             $table->foreignUlid('resolved_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

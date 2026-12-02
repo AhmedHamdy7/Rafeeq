@@ -16,7 +16,7 @@ return new class extends Migration
             $table->smallInteger('grace_seconds')->default(300); // from platform_settings, not hard-coded
             $table->smallInteger('extended_seconds')->default(0);
             $table->string('outcome', 20)->nullable(); // arrived|no_show|driver_left
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

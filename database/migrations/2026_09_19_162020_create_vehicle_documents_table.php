@@ -17,7 +17,7 @@ return new class extends Migration
             $table->date('expires_at')->nullable();
             $table->string('verification_status', 20)->default('pending');
             $table->date('purge_after')->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

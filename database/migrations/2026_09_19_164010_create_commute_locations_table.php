@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('address', 255)->nullable();
             $table->smallInteger('sequence'); // origin=0, destination=999
             $table->boolean('is_exact')->default(true); // false = approximate area only
-            $table->timestamps();
+            $table->datetimes();
 
             $table->spatialIndex('point');
             $table->index(['commute_offer_id', 'sequence']);

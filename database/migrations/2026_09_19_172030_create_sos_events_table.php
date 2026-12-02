@@ -18,7 +18,7 @@ return new class extends Migration
             $table->foreignUlid('responder_admin_id')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->string('resolution', 30)->nullable(); // false_alarm|resolved|escalated_police
             $table->geography('location_at_trigger', subtype: 'point', srid: 4326)->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

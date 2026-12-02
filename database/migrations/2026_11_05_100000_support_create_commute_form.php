@@ -18,7 +18,7 @@ return new class extends Migration
         });
 
         Schema::table('bookings', function (Blueprint $table) {
-            $table->timestamp('agreed_pickup_at')->nullable();
+            $table->dateTime('agreed_pickup_at')->nullable();
         });
     }
 

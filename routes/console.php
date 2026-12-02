@@ -7,7 +7,6 @@ use App\Domains\Matching\Models\SearchHistory;
 use App\Domains\Notification\Models\Message;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Outbox\Models\OutboxEvent;
-use App\Domains\Payment\Models\PaymentWebhook;
 use App\Domains\Shared\Models\IdempotencyKey;
 use App\Domains\Shared\Support\SystemHealth;
 use App\Domains\Trip\Models\LiveActivity;
@@ -387,7 +386,6 @@ Schedule::command('model:prune', ['--model' => [
     OtpChallenge::class,
     Notification::class,
     Message::class,
-    PaymentWebhook::class,
     SecurityEvent::class,
     AdminAction::class,
     /*

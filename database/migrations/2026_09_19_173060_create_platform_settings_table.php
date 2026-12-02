@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('value_type', 20)->nullable();
             $table->string('description', 255)->nullable();
             $table->foreignUlid('updated_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

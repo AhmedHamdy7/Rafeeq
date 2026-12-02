@@ -33,7 +33,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('commute_demands', function (Blueprint $table) {
-            $table->unsignedInteger('budget_monthly_piastres')->nullable();
+            $table->unsignedBigInteger('budget_monthly_piastres')->nullable();
         });
 
         Schema::table('match_scores', function (Blueprint $table) {

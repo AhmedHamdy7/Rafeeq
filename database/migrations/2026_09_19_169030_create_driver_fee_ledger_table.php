@@ -19,11 +19,11 @@ return new class extends Migration
             $table->foreignUlid('driver_profile_id')->constrained('driver_profiles', 'user_id');
             $table->foreignUlid('booking_id')->nullable()->constrained('bookings')->nullOnDelete();
             $table->string('type', 20); // fee_due|fee_settled|adjustment|write_off
-            $table->integer('amount_piastres'); // signed: positive increases debt, negative pays it down
-            $table->integer('balance_after_piastres'); // running total, for audit
+            $table->bigInteger('amount_piastres'); // signed: positive increases debt, negative pays it down
+            $table->bigInteger('balance_after_piastres'); // running total, for audit
             $table->foreignUlid('settled_from_payment_id')->nullable()->constrained('payments')->nullOnDelete();
             $table->string('note', 255)->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['driver_profile_id', 'created_at']);
         });

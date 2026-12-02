@@ -65,7 +65,7 @@ return new class extends Migration
             $table->ulid('release_event_id');
 
             $table->dateTime('closed_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             /*
              * 🔴 One open offer per person per journey. This is what makes the race safe to retry:

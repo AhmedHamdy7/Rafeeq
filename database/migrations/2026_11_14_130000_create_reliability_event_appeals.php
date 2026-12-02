@@ -30,7 +30,7 @@ return new class extends Migration
             $table->ulid('resolved_by_admin_id')->nullable();
             $table->dateTime('resolved_at')->nullable();
             $table->string('resolution_note', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['reliability_event_id', 'round']);
             $table->index('user_id');
@@ -44,7 +44,7 @@ return new class extends Migration
             $table->string('file_hash', 64);
             $table->date('purge_after')->nullable();
             $table->dateTime('purged_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
 
         DB::table('reliability_events')

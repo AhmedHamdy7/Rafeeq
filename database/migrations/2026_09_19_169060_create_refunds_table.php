@@ -16,12 +16,12 @@ return new class extends Migration
         Schema::create('refunds', function (Blueprint $table) {
             $table->ulid('id')->primary();
             $table->foreignUlid('payment_id')->constrained('payments')->cascadeOnDelete();
-            $table->unsignedInteger('amount_piastres');
+            $table->unsignedBigInteger('amount_piastres');
             $table->string('reason', 255)->nullable();
             $table->string('status', 20)->default('pending'); // pending|approved|processed|rejected
             $table->foreignUlid('approved_by')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->string('provider_ref', 120)->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

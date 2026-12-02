@@ -81,7 +81,7 @@ return new class extends Migration
             // Which build produced this row, so a stale read is detectable rather than silent.
             $table->unsignedInteger('itinerary_version');
 
-            $table->timestamps();
+            $table->datetimes();
 
             // One stop per position per day: a duplicate sequence would make "the next stop"
             // ambiguous on a screen somebody is driving by.

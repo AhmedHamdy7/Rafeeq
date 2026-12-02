@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('google_place_id', 120)->nullable();
             $table->boolean('is_public')->default(true); // public spot vs private home
             $table->unsignedInteger('usage_count')->default(0); // ranking
-            $table->timestamps();
+            $table->datetimes();
 
             $table->spatialIndex('point');
             $table->index(['city', 'district']);

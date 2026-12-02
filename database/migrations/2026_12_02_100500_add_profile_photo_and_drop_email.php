@@ -25,7 +25,7 @@ return new class extends Migration
             $table->foreignUlid('otp_challenge_id')->constrained('otp_challenges')->cascadeOnDelete();
             $table->dateTime('expires_at');
             $table->dateTime('verified_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'created_at']);
         });
@@ -39,7 +39,7 @@ return new class extends Migration
             $table->dropIndex(['photo_status', 'photo_submitted_at']);
             $table->dropColumn(['photo_path', 'photo_status', 'photo_rejection_reason', 'photo_submitted_at', 'photo_checked_at']);
             $table->string('email', 150)->nullable();
-            $table->timestamp('email_verified_at')->nullable();
+            $table->dateTime('email_verified_at')->nullable();
         });
     }
 };

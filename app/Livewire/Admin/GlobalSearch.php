@@ -92,7 +92,7 @@ class GlobalSearch extends Component
                     return;
                 }
 
-                $model::query()->where('id', 'like', '%'.$code)->limit(3)->pluck('id')
+                $model::query()->where(fn ($query) => $query->where('id', 'like', '%'.$code)->orWhere('id', 'like', '%'.Str::lower($code)))->limit(3)->pluck('id')
                     ->each(function (string $id) use (&$refs, $route, $kind): void {
                         $refs[] = [
                             'label' => Str::upper(Str::substr($id, -6)),

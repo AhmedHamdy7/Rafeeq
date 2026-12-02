@@ -57,7 +57,7 @@ return new class extends Migration
              */
             $table->dateTime('searched_at');
 
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['user_id', 'signature']);
 

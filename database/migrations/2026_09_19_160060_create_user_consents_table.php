@@ -15,10 +15,10 @@ return new class extends Migration
             $table->foreignUlid('user_id')->constrained('users');
             $table->string('document_type', 30); // terms|privacy|marketing
             $table->string('document_version', 20);
-            $table->timestamp('accepted_at')->nullable();
-            $table->timestamp('withdrawn_at')->nullable();
+            $table->dateTime('accepted_at')->nullable();
+            $table->dateTime('withdrawn_at')->nullable();
             $table->string('source', 30)->nullable(); // registration|settings|forced_reaccept
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'document_type']);
         });

@@ -34,7 +34,7 @@ return new class extends Migration
             $table->dateTime('decided_at')->nullable();
             // Shown to the member when a payment is refused ("no transfer with this reference").
             $table->string('decision_note', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'status']);
             $table->index(['status', 'created_at']);

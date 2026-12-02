@@ -20,7 +20,7 @@ return new class extends Migration
             $table->dateTime('read_at')->nullable();
             $table->dateTime('sent_at')->nullable();
             $table->string('failed_reason', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'read_at', 'created_at']);
         });

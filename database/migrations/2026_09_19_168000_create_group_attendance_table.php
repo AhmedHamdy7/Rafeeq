@@ -20,7 +20,7 @@ return new class extends Migration
             $table->foreignUlid('user_id')->constrained('users')->cascadeOnDelete();
             $table->string('status', 20); // coming|away|no_response
             $table->dateTime('marked_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['commute_group_id', 'scheduled_trip_id', 'user_id'], 'group_attendance_unique_declaration');
         });

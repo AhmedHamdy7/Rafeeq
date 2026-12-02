@@ -24,8 +24,8 @@ return new class extends Migration
             $table->string('wallet_phone_masked', 20)->nullable();
             $table->boolean('is_default')->default(false);
             $table->date('expires_at')->nullable();
-            $table->timestamps();
-            $table->softDeletes();
+            $table->datetimes();
+            $table->softDeletesDatetime();
 
             $table->index('user_id');
         });

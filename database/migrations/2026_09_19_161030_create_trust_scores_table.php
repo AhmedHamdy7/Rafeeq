@@ -14,8 +14,8 @@ return new class extends Migration
             $table->unsignedTinyInteger('score')->default(0); // 0-100, INTERNAL — never exposed
             $table->string('public_tier', 20)->default('new'); // new|trusted|highly_trusted
             $table->json('components')->nullable();
-            $table->timestamp('computed_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('computed_at')->nullable();
+            $table->datetimes();
         });
     }
 

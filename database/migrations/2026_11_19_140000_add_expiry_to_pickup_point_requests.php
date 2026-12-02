@@ -9,8 +9,8 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('pickup_point_requests', function (Blueprint $table) {
-            $table->timestamp('expires_at')->nullable()->after('effective_from');
-            $table->timestamp('expired_at')->nullable()->after('expires_at');
+            $table->dateTime('expires_at')->nullable()->after('effective_from');
+            $table->dateTime('expired_at')->nullable()->after('expires_at');
             $table->index(['status', 'expires_at'], 'pickup_point_requests_status_expires');
         });
     }

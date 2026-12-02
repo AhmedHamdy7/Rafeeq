@@ -38,7 +38,7 @@ return new class extends Migration
             $table->dateTime('lifted_at')->nullable();
             $table->foreignUlid('lifted_by_admin_id')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->string('lift_note', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'lifted_at']);
             $table->index('incident_id');

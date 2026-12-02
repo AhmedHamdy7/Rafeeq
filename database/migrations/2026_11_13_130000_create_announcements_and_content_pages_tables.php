@@ -31,7 +31,7 @@ return new class extends Migration
             $table->dateTime('sent_at')->nullable();
             $table->unsignedInteger('reach')->default(0);
             $table->ulid('created_by')->nullable()->index();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['sent_at', 'scheduled_for']);
         });
@@ -43,7 +43,7 @@ return new class extends Migration
             $table->text('body_en');
             $table->unsignedInteger('version')->default(1);
             $table->ulid('updated_by')->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

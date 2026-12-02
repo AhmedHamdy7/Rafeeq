@@ -25,7 +25,7 @@ return new class extends Migration
             $table->date('start_date');
             $table->date('end_date'); // MANDATORY — no infinite recurrence
             $table->date('generated_until')->nullable(); // rolling horizon
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('commute_offer_id');
         });

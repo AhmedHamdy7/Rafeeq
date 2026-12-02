@@ -15,7 +15,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('score');
             $table->dateTime('delivered_at')->nullable();
             $table->dateTime('clicked_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             // ERD §20 constraint #13 — never notify the same offer twice.
             $table->unique(['commute_demand_id', 'commute_offer_id']);

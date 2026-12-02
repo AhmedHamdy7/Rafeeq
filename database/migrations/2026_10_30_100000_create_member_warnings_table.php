@@ -95,7 +95,7 @@ return new class extends Migration
             $table->foreignUlid('dispute_resolved_by')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->dateTime('dispute_resolved_at')->nullable();
 
-            $table->timestamps();
+            $table->datetimes();
 
             /*
              * One warning per person per booking per kind. A drop-off that is retried, or a

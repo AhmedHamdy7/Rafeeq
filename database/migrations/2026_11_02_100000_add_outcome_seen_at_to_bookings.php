@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('bookings', function (Blueprint $table) {
-            $table->timestamp('outcome_seen_at')->nullable()->after('cancelled_reason');
+            $table->dateTime('outcome_seen_at')->nullable()->after('cancelled_reason');
         });
     }
 

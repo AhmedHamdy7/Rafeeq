@@ -16,8 +16,8 @@ return new class extends Migration
             $table->dateTime('read_at')->nullable();
             $table->string('flagged_reason', 255)->nullable();
             $table->boolean('contains_contact_info')->default(false); // phone-exchange detection
-            $table->timestamps();
-            $table->softDeletes();
+            $table->datetimes();
+            $table->softDeletesDatetime();
 
             $table->index(['conversation_id', 'created_at']);
         });

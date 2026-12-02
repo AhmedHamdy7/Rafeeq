@@ -29,21 +29,16 @@ return new class extends Migration
         $match = $this->adminIdColumn();
 
         Schema::create('admin_invitations', function (Blueprint $table) use ($match) {
-            if ($match !== null) {
-                $table->charset = $match->charset;
-                $table->collation = $match->collation;
-            }
-
             $id = fn ($column) => $match === null ? $column : $column->charset($match->charset)->collation($match->collation);
 
             $id($table->ulid('id'))->primary();
             $id($table->foreignUlid('admin_user_id'))->constrained('admin_users')->cascadeOnDelete();
             $table->char('token_hash', 64)->unique();
             $id($table->foreignUlid('invited_by_admin_id'))->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamp('expires_at');
-            $table->timestamp('accepted_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('expires_at');
+            $table->dateTime('accepted_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->datetimes();
 
             $table->index(['admin_user_id', 'accepted_at']);
         });

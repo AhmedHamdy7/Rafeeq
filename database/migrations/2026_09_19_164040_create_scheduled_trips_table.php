@@ -27,11 +27,11 @@ return new class extends Migration
             $table->dateTime('departure_local'); // kept for display and debugging
             $table->unsignedTinyInteger('seats_total'); // snapshot — later offer edits don't retroactively change it
             $table->unsignedTinyInteger('seats_taken')->default(0); // the column every booking locks
-            $table->unsignedInteger('price_snapshot_piastres');
+            $table->unsignedBigInteger('price_snapshot_piastres');
             $table->string('status', 25)->default('scheduled'); // scheduled|preparing|en_route|in_progress|completed|cancelled
             $table->string('cancelled_reason', 255)->nullable();
             $table->dateTime('booking_deadline_at')->nullable(); // 9pm the night before
-            $table->timestamps();
+            $table->datetimes();
 
             // 🔴 ERD §20 constraint #6 — blocks the generator running twice
             // (retry, manual run) from creating two trips for the same day.

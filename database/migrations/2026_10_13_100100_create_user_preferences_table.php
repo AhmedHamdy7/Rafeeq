@@ -45,7 +45,7 @@ return new class extends Migration
             $table->string('language', 5)->nullable(); // ar | en — push only, see the docblock
             $table->string('theme', 20)->nullable();   // light | dark | system
 
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

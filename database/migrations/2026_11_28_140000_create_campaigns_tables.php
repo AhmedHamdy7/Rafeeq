@@ -40,7 +40,7 @@ return new class extends Migration
             $table->dateTime('finished_at')->nullable();
             $table->unsignedInteger('sent_count')->default(0);
             $table->foreignUlid('created_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['active', 'kind']);
         });
@@ -52,7 +52,7 @@ return new class extends Migration
             // once | YYYY-MM-DD (a recurring run) | trigger
             $table->string('run_key', 20);
             $table->ulid('notification_id')->nullable();
-            $table->timestamp('created_at')->nullable();
+            $table->dateTime('created_at')->nullable();
 
             $table->unique(['campaign_id', 'user_id', 'run_key']);
             $table->index('notification_id');

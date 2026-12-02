@@ -80,7 +80,7 @@ return new class extends Migration
             $table->foreignUlid('reversed_by')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->string('reversed_reason', 255)->nullable();
 
-            $table->timestamps();
+            $table->datetimes();
 
             /*
              * The one query that matters: this person's live events in this role since a date.

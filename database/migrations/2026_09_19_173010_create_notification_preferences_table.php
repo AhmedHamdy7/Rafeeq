@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('category', 20);
             $table->string('channel', 20);
             $table->boolean('enabled')->default(true);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['user_id', 'category', 'channel']);
         });

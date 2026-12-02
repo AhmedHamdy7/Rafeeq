@@ -7,7 +7,6 @@ use App\Domains\Matching\Models\SearchHistory;
 use App\Domains\Notification\Models\Message;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Outbox\Models\OutboxEvent;
-use App\Domains\Payment\Models\PaymentWebhook;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -23,7 +22,6 @@ dataset('retained', [
     'login codes, 7 days' => [OtpChallenge::class, fn () => now()->subDays(8), fn () => now()->subDays(6)],
     'notifications, 90 days' => [Notification::class, fn () => now()->subDays(91), fn () => now()->subDays(89)],
     'trip chat, 90 days' => [Message::class, fn () => now()->subDays(91), fn () => now()->subDays(89)],
-    'payment webhooks, 90 days' => [PaymentWebhook::class, fn () => now()->subDays(91), fn () => now()->subDays(89)],
     'security log, 24 months' => [SecurityEvent::class, fn () => now()->subMonths(24)->subDay(), fn () => now()->subMonths(23)],
     'admin audit log, 24 months' => [AdminAction::class, fn () => now()->subMonths(24)->subDay(), fn () => now()->subMonths(23)],
     // 🔒 Recent searches: a record of where somebody lives and works, kept only to save her typing.
@@ -65,4 +63,4 @@ it('names every retained model in the schedule', function (string $model) {
 
     expect($prune)->not->toBeNull()
         ->and($prune)->toContain($model);
-})->with([OtpChallenge::class, Notification::class, Message::class, PaymentWebhook::class, SecurityEvent::class, AdminAction::class, SearchHistory::class, OutboxEvent::class]);
+})->with([OtpChallenge::class, Notification::class, Message::class, SecurityEvent::class, AdminAction::class, SearchHistory::class, OutboxEvent::class]);

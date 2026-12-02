@@ -19,7 +19,7 @@ return new class extends Migration
             $table->dateTime('left_at')->nullable();
             $table->dateTime('notice_given_at')->nullable();
             $table->string('removal_reason', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             // ERD §20 constraint #10 — one membership per person per group.
             $table->unique(['commute_group_id', 'user_id']);

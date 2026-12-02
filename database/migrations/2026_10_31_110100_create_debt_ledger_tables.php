@@ -52,7 +52,7 @@ return new class extends Migration
             // "Once" made true by the database: one commission per booking, one late fee per week.
             $table->string('idempotency_key', 120)->nullable()->unique();
             $table->json('meta')->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['user_id', 'side', 'week_of']);
             $table->index(['side', 'type', 'created_at']);
@@ -80,7 +80,7 @@ return new class extends Migration
              */
             $table->date('last_reminded_on')->nullable();
             $table->dateTime('reconciled_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['user_id', 'side']);
             $table->index(['side', 'balance_piastres']);
@@ -98,7 +98,7 @@ return new class extends Migration
             $table->foreignUlid('booking_id')->nullable()->constrained('bookings')->nullOnDelete();
             $table->foreignUlid('issued_by_admin_id')->constrained('admin_users');
             $table->string('note', 255);
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index('user_id');
             $table->index('debt_entry_id');

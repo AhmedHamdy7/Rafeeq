@@ -18,8 +18,8 @@ return new class extends Migration
             $table->decimal('on_time_rate', 5, 2)->nullable();
             $table->decimal('cancellation_rate', 5, 2)->nullable();
             $table->unsignedInteger('no_show_count')->default(0);
-            $table->timestamp('computed_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('computed_at')->nullable();
+            $table->datetimes();
         });
     }
 

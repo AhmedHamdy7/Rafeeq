@@ -28,7 +28,7 @@ return new class extends Migration
             $table->string('dispute_reason', 255)->nullable();
             $table->string('dispute_resolution', 30)->nullable(); // upheld|overturned|refunded
             $table->foreignUlid('dispute_resolved_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

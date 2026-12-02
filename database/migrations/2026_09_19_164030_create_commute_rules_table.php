@@ -13,7 +13,7 @@ return new class extends Migration
             $table->foreignUlid('commute_offer_id')->constrained('commute_offers')->cascadeOnDelete();
             $table->string('rule_key', 30); // nonsmoking|quiet|ac|nofood|luggage|front
             $table->boolean('rule_value')->default(true);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['commute_offer_id', 'rule_key']);
         });

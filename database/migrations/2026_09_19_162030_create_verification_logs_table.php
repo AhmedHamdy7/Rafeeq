@@ -23,7 +23,7 @@ return new class extends Migration
             $table->json('old_value')->nullable();
             $table->json('new_value')->nullable();
             $table->string('reason', 255)->nullable(); // mandatory on reject, enforced in the Action layer
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['entity_type', 'entity_id']);
         });

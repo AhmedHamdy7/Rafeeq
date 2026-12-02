@@ -46,7 +46,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('answer_count')->default(0);
             $table->dateTime('reminded_at')->nullable();
             $table->dateTime('closed_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['change_proposal_id', 'passenger_user_id'], 'change_proposal_riders_one_per_rider');
             $table->index('passenger_user_id');
@@ -110,7 +110,7 @@ return new class extends Migration
             $table->string('response', 20);
             $table->unsignedInteger('proposal_version');
             $table->dateTime('responded_at');
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(
                 ['change_proposal_id', 'booking_id', 'proposal_version'],

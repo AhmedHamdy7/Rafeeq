@@ -17,13 +17,13 @@ return new class extends Migration
             $table->string('licence_number_hash', 64)->nullable();
             $table->text('licence_number_encrypted')->nullable();
             $table->date('licence_expiry')->nullable(); // checked daily + before every trip
-            $table->timestamp('verified_at')->nullable();
+            $table->dateTime('verified_at')->nullable();
             $table->foreignUlid('reviewer_id')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->string('rejection_reason', 255)->nullable();
             $table->unsignedInteger('completed_trips_count')->default(0); // denormalized
             $table->decimal('cancellation_rate', 5, 2)->nullable();
             $table->decimal('on_time_rate', 5, 2)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('status');
             $table->index('national_id_hash');

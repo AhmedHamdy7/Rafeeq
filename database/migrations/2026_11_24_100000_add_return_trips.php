@@ -20,8 +20,8 @@ return new class extends Migration
         });
 
         Schema::table('scheduled_trips', function (Blueprint $table): void {
-            $table->timestamp('promised_departure_at')->nullable()->after('promised_arrival_at');
-            $table->timestamp('estimated_arrival_at')->nullable()->after('promised_departure_at');
+            $table->dateTime('promised_departure_at')->nullable()->after('promised_arrival_at');
+            $table->dateTime('estimated_arrival_at')->nullable()->after('promised_departure_at');
         });
 
         Schema::table('commute_demands', function (Blueprint $table): void {

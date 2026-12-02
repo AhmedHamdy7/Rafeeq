@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('kind', 30)->nullable();
             $table->string('file_hash', 64);
             $table->date('purge_after')->nullable();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

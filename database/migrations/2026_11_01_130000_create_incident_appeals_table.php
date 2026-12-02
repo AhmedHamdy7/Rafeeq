@@ -24,7 +24,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('round'); // 1|2
             $table->string('reason', 1000);
             $table->unsignedSmallInteger('evidence_count');
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['incident_id', 'round']);
             $table->index('user_id');

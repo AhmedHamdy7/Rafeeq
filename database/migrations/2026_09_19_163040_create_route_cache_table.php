@@ -28,7 +28,7 @@ return new class extends Migration
             $table->dateTime('fetched_at');
             $table->dateTime('expires_at');
             $table->unsignedInteger('hit_count')->default(0); // cache efficiency monitor
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('expires_at');
         });

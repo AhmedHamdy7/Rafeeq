@@ -19,7 +19,7 @@ return new class extends Migration
             $table->dateTime('deviation_detected_at')->nullable(); // route-deviation alert
             $table->unsignedInteger('deviation_distance_meters')->nullable();
             $table->dateTime('last_location_at')->nullable(); // GPS dropout detection
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('current_status');
         });

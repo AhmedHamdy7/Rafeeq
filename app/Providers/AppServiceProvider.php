@@ -41,6 +41,7 @@ use App\Domains\Safety\Support\HttpSmsContactMessenger;
 use App\Domains\Safety\Support\LogContactMessenger;
 use App\Domains\Safety\Support\SafetySettings;
 use App\Domains\Safety\Support\SilentNumberMessenger;
+use App\Domains\Shared\Database\UlidMySqlConnection;
 use App\Domains\Shared\Support\RateLimits;
 use App\Domains\Shared\Support\ReadConnection;
 use App\Domains\SupportChat\Models\SupportConversation;
@@ -56,6 +57,7 @@ use App\Http\OpenApi\DescribeErrorResponses;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -76,6 +78,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        Connection::resolverFor('mysql', fn ($pdo, string $database, string $prefix, array $config): UlidMySqlConnection => new UlidMySqlConnection($pdo, $database, $prefix, $config));
+
         // `/docs/api` is served from a pre-built file instead (ApiDocsController, routes/web.php).
         Scramble::ignoreDefaultRoutes();
 

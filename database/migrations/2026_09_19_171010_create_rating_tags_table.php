@@ -12,7 +12,7 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->foreignUlid('rating_id')->constrained('ratings')->cascadeOnDelete();
             $table->string('tag', 30); // safe_driving|on_time|clean_car|great_company|comfortable|would_ride_again
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['rating_id', 'tag']);
         });

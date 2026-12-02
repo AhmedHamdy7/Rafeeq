@@ -16,7 +16,7 @@ return new class extends Migration
             $table->unsignedInteger('trips_covered')->default(0);
             $table->foreignUlid('armed_by')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->boolean('is_auto')->default(false);
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

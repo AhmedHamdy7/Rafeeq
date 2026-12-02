@@ -15,7 +15,7 @@ return new class extends Migration
             $table->boolean('ac_on')->default(false);
             $table->boolean('quiet')->default(false);
             $table->boolean('small_bags')->default(false);
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

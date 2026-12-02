@@ -18,9 +18,9 @@ return new class extends Migration
             $table->unsignedInteger('size_bytes')->nullable();
             $table->text('ocr_payload')->nullable(); // encrypted at rest
             $table->string('virus_scan_status', 20)->default('pending'); // pending|clean|infected
-            $table->timestamp('expires_at')->nullable();
+            $table->dateTime('expires_at')->nullable();
             $table->date('purge_after')->nullable(); // enforced by a daily job
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

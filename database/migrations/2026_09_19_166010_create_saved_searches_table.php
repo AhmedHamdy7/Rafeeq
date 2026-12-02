@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('title', 150)->nullable();
             $table->json('filters');
             $table->string('signature', 64); // hash of the filters — prevents duplicate saves
-            $table->timestamps();
+            $table->datetimes();
 
             $table->unique(['user_id', 'signature']);
         });

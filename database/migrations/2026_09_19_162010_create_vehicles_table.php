@@ -24,7 +24,7 @@ return new class extends Migration
             $table->string('photo_path', 255)->nullable();
             $table->boolean('is_active')->default(false);
             $table->string('verification_status', 20)->default('pending'); // pending|approved|rejected|suspended
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('driver_profile_id');
 

@@ -27,7 +27,7 @@ return new class extends Migration
 
         Schema::table('vehicle_documents', function (Blueprint $table) {
             $table->text('ocr_payload')->nullable()->after('file_hash');
-            $table->timestamp('read_at')->nullable()->after('declared_payload');
+            $table->dateTime('read_at')->nullable()->after('declared_payload');
         });
 
         Schema::table('identity_documents', function (Blueprint $table) {
@@ -36,7 +36,7 @@ return new class extends Migration
 
         Schema::table('identity_documents', function (Blueprint $table) {
             $table->text('ocr_payload')->nullable()->after('size_bytes');
-            $table->timestamp('read_at')->nullable()->after('declared_payload');
+            $table->dateTime('read_at')->nullable()->after('declared_payload');
         });
     }
 };

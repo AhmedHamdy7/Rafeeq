@@ -338,3 +338,25 @@ php artisan horizon:terminate
 The migrations rename the commitment values (`trial` → `one_ride`, `recurring` → `every_week`,
 group role `member` → `every_week`) and split the trip status into `status`, `intake` and
 `operation` (BC-11). Both are reversible (`migrate:rollback`).
+
+## 7. One-time rebuild for the new-design schema (2026-12-02)
+
+The first deploy of `feat/new-design` must **rebuild** each database, staging and production, not migrate it. The original migrations were edited in place: ULID columns became `ascii_bin`, times `DATETIME`, money `bigint`, and six dead tables were removed. A plain `migrate` on an existing database skips those edits and leaves the old types behind. Every server is empty of real users (owner, 2026-12-02), so nothing is lost.
+
+On each server, after the code is deployed and before the queue and scheduler start again:
+
+```bash
+php artisan down
+php artisan migrate:fresh --seed --force
+php artisan optimize:clear
+php artisan optimize
+php artisan queue:restart
+php artisan up
+```
+
+**Then check:**
+- `php artisan migrate:status` shows every migration as run.
+- `php artisan tinker --execute="echo DB::selectOne(\"select count(*) n from information_schema.columns where table_schema = database() and (data_type = 'timestamp' or (column_type = 'char(26)' and collation_name <> 'ascii_bin'))\")->n;"` prints `0`.
+- The dashboard opens, and sign-in with a seeded test account works.
+
+**Afterwards:** later deploys go back to the normal `deploy.sh`, which runs `migrate --force`.

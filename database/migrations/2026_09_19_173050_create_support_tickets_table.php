@@ -18,7 +18,7 @@ return new class extends Migration
             $table->dateTime('sla_due_at')->nullable();
             $table->string('related_entity_type', 50)->nullable();
             $table->ulid('related_entity_id')->nullable(); // polymorphic, no FK
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['status', 'priority']);
             $table->index('assigned_admin_id');

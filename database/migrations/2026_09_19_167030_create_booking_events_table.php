@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('from_status', 30)->nullable();
             $table->string('to_status', 30)->nullable();
             $table->json('metadata')->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index('booking_id');
         });

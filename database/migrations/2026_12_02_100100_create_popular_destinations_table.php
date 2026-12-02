@@ -13,7 +13,7 @@ return new class extends Migration
             $table->char('origin_geohash', 6);
             $table->foreignUlid('place_id')->constrained('places')->cascadeOnDelete();
             $table->unsignedInteger('ride_count');
-            $table->timestamp('refreshed_at');
+            $table->dateTime('refreshed_at');
 
             $table->unique(['origin_geohash', 'place_id']);
             $table->index('refreshed_at');

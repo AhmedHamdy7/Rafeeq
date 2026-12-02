@@ -25,7 +25,7 @@ return new class extends Migration
             $table->foreignUlid('resolved_by_admin_id')->nullable()->constrained('admin_users')->nullOnDelete();
             $table->dateTime('resolved_at')->nullable();
             $table->string('resolution_note', 255)->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['resolution', 'created_at']);
             $table->index('user_id');

@@ -23,7 +23,7 @@ return new class extends Migration
             $table->dateTime('applied_at')->nullable();
             $table->ulid('release_event_id')->nullable();
             $table->foreignUlid('created_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['status', 'applies_at']);
             $table->index(['commute_offer_id', 'status']);

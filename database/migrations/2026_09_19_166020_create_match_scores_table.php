@@ -23,7 +23,7 @@ return new class extends Migration
             $table->decimal('walk_minutes', 4, 1)->nullable();
             $table->decimal('detour_minutes', 4, 1)->nullable();
             $table->dateTime('expires_at'); // 1 hour
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('demand_signature');
             $table->index('expires_at');

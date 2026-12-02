@@ -24,7 +24,7 @@ return new class extends Migration
             $table->smallInteger('speed_kmh')->nullable();
             $table->dateTime('recorded_at'); // DEVICE time, not receive time
             $table->date('purge_after')->nullable(); // 90-day retention (§23.4)
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['trip_session_id', 'recorded_at']);
             $table->index('purge_after');

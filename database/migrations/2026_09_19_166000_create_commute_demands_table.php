@@ -33,13 +33,13 @@ return new class extends Migration
             $table->unsignedTinyInteger('flexibility_minutes')->default(15);
             $table->unsignedTinyInteger('max_walk_minutes');
             $table->unsignedTinyInteger('max_detour_minutes');
-            $table->unsignedInteger('budget_monthly_piastres')->nullable();
+            $table->unsignedBigInteger('budget_monthly_piastres')->nullable();
             $table->string('audience_preference', 20);
             $table->boolean('wants_return_trip')->default(false); // evening leg toggle in the UI
             $table->string('status', 20)->default('active'); // active|matched|expired|cancelled
             $table->dateTime('expires_at')->nullable();
             $table->dateTime('last_notified_at')->nullable(); // anti-spam
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('passenger_user_id');
             $table->index('status');

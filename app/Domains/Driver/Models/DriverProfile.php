@@ -7,7 +7,6 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Identity\Models\User;
-use App\Domains\Payment\Models\Payout;
 use Database\Factories\DriverProfileFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -106,11 +105,6 @@ class DriverProfile extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class, 'driver_profile_id', 'user_id');
-    }
-
-    public function payouts(): HasMany
-    {
-        return $this->hasMany(Payout::class, 'driver_profile_id', 'user_id');
     }
 
     public function activeVehicle(): HasOne

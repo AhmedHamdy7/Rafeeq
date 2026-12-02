@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('normalised_query', 100)->index();
             $table->decimal('lat', 5, 2)->nullable();
             $table->decimal('lng', 5, 2)->nullable();
-            $table->timestamp('created_at')->nullable()->index();
+            $table->dateTime('created_at')->nullable()->index();
         });
     }
 

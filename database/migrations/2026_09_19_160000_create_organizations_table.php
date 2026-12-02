@@ -20,7 +20,7 @@ return new class extends Migration
             // spatial-indexed columns) — not on the ERD §21 critical-index list.
             $table->geography('location_point', subtype: 'point', srid: 4326)->nullable();
             $table->boolean('is_verified')->default(false);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('email_domain');
         });

@@ -20,9 +20,9 @@ return new class extends Migration
             $table->boolean('is_trusted')->default(false);
             $table->boolean('has_local_pin')->default(false); // fact only — never the PIN value
             $table->boolean('biometric_enabled')->default(false);
-            $table->timestamp('last_seen_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
-            $table->timestamps();
+            $table->dateTime('last_seen_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->datetimes();
 
             // Composite, not a bare UNIQUE(device_public_id): the "use another
             // account" screen lets several accounts share one physical device.

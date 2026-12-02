@@ -25,10 +25,10 @@ return new class extends Migration
             $table->text('notes_ar')->nullable();
             $table->text('notes_en')->nullable();
             $table->string('notified_version', 20)->nullable();
-            $table->timestamp('notified_at')->nullable();
+            $table->dateTime('notified_at')->nullable();
             $table->unsignedInteger('notified_count')->default(0);
             $table->foreignUlid('updated_by')->nullable()->constrained('admin_users')->nullOnDelete();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

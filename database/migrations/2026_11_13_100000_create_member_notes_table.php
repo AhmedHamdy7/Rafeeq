@@ -26,16 +26,11 @@ return new class extends Migration
         Schema::create('member_notes', function (Blueprint $table) use ($users, $admins) {
             $match = fn ($column, ?object $like) => $like === null ? $column : $column->charset($like->charset)->collation($like->collation);
 
-            if ($users !== null) {
-                $table->charset = $users->charset;
-                $table->collation = $users->collation;
-            }
-
             $match($table->ulid('id'), $users)->primary();
             $match($table->foreignUlid('user_id'), $users)->constrained('users')->cascadeOnDelete();
             $match($table->foreignUlid('admin_id'), $admins)->nullable()->constrained('admin_users')->nullOnDelete();
             $table->text('body');
-            $table->timestamp('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['user_id', 'created_at']);
         });

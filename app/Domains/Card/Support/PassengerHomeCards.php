@@ -44,6 +44,10 @@ final class PassengerHomeCards
             $departure = isset($journey['departureAt']) ? CarbonImmutable::parse((string) $journey['departureAt']) : null;
             $boundary->offer($departure);
 
+            if (($journey['live'] ?? null) !== null) {
+                $boundary->offer(CarbonImmutable::now()->addSeconds(max(1, (int) config('rafeeq.home.etag_live_seconds'))));
+            }
+
             $candidates[] = new HomeCandidate(
                 CardKind::Booking->value,
                 (string) $journey['id'],

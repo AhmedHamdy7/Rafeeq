@@ -27,8 +27,8 @@ return new class extends Migration
             $table->dateTime('edit_deadline_at')->nullable();
             $table->dateTime('edited_at')->nullable();
             $table->string('moderation_status', 20)->default('clean'); // clean|flagged|hidden
-            $table->timestamps();
-            $table->softDeletes();
+            $table->datetimes();
+            $table->softDeletesDatetime();
 
             $table->unique(['booking_id', 'reviewer_user_id']);
             $table->index(['reviewed_user_id', 'visible_at']);

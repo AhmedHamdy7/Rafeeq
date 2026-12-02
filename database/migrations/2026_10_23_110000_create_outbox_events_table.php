@@ -77,7 +77,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->string('last_error', 255)->nullable();
 
-            $table->timestamps();
+            $table->datetimes();
 
             // The publisher's only query: the unpublished ones, oldest first.
             $table->index(['published_at', 'occurred_at']);

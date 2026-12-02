@@ -22,7 +22,7 @@ return new class extends Migration
             $table->unsignedInteger('retry_after_seconds')->nullable();
             $table->unsignedTinyInteger('remaining');
             $table->dateTime('expires_at')->index();
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

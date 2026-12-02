@@ -25,7 +25,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('user_verifications', function (Blueprint $table) {
-            $table->timestamp('submitted_at')->nullable()->after('method');
+            $table->dateTime('submitted_at')->nullable()->after('method');
 
             // The queue reads exactly this: pending rows, oldest submission first.
             $table->index(['status', 'submitted_at']);

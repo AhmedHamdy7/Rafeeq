@@ -20,7 +20,7 @@ return new class extends Migration
             $table->string('status', 30)->default('pending'); // pending|approved|suggested_alternative|rejected
             $table->foreignUlid('alternative_place_id')->nullable()->constrained('places')->nullOnDelete();
             $table->string('effective_from', 20)->nullable(); // next_trip | specific_date
-            $table->timestamps();
+            $table->datetimes();
         });
     }
 

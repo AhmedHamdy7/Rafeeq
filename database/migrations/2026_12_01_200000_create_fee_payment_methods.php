@@ -27,7 +27,7 @@ return new class extends Migration
             $table->string('logo_url', 500)->nullable();
             $table->unsignedSmallInteger('position')->default(0);
             $table->boolean('active')->default(false);
-            $table->timestamps();
+            $table->datetimes();
             $table->index(['active', 'position']);
         });
 

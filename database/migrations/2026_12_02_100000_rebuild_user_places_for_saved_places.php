@@ -21,7 +21,7 @@ return new class extends Migration
             $table->foreignUlid('place_id')->nullable()->constrained('places')->nullOnDelete();
             $table->decimal('lat', 10, 7);
             $table->decimal('lng', 10, 7);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'kind']);
         });
@@ -46,7 +46,7 @@ return new class extends Migration
             $table->string('address', 255)->nullable();
             $table->boolean('is_default_origin')->default(false);
             $table->unsignedTinyInteger('blur_radius_meters')->default(200);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index('user_id');
             $table->index('place_id');

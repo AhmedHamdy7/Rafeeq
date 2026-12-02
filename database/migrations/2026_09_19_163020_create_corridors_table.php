@@ -21,7 +21,7 @@ return new class extends Migration
             $table->unsignedInteger('drivers_count')->default(0);
             $table->unsignedInteger('seekers_count')->default(0);
             $table->decimal('seat_fill_pct', 5, 2)->default(0);
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['origin_place_id', 'destination_place_id']);
             $table->index('status');

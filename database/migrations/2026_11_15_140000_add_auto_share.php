@@ -28,7 +28,7 @@ return new class extends Migration
             $table->string('failure_reason')->nullable();
             $table->text('preview_url')->nullable();
             $table->dateTime('sent_at')->nullable();
-            $table->timestamps();
+            $table->datetimes();
 
             $table->index(['user_id', 'trip_session_id']);
         });
