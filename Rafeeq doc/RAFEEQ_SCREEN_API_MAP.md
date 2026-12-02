@@ -6,7 +6,7 @@
 > 🔵 **فريق الموبايل بيقرا `RAFEEQ_MOBILE_API_GUIDE.md`** مش الملف ده. ده عقد التسليم بالإنجليزي: كل شاشة
 > بـ endpoints بتاعتها، وشرح كل حقل، والقواعد اللي مش باينة في الـ schema. الملفين لازم يتحدّثوا مع بعض.
 >
-> **المصادر:** `Rafeeq Prototype (standalone).html` (47 شاشة) · `rafiq-super-admin-standalone.html` (9 أقسام) ·
+> **المصادر:** `Rafeeq Prototype (standalone).html` (47 شاشة) · `rafiq-super-admin-standalone.html` (removed 2026-12-02, in git history) (9 أقسام) ·
 > `RAFEEQ_MASTER_PLAN.md` · `RAFEEQ_ENGINEERING_BIBLE.md` · `RAFEEQ_ERD.md` + فصول الكتاب.
 >
 > **الخريطة دي اتعملت من قراءة كود الشاشات نفسه** — مش من وصفها. الـ bundle مفكوك ومقروء،
