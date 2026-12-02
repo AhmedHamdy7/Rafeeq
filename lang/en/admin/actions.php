@@ -19,6 +19,7 @@ return [
     'warning_text_hint' => 'Write it in their app language. Say what happened and what happens if it repeats.',
     'message_title' => 'Title',
     'message_body' => 'Message',
+    'message_push' => 'Also send as a push notification (09:00–21:00 Cairo)',
     'titles' => [
         'correct' => 'Correct details',
         'write_off' => 'Write off debt',
@@ -43,7 +44,7 @@ return [
         'decline_appeal' => 'The event keeps counting and they are told the appeal was declined. Your reason is not sent to them.',
         'hide_rating' => 'The review stops showing and stops counting in their average. Open complaints about it are closed as upheld.',
         'restore_rating' => 'The review shows and counts again. Open complaints about it are closed as dismissed.',
-        'message' => 'Lands in their app inbox, in the language you write it in. Never a push. The full text is kept in the audit log.',
+        'message' => 'Lands in their app inbox, in the language you write it in, and also as a push if you tick it (09:00–21:00 Cairo only, so nobody is woken). The full text is kept in the audit log.',
         'warn' => 'A formal warning for low reliability or repeated violations (ADM-05). They read your text in their app inbox under "A warning from YuGo", never as a push. Your reason stays internal. It changes nothing else.',
     ],
     'confirm' => [
@@ -70,6 +71,8 @@ return [
         'hide_rating' => 'Review hidden.',
         'restore_rating' => 'Review is showing.',
         'message' => 'Message sent to their inbox.',
+        'message_pushed' => 'Message sent to their inbox and as a push notification.',
+        'message_night' => 'Message sent to their inbox only: it is outside 09:00–21:00 Cairo, so no push was sent.',
         'warn' => 'Warning sent to their inbox.',
     ],
     'decline_code' => 'Reason shown to the member',

@@ -7,12 +7,14 @@ use App\Domains\Admin\Models\ContentPage;
 use App\Domains\Admin\Support\ReviewsClause;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Models\DriverProfile;
+use App\Domains\Identity\Models\Device;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationChannel;
 use App\Domains\Notification\Models\Notification;
 use App\Livewire\Admin\Announcements;
 use App\Livewire\Admin\Content;
 use App\Livewire\Admin\MemberProfile;
+use Carbon\CarbonImmutable;
 use Livewire\Livewire;
 
 /**
@@ -142,6 +144,33 @@ it('messages one member in their inbox only, and keeps the text in the audit log
         ->and($rows->first()->body)->toBe('We received it, thank you.')
         ->and(AdminAction::query()->where('action', 'member.message')->sole()->new_value['body'])->toBe('We received it, thank you.');
 });
+
+it('also sends the message as a push when staff tick it, in the daytime only', function (string $cairoTime, bool $pushed, string $done) {
+    $this->travelTo(CarbonImmutable::parse("2026-12-03 {$cairoTime}", 'Africa/Cairo'));
+    $member = User::factory()->create();
+    Device::factory()->create(['user_id' => $member->id, 'push_token' => 'fcm-token-1']);
+    actingAsAdmin(adminWithRole(AdminRole::Support));
+
+    Livewire::test(MemberProfile::class, ['user' => $member])
+        ->call('startAction', 'message')
+        ->set('messageTitle', 'Your ride tomorrow')
+        ->set('reason', 'Your driver will be 10 minutes late.')
+        ->set('messagePush', true)
+        ->call('runAction')
+        ->assertHasNoErrors()
+        ->assertSet('done', __($done));
+
+    $channels = Notification::query()->where('user_id', $member->id)->get()
+        ->map(fn (Notification $n) => $n->channel instanceof BackedEnum ? $n->channel->value : (string) $n->channel);
+
+    expect($channels->contains(NotificationChannel::InApp->value))->toBeTrue()
+        ->and($channels->contains(NotificationChannel::Push->value))->toBe($pushed)
+        ->and(AdminAction::query()->where('action', 'member.message')->sole()->new_value['push'])->toBe($pushed);
+})->with([
+    'daytime' => ['14:00', true, 'admin/actions.done.message_pushed'],
+    // The reason D19 kept it inbox-only: nobody is woken by the team.
+    'at night' => ['23:30', false, 'admin/actions.done.message_night'],
+]);
 
 it('has every communication string in both languages', function () {
     expect(array_keys(trans('admin/communication', [], 'ar')))->toBe(array_keys(trans('admin/communication', [], 'en')));

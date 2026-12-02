@@ -138,6 +138,9 @@
                         <input id="act-title" class="ad-input" dir="auto" wire:model="messageTitle" maxlength="120" required>
                         @error('messageTitle') <span class="ad-error">{{ $message }}</span> @enderror
                     </div>
+                    <label class="ad-check">
+                        <input type="checkbox" wire:model="messagePush"> {{ __('admin/actions.message_push') }}
+                    </label>
                 @endif
                 @if ($action === 'warn')
                     <div class="ad-field">

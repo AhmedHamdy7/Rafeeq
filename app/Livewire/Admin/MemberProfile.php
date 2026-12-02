@@ -73,6 +73,9 @@ class MemberProfile extends Component
     /** D19 · the message's title; its text goes in `reason`. */
     public string $messageTitle = '';
 
+    /** Also as a push (daytime only — ManageMemberAction::message). Off unless staff tick it. */
+    public bool $messagePush = false;
+
     public string $reason = '';
 
     /** D20 · what the warning says to her; the internal reason goes in `reason`. */
@@ -136,7 +139,7 @@ class MemberProfile extends Component
     public function startAction(string $action, string $target = ''): void
     {
         $this->resetValidation();
-        $this->reset('reason', 'amount', 'done', 'messageTitle', 'warningText');
+        $this->reset('reason', 'amount', 'done', 'messageTitle', 'messagePush', 'warningText');
         $this->action = in_array($action, ['correct', 'write_off', 'credit', 'unlock', 'escalate', 'message', 'warn', ...self::RECORD_ACTIONS], true) ? $action : '';
         $this->target = in_array($this->action, self::RECORD_ACTIONS, true) ? $target : '';
 
@@ -190,9 +193,13 @@ class MemberProfile extends Component
                 return __('admin/actions.done.unlock');
             })(),
             'message' => (function () use ($members, $admin, $user) {
-                $members->message($admin, $user, $this->messageTitle, $this->reason);
+                $pushed = $members->message($admin, $user, $this->messageTitle, $this->reason, $this->messagePush);
 
-                return __('admin/actions.done.message');
+                return match (true) {
+                    $pushed => __('admin/actions.done.message_pushed'),
+                    $this->messagePush => __('admin/actions.done.message_night'),
+                    default => __('admin/actions.done.message'),
+                };
             })(),
             'warn' => (function () use ($members, $admin, $user) {
                 $members->warn($admin, $user, $this->warningText, $this->reason);
@@ -223,7 +230,7 @@ class MemberProfile extends Component
             default => null,
         };
 
-        $this->reset('action', 'reason', 'amount', 'target', 'messageTitle', 'warningText');
+        $this->reset('action', 'reason', 'amount', 'target', 'messageTitle', 'messagePush', 'warningText');
     }
 
     /** @return list<string> the tabs this staff member may open */

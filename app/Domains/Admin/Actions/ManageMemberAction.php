@@ -158,20 +158,40 @@ final class ManageMemberAction
 
     /**
      * D19 · staff write to one member. It lands in her inbox like any notification (type
-     * `staff_message`, which she cannot switch off) and never as a push: a person on the team
-     * should not be able to wake somebody up. The full text is kept in the audit log.
+     * `staff_message`, which she cannot switch off). The full text is kept in the audit log.
+     *
+     * A push only when staff ask for one (`$push`), and even then only between PUSH_FROM and
+     * PUSH_UNTIL, Cairo time — the reason D19 kept it inbox-only still holds: a person on the
+     * team must not be able to wake somebody up. Outside those hours it goes to the inbox alone.
+     *
+     * @return bool whether it also went out as a push
      */
-    public function message(AdminUser $by, User $user, string $title, string $body): void
+    public function message(AdminUser $by, User $user, string $title, string $body, bool $push = false): bool
     {
         $this->authorize($by, AdminPermission::MemberView);
 
         $title = trim($title);
         $body = trim($body);
+        $pushed = $push && self::mayPushNow();
 
-        DB::transaction(function () use ($by, $user, $title, $body): void {
-            Notifier::send($user, NotificationType::StaffMessage, params: ['title' => $title, 'body' => $body], quiet: true);
-            AdminActionLog::record($by, 'member.message', $user, null, ['title' => $title, 'body' => $body]);
+        DB::transaction(function () use ($by, $user, $title, $body, $pushed): void {
+            Notifier::send($user, NotificationType::StaffMessage, params: ['title' => $title, 'body' => $body], quiet: ! $pushed);
+            AdminActionLog::record($by, 'member.message', $user, null, ['title' => $title, 'body' => $body, 'push' => $pushed]);
         });
+
+        return $pushed;
+    }
+
+    public const int PUSH_FROM = 9;
+
+    public const int PUSH_UNTIL = 21;
+
+    /** Daytime in Cairo: when a message from the team may make a phone buzz. */
+    public static function mayPushNow(): bool
+    {
+        $hour = now('Africa/Cairo')->hour;
+
+        return $hour >= self::PUSH_FROM && $hour < self::PUSH_UNTIL;
     }
 
     /**
