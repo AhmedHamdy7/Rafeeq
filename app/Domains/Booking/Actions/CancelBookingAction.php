@@ -368,6 +368,14 @@ final readonly class CancelBookingAction
             // read by anyone else between this read and the write.
             $trip = ScheduledTrip::query()->lockForUpdate()->findOrFail($booking->scheduled_trip_id);
 
+            $current = Booking::query()->whereKey($booking->getKey())->lockForUpdate()->firstOrFail(['id', 'status'])->status;
+
+            if (! $current->canTransitionTo($to)) {
+                throw DomainException::of(ErrorCode::BookingNotCancellable, fields: [
+                    'status' => [strtoupper($current->value)],
+                ]);
+            }
+
             $booking->forceFill([
                 'status' => $to->value,
                 'cancelled_at' => now(),

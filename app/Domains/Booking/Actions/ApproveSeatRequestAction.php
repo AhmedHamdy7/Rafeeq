@@ -176,6 +176,12 @@ final readonly class ApproveSeatRequestAction
                 ->lockForUpdate()
                 ->get();
 
+            $current = SeatRequest::query()->whereKey($request->getKey())->lockForUpdate()->firstOrFail(['id', 'status'])->status;
+
+            if ($current !== SeatRequestStatus::Pending && $current !== SeatRequestStatus::Waitlisted) {
+                throw DomainException::of(ErrorCode::SeatRequestNotPending, fields: ['status' => [strtoupper($current->value)]]);
+            }
+
             $offer = $trips->first()->commuteOffer;
 
             // Created before the bookings so each booking can name its group, and

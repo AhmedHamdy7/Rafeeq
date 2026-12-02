@@ -80,6 +80,13 @@ final readonly class ApplyDueSwapsAction
                 ->filter(fn (ScheduledTrip $trip): bool => Weekday::of($trip->trip_date) === $swap->weekday)
                 ->keyBy('id');
 
+            $bookings = Booking::query()
+                ->whereKey($bookings->modelKeys())
+                ->where('status', BookingStatus::Confirmed->value)
+                ->orderBy('scheduled_trip_id')
+                ->lockForUpdate()
+                ->get();
+
             $changes = new CardChanges;
             $seats = 1;
 

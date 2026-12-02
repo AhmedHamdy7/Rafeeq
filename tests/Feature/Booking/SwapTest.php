@@ -22,6 +22,7 @@ use App\Domains\Payment\Support\OwedRides;
 use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Shared\Enums\Weekday;
 use App\Domains\Shared\ValueObjects\DaysMask;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -227,4 +228,29 @@ it('moves an owed ride off her swapped-out booking', function () {
     expect($ride->fresh()->settle_booking_id)->toBeNull()
         ->and($ride->fresh()->status)->toBe(UnpaidRideStatus::Open)
         ->and((int) Booking::query()->where('passenger_user_id', $this->sara->id)->sum('owed_rides_piastres'))->toBe(0);
+});
+
+it('frees her seat once when she cancels it while the swap applies', function () {
+    postSwap()->assertStatus(201);
+    CommuteSwap::query()->update(['applies_at' => now()->subMinute()]);
+
+    $first = Booking::query()->where('passenger_user_id', $this->sara->id)->orderBy('scheduled_trip_id')->firstOrFail();
+    $trip = ScheduledTrip::query()->findOrFail($first->scheduled_trip_id);
+    $cancelled = false;
+
+    DB::listen(function ($query) use (&$cancelled, $first, $trip): void {
+        if ($cancelled || ! str_contains($query->sql, 'scheduled_trips') || ! str_contains($query->sql, 'for update')) {
+            return;
+        }
+
+        $cancelled = true;
+        Booking::query()->whereKey($first->id)->update(['status' => BookingStatus::CancelledByPassenger->value]);
+        ScheduledTrip::query()->whereKey($trip->id)->decrement('seats_taken');
+    });
+
+    test()->artisan('swaps:apply-due')->assertExitCode(0);
+
+    expect($cancelled)->toBeTrue()
+        ->and($trip->refresh()->seats_taken)->toBe($trip->seats_total - 1)
+        ->and($first->refresh()->status)->toBe(BookingStatus::CancelledByPassenger);
 });

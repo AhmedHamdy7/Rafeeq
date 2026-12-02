@@ -2,6 +2,8 @@
 
 use App\Domains\Booking\Actions\ApproveSeatRequestAction;
 use App\Domains\Booking\Actions\CancelBookingAction;
+use App\Domains\Booking\Actions\RespondToSeatRequestAction;
+use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\PointSource;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
@@ -380,4 +382,48 @@ it('never drives the seat count below zero', function () {
 
     // A negative count would make the trip look bookable past its capacity.
     expect($this->trip->refresh()->seats_taken)->toBe(0);
+});
+
+it('refuses an approval when she withdrew after the driver opened her request', function () {
+    $driver = User::query()->where('phone_e164', '+201012345678')->sole();
+    $request = pendingRequestFor($this->commuteId, $this->trip->id, 1);
+    $seenByTheDriver = SeatRequest::query()->findOrFail($request->id);
+
+    app(RespondToSeatRequestAction::class)->withdraw(SeatRequest::query()->findOrFail($request->id));
+
+    expect(fn () => app(ApproveSeatRequestAction::class)->execute($seenByTheDriver, $driver))
+        ->toThrow(fn (DomainException $e) => expect($e->errorCode)->toBe(ErrorCode::SeatRequestNotPending));
+
+    expect(Booking::count())->toBe(0)
+        ->and($this->trip->refresh()->seats_taken)->toBe(0)
+        ->and($request->refresh()->status)->toBe(SeatRequestStatus::Withdrawn);
+});
+
+it('refuses a withdrawal when the driver approved after she opened her request', function () {
+    $driver = User::query()->where('phone_e164', '+201012345678')->sole();
+    $request = pendingRequestFor($this->commuteId, $this->trip->id, 1);
+    $seenByHer = SeatRequest::query()->findOrFail($request->id);
+
+    app(ApproveSeatRequestAction::class)->execute(SeatRequest::query()->findOrFail($request->id), $driver);
+
+    expect(fn () => app(RespondToSeatRequestAction::class)->withdraw($seenByHer))
+        ->toThrow(fn (DomainException $e) => expect($e->errorCode)->toBe(ErrorCode::SeatRequestNotPending));
+
+    expect($request->refresh()->status)->toBe(SeatRequestStatus::Approved)
+        ->and(Booking::count())->toBe(1);
+});
+
+it('frees a seat once when two cancels of the same booking cross', function () {
+    $driver = User::query()->where('phone_e164', '+201012345678')->sole();
+    $request = pendingRequestFor($this->commuteId, $this->trip->id, 1);
+    $booking = app(ApproveSeatRequestAction::class)->execute($request, $driver)->bookings[0];
+    $seenByTheDriver = Booking::query()->findOrFail($booking->id);
+
+    app(CancelBookingAction::class)->byPassenger(Booking::query()->findOrFail($booking->id));
+
+    expect(fn () => app(CancelBookingAction::class)->byDriver($seenByTheDriver, (string) $driver->id))
+        ->toThrow(fn (DomainException $e) => expect($e->errorCode)->toBe(ErrorCode::BookingNotCancellable));
+
+    expect($this->trip->refresh()->seats_taken)->toBe(0)
+        ->and($booking->refresh()->status)->toBe(BookingStatus::CancelledByPassenger);
 });

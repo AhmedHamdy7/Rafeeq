@@ -174,7 +174,18 @@ final readonly class RespondToSeatRequestAction
         $legs = RequestGroup::legs($request);
         $changes = new CardChanges;
 
-        DB::transaction(function () use ($legs, $changes): void {
+        DB::transaction(function () use ($request, $legs, $changes): void {
+            $legs = SeatRequest::query()
+                ->whereKey($legs->modelKeys())
+                ->with('commuteOffer')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if (! $legs->find($request->getKey())?->status->isOpen()) {
+                throw DomainException::of(ErrorCode::SeatRequestNotPending);
+            }
+
             foreach ($legs as $leg) {
                 if (! in_array($leg->status, [SeatRequestStatus::Pending, SeatRequestStatus::Waitlisted, SeatRequestStatus::Counteroffered], true)) {
                     continue;
