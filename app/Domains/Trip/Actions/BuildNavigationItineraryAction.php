@@ -104,6 +104,10 @@ final readonly class BuildNavigationItineraryAction
     private function builtFor(ScheduledTrip $trip): Collection
     {
         if ($trip->itinerary_built_version >= $trip->itinerary_version && $trip->itinerary_built_version > 0) {
+            if ($trip->relationLoaded('navigationStops')) {
+                return $trip->navigationStops->loadMissing('booking.passenger')->sortBy('sequence')->values();
+            }
+
             return NavigationStop::query()
                 ->where('scheduled_trip_id', $trip->getKey())
                 ->with('booking.passenger')

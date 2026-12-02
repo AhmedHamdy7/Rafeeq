@@ -43,9 +43,10 @@ final class StraightLineGeoEngine implements GeoQueryEngine
 
     public function routeBetween(Coordinate $from, Coordinate $to, array $via = []): Route
     {
-        $points = self::dense([$from, ...$via, $to]);
+        $stops = [$from, ...$via, $to];
+        $points = self::dense($stops);
 
-        $distance = Haversine::alongPath($points);
+        $distance = Haversine::alongPath($stops);
 
         return new Route(
             polyline: Polyline::encode($points),

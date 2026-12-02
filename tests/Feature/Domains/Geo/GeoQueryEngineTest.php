@@ -43,10 +43,13 @@ it('builds a route whose polyline decodes back to the points it was given', func
 
     $decoded = Polyline::decode($route->polyline);
 
-    expect($decoded)->toHaveCount(2)
-        // Five decimal places of precision is ~1m — the format's own limit.
+    $last = $decoded[count($decoded) - 1];
+
+    expect(count($decoded))->toBeGreaterThan(2)
         ->and($decoded[0]->lat)->toBeGreaterThan(30.0593)
         ->and($decoded[0]->lat)->toBeLessThan(30.0595)
+        ->and(round($last->lat, 4))->toBe(round(smartVillage()->lat, 4))
+        ->and(round($last->lng, 4))->toBe(round(smartVillage()->lng, 4))
         ->and($route->durationSeconds)->toBeGreaterThan(0);
 });
 
@@ -74,8 +77,12 @@ it('threads a route through its waypoints in order', function () {
     $direct = app(GeoQueryEngine::class)->routeBetween(rehab(), smartVillage());
     $withStop = app(GeoQueryEngine::class)->routeBetween(rehab(), smartVillage(), [$via]);
 
-    expect($withStop->points())->toHaveCount(3)
-        // A detour cannot be shorter than going straight there.
+    $points = $withStop->points();
+    $atVia = collect($points)->search(fn (Coordinate $point): bool => abs($point->lat - $via->lat) < 0.0001 && abs($point->lng - $via->lng) < 0.0001);
+
+    expect($atVia)->toBeInt()
+        ->and($atVia)->toBeGreaterThan(0)
+        ->and($atVia)->toBeLessThan(count($points) - 1)
         ->and($withStop->distance->metres)->toBeGreaterThanOrEqual($direct->distance->metres);
 });
 

@@ -2,12 +2,13 @@
 
 use App\Domains\Admin\Models\PlatformSetting;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 it('caches its value indefinitely and invalidates on write', function () {
     $setting = PlatformSetting::factory()->create(['setting_key' => 'trip.grace_period_seconds', 'setting_value' => 300]);
 
     expect(PlatformSetting::value('trip.grace_period_seconds'))->toBe(300)
-        ->and(Cache::has('platform_settings.trip.grace_period_seconds'))->toBeTrue();
+        ->and(Cache::has('platform_settings.v2.trip.grace_period_seconds'))->toBeTrue();
 
     $setting->update(['setting_value' => 900]);
 
@@ -31,4 +32,27 @@ it('stops serving the default once the setting actually exists', function () {
     PlatformSetting::factory()->create(['setting_key' => 'later.key', 'setting_value' => 'real']);
 
     expect(PlatformSetting::value('later.key', 'fallback'))->toBe('real');
+});
+
+it('reads a missing setting from the database once', function () {
+    $reads = 0;
+    DB::listen(function ($query) use (&$reads): void {
+        if (str_contains($query->sql, 'platform_settings')) {
+            $reads++;
+        }
+    });
+
+    PlatformSetting::value('never.saved', 1);
+    PlatformSetting::value('never.saved', 2);
+
+    expect($reads)->toBe(1)
+        ->and(PlatformSetting::value('never.saved', 3))->toBe(3);
+});
+
+it('serves a setting saved after it was read as missing', function () {
+    expect(PlatformSetting::value('saved.later', 'fallback'))->toBe('fallback');
+
+    PlatformSetting::factory()->create(['setting_key' => 'saved.later', 'setting_value' => 'stored']);
+
+    expect(PlatformSetting::value('saved.later', 'fallback'))->toBe('stored');
 });

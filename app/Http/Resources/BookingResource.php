@@ -65,6 +65,9 @@ final class BookingResource extends JsonResource
 
     private bool $withLive = false;
 
+    /** @var array{committedDaysMask: int|null, commitment: string, status: string}|null|false */
+    private array|null|false $membershipCache = false;
+
     /**
      * The ride-day fields `GET /home` → `nextJourney` carries, from the same `HomeJourney`.
      */
@@ -660,6 +663,18 @@ final class BookingResource extends JsonResource
      * @return array{committedDaysMask: int|null, commitment: string, status: string}|null
      */
     private function membershipSummary(): ?array
+    {
+        if ($this->membershipCache !== false) {
+            return $this->membershipCache;
+        }
+
+        return $this->membershipCache = $this->loadMembershipSummary();
+    }
+
+    /**
+     * @return array{committedDaysMask: int|null, commitment: string, status: string}|null
+     */
+    private function loadMembershipSummary(): ?array
     {
         if ($this->commute_group_id === null) {
             return null;

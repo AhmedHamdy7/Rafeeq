@@ -40,8 +40,8 @@ class PlatformSetting extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn (self $setting) => Cache::forget("platform_settings.{$setting->setting_key}"));
-        static::deleted(fn (self $setting) => Cache::forget("platform_settings.{$setting->setting_key}"));
+        static::saved(fn (self $setting) => Cache::forget("platform_settings.v2.{$setting->setting_key}"));
+        static::deleted(fn (self $setting) => Cache::forget("platform_settings.v2.{$setting->setting_key}"));
     }
 
     /**
@@ -53,10 +53,10 @@ class PlatformSetting extends Model
     public static function value(string $key, mixed $default = null): mixed
     {
         $stored = Cache::rememberForever(
-            "platform_settings.{$key}",
-            fn () => static::find($key)?->setting_value,
+            "platform_settings.v2.{$key}",
+            fn () => ['value' => static::find($key)?->setting_value],
         );
 
-        return $stored ?? $default;
+        return $stored['value'] ?? $default;
     }
 }
