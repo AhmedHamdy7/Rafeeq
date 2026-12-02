@@ -10,7 +10,9 @@ final class RideDayNudges
 {
     public static function booking(Booking $booking): void
     {
-        CardChanges::of((string) $booking->passenger_user_id, CardKind::Booking, (string) $booking->getKey())->flush();
+        CardChanges::of((string) $booking->passenger_user_id, CardKind::Booking, (string) $booking->getKey())
+            ->add((string) $booking->driver_profile_id, CardKind::Drive, (string) $booking->scheduled_trip_id)
+            ->flush();
     }
 
     public static function trip(string $scheduledTripId): void

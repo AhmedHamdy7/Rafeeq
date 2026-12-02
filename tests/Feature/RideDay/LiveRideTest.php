@@ -413,3 +413,22 @@ it('nudges her Home at the start, the driver’s arrival, her check-in, her drop
         ->and($afterDropOff)->toBeGreaterThan($afterCheckIn)
         ->and($afterCompletion)->toBeGreaterThanOrEqual($afterDropOff);
 });
+
+it('nudges the driver’s Home when she gets off early', function () {
+    underway($this->driverToken, $this->tripId);
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+
+    $booking = Booking::query()->find($this->bookingId);
+    $driverNudges = fn (): int => OutboxEvent::query()
+        ->where('type', OutboxEventType::CardUpdated->value)
+        ->where('channel', Outbox::userChannel((string) $booking->driver_profile_id))
+        ->get()
+        ->filter(fn ($event): bool => ($event->payload['kind'] ?? null) === 'drive' && ($event->payload['id'] ?? null) === $this->tripId)
+        ->count();
+    $before = $driverNudges();
+
+    test()->withToken($this->paxToken)->postJson("/api/v1/bookings/{$this->bookingId}/end-early", ['reason' => 'feeling unwell'])
+        ->assertOk();
+
+    expect($driverNudges())->toBeGreaterThan($before);
+});

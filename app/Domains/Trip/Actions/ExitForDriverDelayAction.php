@@ -23,6 +23,7 @@ use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Support\DriverDelay;
 use App\Domains\Trip\Support\LiveActivities;
 use App\Domains\Trip\Support\RunningLate;
+use App\Domains\Trip\Support\RideDayNudges;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -137,6 +138,7 @@ final readonly class ExitForDriverDelayAction
             DriverFees::charge($booking, DriverFees::LATE, FeeSettings::driverLatePercent(), 'PAY-29');
 
             $this->tellTheDriver($trip, $booking, $entitlement);
+            RideDayNudges::booking($booking);
 
             return $booking->refresh();
         });
