@@ -4463,7 +4463,9 @@ one. Each rider may then cancel today for free; that cancel counts against him a
 
 #### `POST /trips/{trip}/cash` — driver only
 
-`{ "bookingId", "paid": true|false }` sets one cash tick (D-27); repeating it changes nothing. Answers the drive's
+`{ "bookingId", "paid": true|false }` sets one cash tick (D-27); repeating it changes nothing. A rider who did not ride
+(cancelled, no-show) gives `409 CASH_NOT_TICKABLE`. Ticking a ride he reported unpaid settles that report, and unticking
+it reopens it. Answers the drive's
 cash summary: `{tripId, collectedPiastres, expectedPiastres, keepPiastres, feePiastres, next, riders[] {bookingId,
 firstName, expectedPiastres, owedPiastres, owedFromDate, cashStatus, ratedStars, unpaidReported, canReportUnpaid},
 arrivedAtLocal, arrivalDeltaMinutes}` ("EGP 170 of 255 · You keep EGP 204"). **`GET /trips/{trip}/cash`** answers the
@@ -7294,6 +7296,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 💵 **Cash ticks.** `POST /trips/{trip}/cash` on a rider who did not ride answers `409 CASH_NOT_TICKABLE` (was `BOOKING_NOT_CANCELLABLE`). Ticking a ride he reported unpaid settles it and takes it off her next ride; unticking reopens it. |
 | 2026-12-02 | ⚡ **Ride-day nudges.** The passenger's private channel gets `card.updated` `{kind: booking, id}` at the run's start, when its status moves (en route, in progress, cancelled), at the driver's arrival, at her check-in or no-show, at her drop-off or early exit, and when the run completes. Her Home's ETag changes with each, so a refetch always answers new data. |
 | 2026-12-01 | 💸 **"I paid" on an unpaid ride (I · P-41).** **New `POST /unpaid-rides/{unpaidRide}/paid`**: no reason needed (optional `note`), `Idempotency-Key`, `201` with the ride `ON_HOLD`; refused after `disputeBy` (`APPEAL_WINDOW_CLOSED`), now on the older appeal route too. iOS `aps.category` is set on `time_change_received` and `time_change_reminder`. |
 | 2026-12-01 | 💬 **Chat thread lines (J · PChatQuick, TChat).** Booking threads' `meta.events` add `ride_started` (both sides) and, on the driver's side, `riders_in {event, at, firstNames[]}`; both are pushed on the socket (`chat.event`). |

@@ -78,6 +78,7 @@ return [
     'RUNNING_LATE_CAP' => 'You can run late by 30 minutes at most in total.',
     'RUNNING_LATE_TOO_LATE' => 'Every rider has been picked up already.',
     'UNPAID_REPORT_NOT_ALLOWED' => 'You can no longer report this ride as unpaid.',
+    'CASH_NOT_TICKABLE' => 'This rider did not ride with you, so there is nothing to collect.',
     'KEEP_NOT_ALLOWED' => 'The driver asked you to use the new pickup.',
     'PLACE_KIND_TAKEN' => 'You already saved a place of this kind.',
     'TOO_MANY_DATES' => 'Pick at most 5 dates.',

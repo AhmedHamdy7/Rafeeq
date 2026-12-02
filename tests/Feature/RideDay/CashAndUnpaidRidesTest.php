@@ -209,6 +209,37 @@ it('settles the owed ride when the driver ticks her next ride paid', function ()
         ->and($summary['collectedPiastres'])->toBe(TripPlanAmount::of($nextBooking));
 });
 
+it('settles a ride he reported unpaid when he ticks that ride paid, and reopens it on an untick', function () {
+    weeklyRider($this);
+    $nextBooking = $this->nextBookingId;
+    rideAndDropOff($this->driverToken, $this->firstTrip->id, $this->bookingId);
+    $rideId = test()->withToken($this->driverToken)->postJson("/api/v1/bookings/{$this->bookingId}/unpaid-report")->assertCreated()->json('data.id');
+    $price = (int) Booking::query()->find($this->bookingId)->price_snapshot_piastres;
+
+    test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->firstTrip->id}/cash", ['bookingId' => $this->bookingId, 'paid' => true])
+        ->assertOk();
+
+    expect(UnpaidRide::query()->find($rideId)->status->value)->toBe('collected')
+        ->and((int) Booking::query()->find($nextBooking)->owed_rides_piastres)->toBe(0);
+
+    test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->firstTrip->id}/cash", ['bookingId' => $this->bookingId, 'paid' => false])
+        ->assertOk();
+
+    expect(UnpaidRide::query()->find($rideId)->status->value)->toBe('open')
+        ->and((int) Booking::query()->find($nextBooking)->owed_rides_piastres)->toBe($price);
+});
+
+it('refuses a cash tick on a rider who did not ride', function () {
+    Booking::query()->whereKey($this->bookingId)->update(['status' => 'cancelled_by_passenger']);
+
+    test()->withToken($this->driverToken)
+        ->postJson("/api/v1/trips/{$this->firstTrip->id}/cash", ['bookingId' => $this->bookingId, 'paid' => true])
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'CASH_NOT_TICKABLE');
+});
+
 final class TripPlanAmount
 {
     public static function of(string $bookingId): int

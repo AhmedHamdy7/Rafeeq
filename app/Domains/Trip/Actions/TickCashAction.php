@@ -28,7 +28,7 @@ final readonly class TickCashAction
                 ->first() ?? throw DomainException::of(ErrorCode::NotFound);
 
             if (! in_array($booking->status, CashSummary::RODE, true)) {
-                throw DomainException::of(ErrorCode::BookingNotCancellable, fields: ['status' => [strtoupper($booking->status->value)]]);
+                throw DomainException::of(ErrorCode::CashNotTickable, fields: ['status' => [strtoupper($booking->status->value)]]);
             }
 
             $to = $paid ? CashStatus::Paid : CashStatus::Unpaid;
@@ -39,23 +39,34 @@ final readonly class TickCashAction
 
             $booking->forceFill(['cash_status' => $to->value])->save();
 
+            $own = UnpaidRide::query()
+                ->where('booking_id', $booking->getKey())
+                ->where('status', ($paid ? UnpaidRideStatus::Open : UnpaidRideStatus::Collected)->value)
+                ->value('id');
+
             $paid
                 ? UnpaidRide::query()
-                    ->where('settle_booking_id', $booking->getKey())
+                    ->where(fn ($query) => $query->where('settle_booking_id', $booking->getKey())->orWhere('booking_id', $booking->getKey()))
                     ->where('status', UnpaidRideStatus::Open->value)
                     ->update(['status' => UnpaidRideStatus::Collected->value, 'settled_at' => now()])
                 : UnpaidRide::query()
-                    ->where('settle_booking_id', $booking->getKey())
+                    ->where(fn ($query) => $query->where('settle_booking_id', $booking->getKey())->orWhere('booking_id', $booking->getKey()))
                     ->where('status', UnpaidRideStatus::Collected->value)
                     ->update(['status' => UnpaidRideStatus::Open->value, 'settled_at' => null]);
 
-            if (! $paid) {
+            if (! $paid || $own !== null) {
                 OwedRides::refresh((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);
             }
 
             TripPlan::bump((string) $trip->getKey());
 
-            CardChanges::of((string) $booking->driver_profile_id, CardKind::Booking, (string) $booking->getKey())->flush();
+            $changes = CardChanges::of((string) $booking->driver_profile_id, CardKind::Booking, (string) $booking->getKey());
+
+            if ($own !== null) {
+                $changes->add((string) $booking->passenger_user_id, CardKind::UnpaidEntry, (string) $own);
+            }
+
+            $changes->flush();
 
             return $booking;
         });

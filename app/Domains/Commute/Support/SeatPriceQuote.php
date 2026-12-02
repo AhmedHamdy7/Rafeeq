@@ -5,24 +5,23 @@ namespace App\Domains\Commute\Support;
 use App\Domains\Driver\Enums\VehicleTier;
 
 /**
- * One automatic seat price and every number it came from (P-1, P-2, P-5; PAY-42, PAY-43, PAY-48).
+ * One automatic seat price and every number it came from (P-1, P-2, P-5; PAY-42, PAY-48; D-03).
  *
- *     base       = route km × km rate                         (the driver's take for the whole car)
- *     share      = base ÷ max(approved seats, min divisor)    never rounded to the step
- *     commission = max(rate × share, min commission)          added on top, never taken out
- *     seat price = share + commission, rounded UP to the step (a whole pound) only when there is
- *                  a fraction; a whole-pound result stays as it is
+ *     base       = route km × km rate                          (the whole car)
+ *     seat price = base ÷ max(approved seats, min divisor), rounded UP to the step (a whole pound)
+ *                  only when there is a fraction
+ *     commission = max(rate × seat price, min commission), never more than the seat price
+ *     share      = seat price − commission                     (what the driver keeps)
  *
- * Worked examples at the beta values (item 32 of 2026-11-23, all in the tests):
+ * The commission comes out of the seat price; the rider pays the seat price and nothing on top.
  *
- * | Car and trip              | Share  | Commission | Before rounding | Seat |
- * |---------------------------|--------|------------|-----------------|------|
- * | 3 seats, 40 km Standard   | 100    | 10         | 110             | 110  |
- * | 4 seats, 40 km Standard   | 75     | 7.5 → 8    | 83              | 83   |
- * | 3 seats, 8 km Standard    | 20     | 2 → 8      | 28              | 28   |
- * | share 79                  | 79     | 7.9 → 8    | 87              | 87   |
- * | share 125                 | 125    | 12.5       | 137.5           | 138  |
- * | 3 seats, 40 km Comfort    | 133.33 | 13.33      | 146.67          | 147  |
+ * Worked examples at the beta values (20 %, minimum EGP 8; all in `SeatPricingTest`):
+ *
+ * | Car and trip              | Seat price          | Commission | Driver keeps |
+ * |---------------------------|---------------------|------------|--------------|
+ * | 3 seats, 40 km Standard   | 100                 | 20         | 80           |
+ * | 3 seats, 40 km Comfort    | 133.33 → 134        | 26.80      | 107.20       |
+ * | 3 seats, 8 km Standard    | 20                  | 8 (minimum)| 12           |
  *
  * 🔴 The arithmetic runs in **milli-piastres** (1/1000 of a piastre), in integers. Floats would
  * decide "already a whole pound" by accident — 138 can come out as 138.00001 and be charged 139.
@@ -30,9 +29,7 @@ use App\Domains\Driver\Enums\VehicleTier;
  * below anything a person can pay.
  *
  * 🔴 What is stored: the seat price, the share and the commission in whole **piastres**, with
- * `commission = seat − share`. The share is rounded to the nearest piastre (never to the 5-EGP step,
- * which is what PAY-43 forbids), and any sub-piastre remainder lands in the commission — RAFEEQ's,
- * like every other rounding difference.
+ * `share = seat − commission`. The commission is rounded to the nearest piastre.
  */
 final readonly class SeatPriceQuote
 {

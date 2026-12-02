@@ -13,7 +13,10 @@ use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Models\DebtEntry;
 use App\Domains\Payment\Models\FeeAppeal;
 use App\Domains\Payment\Support\DebtLedger;
+use App\Domains\Payment\Support\DebtNotices;
+use App\Domains\Payment\Support\DriverFees;
 use App\Domains\Trip\Actions\SweepDelayedTripsAction;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -200,4 +203,25 @@ it('previews and charges a driver blocking his passenger by notice', function ()
     $this->withToken($this->driverToken)->postJson('/api/v1/safety/blocked-users', ['userId' => $paxId])->assertSuccessful();
 
     expect(driverFees())->toBe($preview['feePiastres']);
+});
+
+it('tells the driver only the fees that were saved when an earlier charge was rolled back', function () {
+    $booking = Booking::query()->findOrFail($this->bookingId);
+
+    try {
+        DB::transaction(function () use ($booking): void {
+            DriverFees::charge($booking, DriverFees::CANCEL, 25, 'PAY-23');
+
+            throw new RuntimeException('rolled back');
+        });
+    } catch (RuntimeException) {
+    }
+
+    DB::transaction(fn () => DriverFees::charge($booking, DriverFees::CANCEL, 10, 'PAY-23'));
+
+    $notice = Notification::query()->where('user_id', $this->driver->id)->where('type', 'driver_cancel_fee')->sole();
+
+    expect(driverFees())->toBe(intdiv($this->price * 10, 100))
+        ->and($notice->body)->toContain(DebtNotices::egp(intdiv($this->price * 10, 100)))
+        ->and($notice->data)->not->toHaveKey('debtEntryIds');
 });

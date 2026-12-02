@@ -50,11 +50,8 @@ final class DriverFees
      * Fees written in this transaction, waiting to be told: one message per driver per kind, not
      * one per seat — a cancelled day with four riders is one decision.
      *
-     * @var array<string, int>
+     * @var array<string, list<string>>
      */
-    private static array $untold = [];
-
-    /** @var array<string, list<string>> */
     private static array $untoldLines = [];
 
     /**
@@ -119,7 +116,9 @@ final class DriverFees
             idempotencyKey: $key,
         );
 
-        self::tellLater((string) $driver->id, $kind, $amount, $line === null ? null : (string) $line->getKey());
+        if ($line !== null) {
+            self::tellLater((string) $driver->id, $kind, (string) $line->getKey());
+        }
 
         return $line;
     }
@@ -127,20 +126,18 @@ final class DriverFees
     /**
      * The amount, the reason and the 48 hours to appeal, once the money is safely written.
      */
-    private static function tellLater(string $driverId, string $kind, int $amount, ?string $lineId): void
+    private static function tellLater(string $driverId, string $kind, string $lineId): void
     {
         $slot = "{$driverId}|{$kind}";
-        self::$untold[$slot] = (self::$untold[$slot] ?? 0) + $amount;
+        self::$untoldLines[$slot][] = $lineId;
 
-        if ($lineId !== null) {
-            self::$untoldLines[$slot][] = $lineId;
-        }
-
-        // Registered every time; the first to run sends the total and the rest find nothing.
         DB::afterCommit(function () use ($slot, $driverId, $kind): void {
-            $total = self::$untold[$slot] ?? 0;
-            $lines = array_values(array_unique(self::$untoldLines[$slot] ?? []));
-            unset(self::$untold[$slot], self::$untoldLines[$slot]);
+            $ids = array_values(array_unique(self::$untoldLines[$slot] ?? []));
+            unset(self::$untoldLines[$slot]);
+
+            $written = $ids === [] ? collect() : DebtEntry::query()->whereKey($ids)->orderBy('id')->get(['id', 'amount_piastres']);
+            $total = (int) $written->sum('amount_piastres');
+            $lines = $written->map(fn (DebtEntry $entry): string => (string) $entry->getKey())->all();
 
             $driver = User::query()->find($driverId);
 

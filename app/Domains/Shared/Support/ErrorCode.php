@@ -115,6 +115,7 @@ enum ErrorCode: string
     case RunningLateCap = 'RUNNING_LATE_CAP';
     case RunningLateTooLate = 'RUNNING_LATE_TOO_LATE';
     case UnpaidReportNotAllowed = 'UNPAID_REPORT_NOT_ALLOWED';
+    case CashNotTickable = 'CASH_NOT_TICKABLE';
     case CommuteSeatsConflict = 'COMMUTE_SEATS_CONFLICT';
     case CommuteVehicleUnavailable = 'COMMUTE_VEHICLE_UNAVAILABLE';
 
@@ -545,6 +546,7 @@ enum ErrorCode: string
             self::WaitAlreadyExtended,
             self::RunningLateTooLate,
             self::UnpaidReportNotAllowed,
+            self::CashNotTickable,
             self::AbsenceOverlaps => 409,
 
             /*
