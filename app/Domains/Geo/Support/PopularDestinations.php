@@ -13,6 +13,16 @@ final class PopularDestinations
     public const int LIMIT = 3;
 
     /**
+     * @return list<array{placeId: string|null, label: string, areaLabel: string|null, lat: float, lng: float, rideCount: int|null}>
+     */
+    public static function forHome(Coordinate $point): array
+    {
+        $near = self::near($point);
+
+        return $near !== [] ? $near : StarterPlaces::list();
+    }
+
+    /**
      * @return list<array{placeId: string, label: string, areaLabel: string|null, lat: float, lng: float, rideCount: int}>
      */
     public static function near(Coordinate $point): array

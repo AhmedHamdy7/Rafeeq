@@ -55,6 +55,7 @@ return [
         'content' => 'المحتوى',
         'app_versions' => 'إصدارات التطبيق',
         'safe_stops' => 'نقاط النزول الآمنة',
+        'starter_places' => 'أماكن البداية',
         'payment_methods' => 'طرق الدفع',
         'system' => 'النظام',
         'queues' => 'قوائم الانتظار (Horizon)',

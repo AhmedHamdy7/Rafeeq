@@ -475,6 +475,7 @@ return [
             'system' => 'أوامر النظام',
             'app_version' => 'إصدارات التطبيق',
             'safe_stop' => 'نقاط النزول الآمنة',
+            'starter_place' => 'أماكن البداية',
             'payment_method' => 'طرق الدفع',
             'campaign' => 'الحملات',
         ],

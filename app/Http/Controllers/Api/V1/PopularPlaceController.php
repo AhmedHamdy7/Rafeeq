@@ -12,6 +12,6 @@ final class PopularPlaceController extends Controller
 {
     public function index(PopularPlacesRequest $request): JsonResponse
     {
-        return ApiResponse::success(PopularDestinations::near($request->point()));
+        return ApiResponse::success(PopularDestinations::forHome($request->point()));
     }
 }

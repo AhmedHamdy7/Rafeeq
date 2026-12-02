@@ -55,6 +55,7 @@ return [
         'content' => 'Content',
         'app_versions' => 'App versions',
         'safe_stops' => 'Safe stops',
+        'starter_places' => 'Starter places',
         'payment_methods' => 'Payment methods',
         'system' => 'System',
         'queues' => 'Queues (Horizon)',

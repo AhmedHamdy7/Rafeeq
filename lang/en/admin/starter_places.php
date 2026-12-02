@@ -1,0 +1,28 @@
+<?php
+
+return [
+    'title' => 'Starter places',
+    'sub' => 'Places a new rider can tap on Home when no trips run near her yet. The app shows the first 4 that are on.',
+    'add' => 'Add a starter place',
+    'edit' => 'Edit',
+    'delete' => 'Delete',
+    'confirm_delete' => 'Delete it',
+    'save' => 'Save',
+    'empty' => 'No starter places yet.',
+    'label' => 'Name (English)',
+    'label_ar' => 'Name (Arabic)',
+    'area' => 'Area (English)',
+    'area_ar' => 'Area (Arabic)',
+    'lat' => 'Latitude',
+    'lng' => 'Longitude',
+    'point' => 'Point',
+    'order' => 'Order',
+    'order_hint' => 'Lower numbers show first.',
+    'active' => 'Shown to riders',
+    'state' => 'State',
+    'on' => 'On',
+    'off' => 'Off',
+    'created' => 'Starter place added.',
+    'updated' => 'Starter place saved.',
+    'deleted' => 'Starter place deleted.',
+];

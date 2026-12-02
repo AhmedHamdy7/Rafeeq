@@ -48,6 +48,7 @@ use App\Livewire\Admin\SafetyCases;
 use App\Livewire\Admin\Settings;
 use App\Livewire\Admin\Settlements;
 use App\Livewire\Admin\SosDetail;
+use App\Livewire\Admin\StarterPlaces;
 use App\Livewire\Admin\Statistics;
 use App\Livewire\Admin\Support;
 use App\Livewire\Admin\SupportCase;
@@ -179,6 +180,7 @@ Route::prefix('admin')->name('admin.')->middleware(SetAdminLocale::class)->group
         Route::get('system', System::class)->name('system');
         Route::get('app-versions', AppVersions::class)->name('app-versions');
         Route::get('safe-stops', SafeStops::class)->name('safe-stops');
+        Route::get('starter-places', StarterPlaces::class)->name('starter-places');
         Route::get('support-chat', SupportChat::class)->name('support-chat');
         Route::get('campaigns', Campaigns::class)->name('campaigns');
 

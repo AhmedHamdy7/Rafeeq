@@ -478,6 +478,7 @@ return [
             'system' => 'System commands',
             'app_version' => 'App versions',
             'safe_stop' => 'Safe stops',
+            'starter_place' => 'Starter places',
             'payment_method' => 'Payment methods',
             'campaign' => 'Campaigns',
         ],
