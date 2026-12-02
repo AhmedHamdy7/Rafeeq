@@ -21,6 +21,7 @@ use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Support\EarlyDropCheck;
 use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\RideDayNudges;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -131,6 +132,8 @@ final readonly class DropOffPassengerAction
              * any fee line she carried (PAY-16). Not two hours later, and not when the run ends.
              */
             $this->settle->execute($booking);
+
+            RideDayNudges::booking($booking);
 
             /*
              * The stop is behind her, so the in-progress navigation stops listing it. v5 §3: the

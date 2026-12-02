@@ -24,6 +24,7 @@ use App\Domains\Trip\Support\DriverLiveBar;
 use App\Domains\Trip\Support\EndingEarly;
 use App\Domains\Trip\Support\LiveActivities;
 use App\Domains\Trip\Support\NextSafeStop;
+use App\Domains\Trip\Support\RideDayNudges;
 use App\Http\Controllers\Api\V1\Trip\TripLocationController;
 use Illuminate\Support\Facades\DB;
 
@@ -142,6 +143,7 @@ final readonly class EndBookingEarlyAction
 
             $this->tellTheDriver($session, $booking, $safeStop);
             EndingEarly::remember($booking, $safeStop);
+            RideDayNudges::booking($booking);
             DB::afterCommit(fn () => DriverLiveBar::changed((string) $session->scheduled_trip_id));
 
             LiveActivities::endBookingLater((string) $booking->getKey());

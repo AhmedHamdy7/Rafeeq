@@ -18,6 +18,7 @@ use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\NavigationStop;
 use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\RideDayNudges;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -163,6 +164,7 @@ final readonly class ConfirmAttendanceAction
             // Not `fill`: attendance is what triggers billing, so none of these fields is
             // mass-assignable (pitfall #51).
             $attendance->forceFill($changes)->save();
+            RideDayNudges::booking($booking);
 
             if ($status->travelled()) {
                 ChatThreadEvents::announce($booking, ChatThreadEvents::PickedUp, $attendance->checked_in_at);

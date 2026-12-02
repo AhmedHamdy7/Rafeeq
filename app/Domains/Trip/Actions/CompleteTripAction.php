@@ -24,6 +24,7 @@ use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\RideDayNudges;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -215,6 +216,7 @@ final readonly class CompleteTripAction
             $to = $noShow ? BookingStatus::NoShow : BookingStatus::Completed;
 
             $booking->forceFill(['status' => $to->value])->save();
+            RideDayNudges::booking($booking);
 
             BookingEventLog::record(
                 $booking,

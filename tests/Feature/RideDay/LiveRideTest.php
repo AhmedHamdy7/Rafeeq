@@ -8,7 +8,9 @@ use App\Domains\Geo\Models\SafeStop;
 use App\Domains\Identity\Models\User;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Message;
+use App\Domains\Outbox\Enums\OutboxEventType;
 use App\Domains\Outbox\Models\OutboxEvent;
+use App\Domains\Outbox\Support\Outbox;
 use App\Domains\Reliability\Models\ReliabilityEvent;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use App\Domains\Shared\ValueObjects\DaysMask;
@@ -366,4 +368,48 @@ it('puts the ride’s start in both threads and the riders in at her stop in the
     expect($driverThread['riders_in']['firstNames'])->toBe($names)
         ->and($driverThread['riders_in']['at'])->toBeString()
         ->and($events($this->paxToken, $this->bookingId))->not->toHaveKey('riders_in');
+});
+
+function herNudges(string $bookingId): int
+{
+    $passenger = (string) Booking::query()->find($bookingId)->passenger_user_id;
+
+    return OutboxEvent::query()
+        ->where('type', OutboxEventType::CardUpdated->value)
+        ->where('channel', Outbox::userChannel($passenger))
+        ->get()
+        ->filter(fn ($event): bool => ($event->payload['kind'] ?? null) === 'booking' && ($event->payload['id'] ?? null) === $bookingId)
+        ->count();
+}
+
+it('nudges her Home at the start, the driver’s arrival, her check-in, her drop-off and the run’s end', function () {
+    $count = fn (): int => herNudges($this->bookingId);
+    runLeavingIn($this->tripId, 10);
+    $before = $count();
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/start")->assertStatus(201);
+    $afterStart = $count();
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/status", ['status' => 'EN_ROUTE'])->assertOk();
+    $afterEnRoute = $count();
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/wait-timers", ['bookingId' => $this->bookingId, ...atPickupOf($this->bookingId)])->assertStatus(201);
+    $afterArrival = $count();
+
+    checkIn($this->driverToken, $this->tripId, ['bookingId' => $this->bookingId])->assertOk();
+    $afterCheckIn = $count();
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/status", ['status' => 'IN_PROGRESS'])->assertOk();
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/drop-off", ['bookingId' => $this->bookingId])->assertOk();
+    $afterDropOff = $count();
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->tripId}/complete")->assertOk();
+    $afterCompletion = $count();
+
+    expect($afterStart)->toBeGreaterThan($before)
+        ->and($afterEnRoute)->toBeGreaterThan($afterStart)
+        ->and($afterArrival)->toBeGreaterThan($afterEnRoute)
+        ->and($afterCheckIn)->toBeGreaterThan($afterArrival)
+        ->and($afterDropOff)->toBeGreaterThan($afterCheckIn)
+        ->and($afterCompletion)->toBeGreaterThanOrEqual($afterDropOff);
 });

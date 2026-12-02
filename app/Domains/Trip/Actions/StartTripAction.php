@@ -18,6 +18,7 @@ use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Models\TripSession;
 use App\Domains\Trip\Support\LiveActivities;
+use App\Domains\Trip\Support\RideDayNudges;
 use App\Domains\Trip\Support\TripSettings;
 use Illuminate\Support\Facades\DB;
 
@@ -115,6 +116,7 @@ final readonly class StartTripAction
             ->each(function (Booking $booking) use ($driverName, $trip): void {
                 Notifier::send($booking->passenger, NotificationType::TripStarted, ['name' => $driverName], ['tripId' => $trip->id]);
                 ChatThreadEvents::announce($booking, ChatThreadEvents::RideStarted, now());
+                RideDayNudges::booking($booking);
             });
     }
 

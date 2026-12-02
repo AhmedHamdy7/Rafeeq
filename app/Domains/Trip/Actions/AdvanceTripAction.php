@@ -10,6 +10,7 @@ use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Trip\Enums\TripSessionStatus;
 use App\Domains\Trip\Models\TripSession;
+use App\Domains\Trip\Support\RideDayNudges;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -100,6 +101,7 @@ final readonly class AdvanceTripAction
 
             if ($tripStatus !== null) {
                 $session->scheduledTrip->forceFill(['status' => $tripStatus->value])->save();
+                RideDayNudges::trip((string) $session->scheduled_trip_id);
             }
 
             if ($leaving) {
@@ -128,6 +130,7 @@ final readonly class AdvanceTripAction
 
         $session->forceFill(['current_status' => TripSessionStatus::Cancelled->value])->save();
         $session->scheduledTrip->forceFill(['status' => ScheduledTripStatus::Cancelled->value, 'cancelled_by' => TripCancelledBy::Driver->value])->save();
+        RideDayNudges::trip((string) $session->scheduled_trip_id);
 
         return $session;
     }

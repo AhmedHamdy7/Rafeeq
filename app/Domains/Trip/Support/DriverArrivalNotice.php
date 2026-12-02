@@ -62,6 +62,7 @@ final class DriverArrivalNotice
         }
 
         ChatThreadEvents::announce($booking, ChatThreadEvents::DriverArrived, now());
+        RideDayNudges::booking($booking);
 
         $driver = User::query()->find($booking->driver_profile_id);
 
