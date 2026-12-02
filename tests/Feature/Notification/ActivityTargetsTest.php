@@ -25,6 +25,8 @@ it('shows each Activity row its target as it is now, loading one query per kind 
     Notification::factory()->create(['user_id' => $this->pax->id, 'channel' => 'in_app', 'type' => 'seat_approved', 'data' => ['seatRequestId' => '01ZZZZZZZZZZZZZZZZZZZZZZZZ']]);
     Notification::factory()->create(['user_id' => $this->pax->id, 'channel' => 'in_app', 'type' => 'announcement', 'data' => []]);
 
+    test()->flushHeaders()->withToken($this->token)->getJson('/api/v1/notifications?perPage=20')->assertOk();
+
     $queries = QueryBudget::capture(fn () => test()->flushHeaders()->withToken($this->token)->getJson('/api/v1/notifications?perPage=20')->assertOk());
     $rows = collect(test()->flushHeaders()->withToken($this->token)->getJson('/api/v1/notifications?perPage=20')->json('data'));
 

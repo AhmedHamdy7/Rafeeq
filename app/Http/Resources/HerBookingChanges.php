@@ -151,6 +151,34 @@ final class HerBookingChanges
         ];
     }
 
+    /**
+     * One query for the unpaid rides of a page of bookings, so each card needn't ask.
+     *
+     * @param  iterable<Booking>  $bookings
+     */
+    public static function primeUnpaid(iterable $bookings): void
+    {
+        self::$unpaid ??= new WeakMap;
+
+        $ended = collect($bookings)->filter(fn (Booking $booking): bool => in_array($booking->status, [BookingStatus::Completed, BookingStatus::EndedEarly], true));
+
+        if ($ended->isEmpty()) {
+            return;
+        }
+
+        $rides = UnpaidRide::query()
+            ->whereIn('booking_id', $ended->pluck('id'))
+            ->with('settleBooking.scheduledTrip')
+            ->latest()
+            ->get()
+            ->unique('booking_id')
+            ->keyBy('booking_id');
+
+        foreach ($ended as $booking) {
+            self::$unpaid[$booking] = $rides->get($booking->getKey());
+        }
+    }
+
     public static function unpaidRide(Booking $booking): ?UnpaidRide
     {
         if (! in_array($booking->status, [BookingStatus::Completed, BookingStatus::EndedEarly], true)) {

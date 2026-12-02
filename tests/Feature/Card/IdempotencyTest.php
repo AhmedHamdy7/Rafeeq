@@ -90,6 +90,7 @@ it('takes the header on every push-callable POST that exists today', function ()
         'POST api/v1/seat-requests/{seatRequest}/counteroffer/keep',
         'POST api/v1/trips/{trip}/running-late',
         'POST api/v1/trips/{trip}/start',
+        'POST api/v1/unpaid-rides/{unpaidRide}/paid',
     ]);
 });
 

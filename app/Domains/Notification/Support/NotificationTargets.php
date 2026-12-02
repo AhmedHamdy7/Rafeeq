@@ -25,6 +25,7 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Notification;
+use App\Http\Resources\HerBookingChanges;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -217,6 +218,8 @@ final class NotificationTargets
             ->whereKey(array_unique($ids))
             ->with(['scheduledTrip.commuteOffer', 'scheduledTrip.tripSession', 'attendance'])
             ->get();
+
+        HerBookingChanges::primeUnpaid($rows);
 
         foreach ($rows as $row) {
             self::$others[CardKind::Booking->value][(string) $row->id] = (string) $row->passenger_user_id === (string) $viewer->id ? (string) $row->driver_profile_id : (string) $row->passenger_user_id;
