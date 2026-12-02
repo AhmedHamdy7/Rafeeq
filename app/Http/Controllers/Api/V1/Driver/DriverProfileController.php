@@ -10,24 +10,22 @@ use App\Domains\Payment\Enums\DebtSide;
 use App\Domains\Payment\Support\DebtStanding;
 use App\Domains\Reliability\Enums\ReliabilityRole;
 use App\Domains\Reliability\Support\ReliabilityLedger;
-use App\Domains\Shared\Exceptions\DomainException;
-use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\Support\ReadConnection;
 use App\Http\Controllers\Controller;
-use App\Http\OpenApi\ApiErrors;
 use App\Http\Responses\ApiResponse;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 final class DriverProfileController extends Controller
 {
-    #[ApiErrors(ErrorCode::NotFound)]
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
-        $profile = DriverProfile::query()->whereKey($user->id)->with(['vehicles' => fn ($query) => $query->where('is_active', true)->with('documents')])->first()
-            ?? throw DomainException::of(ErrorCode::NotFound);
+        $profile = DriverProfile::query()->whereKey($user->id)->with(['vehicles' => fn ($query) => $query->where('is_active', true)->with('documents')])->first();
+        $applied = $profile !== null;
+        $profile ??= (new DriverProfile)->setRelation('vehicles', new EloquentCollection);
 
         $user->setRelation('driverProfile', $profile);
         $car = $profile->vehicles->first();
@@ -47,7 +45,7 @@ final class DriverProfileController extends Controller
         );
 
         return ApiResponse::success([
-            'drives' => (int) $profile->completed_trips_count,
+            'drives' => (int) ($profile->completed_trips_count ?? 0),
             'rating' => $stats?->avg_rating_as_driver === null ? null : (float) $stats->avg_rating_as_driver,
             'ratingsCount' => (int) ($stats?->rating_count_as_driver ?? 0),
             'reliability' => ReliabilityLedger::scoreFor((string) $user->id, ReliabilityRole::Driver),
@@ -69,8 +67,8 @@ final class DriverProfileController extends Controller
             'locale' => $user->preferred_language ?: config('app.locale'),
             'account' => [
                 'fullName' => $user->full_name,
-                'nameLocked' => true,
-                'genderLocked' => true,
+                'nameLocked' => $applied,
+                'genderLocked' => $applied,
             ],
             'verifiedPapers' => $verified,
         ]);

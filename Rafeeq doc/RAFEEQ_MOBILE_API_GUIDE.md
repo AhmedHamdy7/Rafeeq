@@ -5228,7 +5228,8 @@ ETag/`304` (1.14). `{drives, rating, ratingsCount, reliability, drivingSince (YY
 model, colour, year, seats, plateNumber, state}, paperEndingSoon {key, endsAt, daysLeft} | null, fee
 {owedPiastres, dueAt}, rulesSummary[], locale, account {fullName, nameLocked, genderLocked}, verifiedPapers[]}`.
 Name and gender come from the ID and are locked (fix through Help); `verifiedPapers` lists the papers on file
-and not ended (`car_licence`, `driving_licence`, `national_id`). `404` for an account that never applied.
+and not ended (`car_licence`, `driving_licence`, `national_id`). An account in driver mode that hasn't applied yet
+gets an empty profile (`drives: 0`, `car: null`, `verifiedPapers: []`, name and gender not locked), never a `404`.
 Switching to riding uses the existing role switch.
 
 #### `GET /driver/drives` — the Drives tab in one call (D-28; D5.1–D5.1d, D7.3)

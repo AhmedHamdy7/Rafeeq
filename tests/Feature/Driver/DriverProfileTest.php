@@ -96,3 +96,19 @@ it('gives reliability its counts, weights and appeal answer date (D-37)', functi
         ->and($driver['events'][0]['appeal']['reasonCode'])->toBe('accident')
         ->and($driver['events'][0]['appeal']['answerBy'])->not->toBeNull();
 });
+
+it('answers an empty profile, not a 404, to someone in driver mode who has not applied yet', function () {
+    $data = test()->flushHeaders()->withToken(passenger('01112223344'))->getJson('/api/v1/driver/profile')->assertOk()->json('data');
+
+    expect($data)->toMatchArray([
+        'drives' => 0,
+        'rating' => null,
+        'ratingsCount' => 0,
+        'drivingSince' => null,
+        'car' => null,
+        'paperEndingSoon' => null,
+        'verifiedPapers' => [],
+    ])
+        ->and($data['fee'])->toBe(['owedPiastres' => 0, 'dueAt' => null])
+        ->and($data['account']['nameLocked'])->toBeFalse();
+});
