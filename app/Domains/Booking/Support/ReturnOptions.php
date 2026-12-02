@@ -14,11 +14,13 @@ use App\Domains\Commute\Enums\ScheduledTripStatus;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Geo\Support\Geohash;
+use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Enums\CommuteDemandStatus;
 use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Shared\ValueObjects\Coordinate;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final class ReturnOptions
 {
@@ -103,35 +105,40 @@ final class ReturnOptions
             ->select('scheduled_trips.id');
 
         $booking = Booking::query()
-            ->with('scheduledTrip.commuteOffer.driverProfile.user')
             ->where('passenger_user_id', $passengerUserId)
             ->where('status', BookingStatus::Confirmed->value)
             ->whereIn('scheduled_trip_id', $returnTrips)
-            ->first();
-
-        if ($booking !== null) {
-            return ['by' => 'booking', 'id' => (string) $booking->id, 'driverFirstName' => $booking->scheduledTrip?->commuteOffer?->driverProfile?->user?->public_first_name];
-        }
+            ->selectRaw("'booking' as covered_by, bookings.id as covered_id, bookings.driver_profile_id as driver_id, 1 as priority");
 
         $request = SeatRequest::query()
-            ->with('commuteOffer.driverProfile.user')
             ->where('passenger_user_id', $passengerUserId)
             ->when($ownRequestId !== null, fn ($query) => $query->whereKeyNot($ownRequestId))
             ->whereIn('status', [SeatRequestStatus::Pending->value, SeatRequestStatus::Waitlisted->value, SeatRequestStatus::Counteroffered->value])
             ->whereIn('commute_offer_id', CommuteOffer::query()->where('direction', CommuteDirection::Return->value)->select('id'))
             ->where(fn ($query) => $query->whereNull('scheduled_trip_id')->orWhereIn('scheduled_trip_id', $returnTrips))
-            ->first();
-
-        if ($request !== null) {
-            return ['by' => 'seat_request', 'id' => (string) $request->id, 'driverFirstName' => $request->commuteOffer?->driverProfile?->user?->public_first_name];
-        }
+            ->selectRaw("'seat_request' as covered_by, seat_requests.id as covered_id, (select driver_profile_id from commute_offers where commute_offers.id = seat_requests.commute_offer_id) as driver_id, 2 as priority");
 
         $watch = CommuteDemand::query()
             ->where('passenger_user_id', $passengerUserId)
             ->where('status', CommuteDemandStatus::Active->value)
             ->where('direction', CommuteDirection::Return->value)
-            ->first(['id']);
+            ->selectRaw("'watch' as covered_by, commute_demands.id as covered_id, null as driver_id, 3 as priority");
 
-        return $watch === null ? null : ['by' => 'watch', 'id' => (string) $watch->id, 'driverFirstName' => null];
+        $first = DB::query()
+            ->fromSub($booking->toBase()->limit(1)->unionAll($request->toBase()->limit(1))->unionAll($watch->toBase()->limit(1)), 'covered')
+            ->orderBy('priority')
+            ->first();
+
+        if ($first === null) {
+            return null;
+        }
+
+        $driver = $first->driver_id === null ? null : User::query()->find($first->driver_id, ['id', 'public_first_name']);
+
+        return [
+            'by' => (string) $first->covered_by,
+            'id' => (string) $first->covered_id,
+            'driverFirstName' => $driver?->public_first_name,
+        ];
     }
 }

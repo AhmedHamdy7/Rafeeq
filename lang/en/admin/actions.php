@@ -34,7 +34,7 @@ return [
         'warn' => 'Warn',
     ],
     'hints' => [
-        'correct' => 'Fix what the member entered. A woman changed to another gender has her women-only commutes paused for review (COM-45).',
+        'correct' => 'Fix what the member entered. A woman changed to another gender has her women-only trips paused for review (COM-45).',
         'write_off' => 'Forgives everything owed on the side you choose, as one ledger line. It cannot be undone except by a new charge.',
         'credit' => 'Money off what they owe, kept for next time if it is more. Never paid out.',
         'unlock' => 'Lifts the wrong-code lock on their number now, instead of at its expiry.',

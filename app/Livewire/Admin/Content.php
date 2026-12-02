@@ -6,6 +6,7 @@ use App\Domains\Admin\Enums\AdminPermission;
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Admin\Models\ContentPage;
 use App\Domains\Admin\Support\AdminActionLog;
+use App\Domains\Admin\Support\ReviewsClause;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
@@ -40,8 +41,9 @@ class Content extends Component
         $page = ContentPage::query()->find($key);
         $this->resetValidation();
         $this->editing = $key;
-        $this->bodyAr = (string) $page?->body_ar;
-        $this->bodyEn = (string) $page?->body_en;
+        $clause = $page === null ? ReviewsClause::for($key) : null;
+        $this->bodyAr = (string) ($page?->body_ar ?? $clause['ar'] ?? '');
+        $this->bodyEn = (string) ($page?->body_en ?? $clause['en'] ?? '');
         $this->done = null;
     }
 

@@ -69,7 +69,7 @@ return [
         'tier' => 'Tier',
     ],
     'commutes' => [
-        'title' => 'Commutes',
+        'title' => 'Trips',
     ],
     'trip_days' => [
         'title' => 'Trip days',

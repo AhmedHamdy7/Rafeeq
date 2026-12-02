@@ -91,7 +91,7 @@ it('refuses a demand from a place to itself, in her language', function () {
 
     postDemand($this->paxToken, $same, 'ar')
         ->assertStatus(422)
-        ->assertJsonPath('error.fields.destination.0', 'لازم الوجهة تكون مختلفة عن نقطة البداية.');
+        ->assertJsonPath('error.fields.destination.0', 'يجب أن تكون الوجهة مختلفة عن نقطة البداية.');
 });
 
 it('fills in the walk and detour limits and takes a short time', function () {

@@ -41,11 +41,11 @@ it('keeps each screen the app polls during a ride within its query budget', func
     expect(count($queries))->toBeLessThanOrEqual($budget, implode("\n", array_column($queries, 'sql')));
 })->with([
     'passenger Home' => ['pax', 'GET', '/api/v1/home', 18],
-    'passenger booking' => ['pax', 'GET', '/api/v1/bookings/{booking}', 26],
+    'passenger booking' => ['pax', 'GET', '/api/v1/bookings/{booking}', 23],
     'passenger Rides' => ['pax', 'GET', '/api/v1/rides/overview', 17],
     'driver trip' => ['driver', 'GET', '/api/v1/trips/{trip}', 18],
     'driver Home' => ['driver', 'GET', '/api/v1/driver/home', 13],
-    'driver plan' => ['driver', 'GET', '/api/v1/driver/trips/{trip}/plan', 8],
-    'driver cash' => ['driver', 'GET', '/api/v1/trips/{trip}/cash', 15],
-    'driver location' => ['driver', 'POST', '/api/v1/trips/{trip}/location', 18],
+    'driver plan' => ['driver', 'GET', '/api/v1/driver/trips/{trip}/plan', 7],
+    'driver cash' => ['driver', 'GET', '/api/v1/trips/{trip}/cash', 14],
+    'driver location' => ['driver', 'POST', '/api/v1/trips/{trip}/location', 9],
 ]);

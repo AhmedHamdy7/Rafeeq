@@ -85,6 +85,7 @@ it('registers every scheduled command the platform depends on', function (string
 
     // The fee ledger against its projection (pitfall #39).
     'payments:reconcile-balances',
+    'earnings:rebuild-day',
 
     /*
      * Sends the outbox (Feature 03 v5). Without it the rows are written faithfully and NOTHING is

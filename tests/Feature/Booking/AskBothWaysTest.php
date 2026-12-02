@@ -1,11 +1,16 @@
 <?php
 
+use App\Domains\Booking\Enums\BookingStatus;
 use App\Domains\Booking\Enums\SeatRequestStatus;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\SeatRequest;
+use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Identity\Models\User;
+use App\Domains\Matching\Enums\CommuteDemandStatus;
+use App\Domains\Matching\Models\CommuteDemand;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Outbox\Models\OutboxEvent;
@@ -255,6 +260,21 @@ it('says the way back is covered by her own request (P-11)', function () {
 
     expect(returnOptionsOf($this->paxToken, $data['id'])['covered'])->toBe([
         'by' => 'seat_request', 'id' => $data['returnLeg']['seatRequestId'], 'driverFirstName' => CommuteOffer::query()->findOrFail($this->returnId)->driverProfile->user->public_first_name,
+    ]);
+});
+
+it('says the way back is covered by her watch, and by her booking ahead of it (P-11)', function () {
+    $passenger = User::query()->whereKey(SeatRequest::query()->findOrFail(requestSeat($this->paxToken, $this->goingId, ['scheduledTripId' => $this->tripId])->json('data.id'))->passenger_user_id)->firstOrFail();
+    $id = SeatRequest::query()->where('passenger_user_id', $passenger->id)->latest('created_at')->value('id');
+    $watch = CommuteDemand::factory()->create(['passenger_user_id' => $passenger->id, 'status' => CommuteDemandStatus::Active, 'direction' => CommuteDirection::Return]);
+
+    expect(returnOptionsOf($this->paxToken, $id)['covered'])->toBe(['by' => 'watch', 'id' => (string) $watch->id, 'driverFirstName' => null]);
+
+    $backTrip = ScheduledTrip::query()->where('commute_offer_id', $this->returnId)->where('trip_date', ScheduledTrip::query()->findOrFail($this->tripId)->trip_date)->firstOrFail();
+    $booking = Booking::factory()->create(['passenger_user_id' => $passenger->id, 'scheduled_trip_id' => $backTrip->id, 'driver_profile_id' => CommuteOffer::query()->findOrFail($this->returnId)->driver_profile_id, 'status' => BookingStatus::Confirmed]);
+
+    expect(returnOptionsOf($this->paxToken, $id)['covered'])->toBe([
+        'by' => 'booking', 'id' => (string) $booking->id, 'driverFirstName' => CommuteOffer::query()->findOrFail($this->returnId)->driverProfile->user->public_first_name,
     ]);
 });
 

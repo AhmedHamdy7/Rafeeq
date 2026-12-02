@@ -11,6 +11,7 @@ use App\Domains\Trip\Enums\WarningKind;
 use App\Domains\Trip\Models\MemberWarning;
 use App\Livewire\Admin\ProfilePhotos;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -144,6 +145,27 @@ it('changes the phone number by a code sent to the new one (P-43)', function () 
     test()->flushHeaders()->withToken($this->token)->postJson('/api/v1/account/phone/change', ['phone' => '01177778888'])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'PHONE_TAKEN');
+});
+
+it('answers PHONE_TAKEN when someone takes the new number while the code is being checked', function () {
+    $sender = fakeOtpSender();
+    test()->flushHeaders()->withToken($this->token)->postJson('/api/v1/account/phone/change', ['phone' => '01155556666'])->assertCreated();
+
+    $taken = false;
+    DB::listen(function ($query) use (&$taken): void {
+        if ($taken || ! str_contains($query->sql, 'from `users`') || ! str_contains(implode(',', array_map('strval', $query->bindings)), '+201155556666')) {
+            return;
+        }
+
+        $taken = true;
+        User::factory()->create(['phone_e164' => '+201155556666']);
+    });
+
+    test()->flushHeaders()->withToken($this->token)->postJson('/api/v1/account/phone/verify', ['code' => $sender->lastCode()])
+        ->assertStatus(409)
+        ->assertJsonPath('error.code', 'PHONE_TAKEN');
+
+    expect($taken)->toBeTrue();
 });
 
 it('locks gender and date of birth after sign-up and keeps no email (P-43, Q-9)', function () {

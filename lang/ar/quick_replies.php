@@ -4,18 +4,18 @@ return [
     'passenger_live' => [
         'at_gate' => 'أنا عند البوابة',
         'on_my_way' => 'في الطريق',
-        'two_min_late' => 'متأخرة دقيقتين',
-        'thank_you' => 'شكراً',
+        'two_min_late' => 'متأخر دقيقتين',
+        'thank_you' => 'شكرًا',
     ],
     'driver_live' => [
-        'two_min_away' => 'باقي دقيقتين',
+        'two_min_away' => 'بقيت دقيقتان',
         'at_stop' => 'أنا عند :stop',
-        'running_five_late' => 'متأخر ٥ دقايق',
-        'be_at_gate' => 'من فضلك استنّي عند البوابة',
+        'running_five_late' => 'متأخر ٥ دقائق',
+        'be_at_gate' => 'من فضلك انتظر عند البوابة',
     ],
     'driver_hello' => [
-        'welcome' => 'أهلاً يا :name!',
-        'see_you_at' => 'نتقابل عند :stop · :time',
-        'i_wait' => 'بستنّى :wait دقايق عند النقطة',
+        'welcome' => 'أهلًا يا :name!',
+        'see_you_at' => 'نلتقي عند :stop · :time',
+        'i_wait' => 'أنتظر :wait دقائق عند النقطة',
     ],
 ];

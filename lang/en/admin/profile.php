@@ -9,7 +9,7 @@ return [
     'decisions' => 'Suspend or reinstate',
     'unpaid_blocked' => 'Unpaid: blocked',
     'owes' => 'Owes :amount',
-    'blocked_note' => 'blocked from new commutes and new riders until paid (due :due).',
+    'blocked_note' => 'blocked from new trips and new riders until paid (due :due).',
     'open_disputes' => '{1} An open payment dispute — debt suspension is on hold while it is open (PAY-19).|[2,*] :count open payment disputes — debt suspension is on hold while they are open (PAY-19).',
     'tabs' => [
         'overview' => 'Overview',

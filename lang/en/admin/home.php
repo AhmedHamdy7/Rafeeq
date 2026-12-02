@@ -67,7 +67,7 @@ return [
             'drivers' => '{0} None|{1} 1 driver|[2,*] :count drivers',
             'passengers' => '{0} None|{1} 1 passenger|[2,*] :count passengers',
             'papers' => '{0} None|{1} 1 paper|[2,*] :count papers',
-            'commutes' => '{0} None|{1} 1 commute|[2,*] :count commutes',
+            'commutes' => '{0} None|{1} 1 trip|[2,*] :count trips',
         ],
     ],
     'money_title' => 'Money snapshot · this settlement week (:from – :to)',

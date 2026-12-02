@@ -12,7 +12,7 @@ final class ReadConnection
     {
         $default = (string) config('database.default');
 
-        return $default === self::NAME ? (string) env('DB_CONNECTION', 'mysql') : $default;
+        return $default === self::NAME ? (string) config('database.primary', 'mysql') : $default;
     }
 
     public static function run(callable $callback): mixed

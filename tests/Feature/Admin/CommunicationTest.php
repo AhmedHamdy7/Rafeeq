@@ -4,6 +4,7 @@ use App\Domains\Admin\Enums\AdminRole;
 use App\Domains\Admin\Models\AdminAction;
 use App\Domains\Admin\Models\Announcement;
 use App\Domains\Admin\Models\ContentPage;
+use App\Domains\Admin\Support\ReviewsClause;
 use App\Domains\Driver\Enums\DriverProfileStatus;
 use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Identity\Models\User;
@@ -101,6 +102,19 @@ it('saves content as a new version each time, with the old text in the audit log
     expect($page->version)->toBe(2)
         ->and($page->body_en)->toBe('WhatsApp 06:00–22:00')
         ->and(AdminAction::query()->where('action', 'content.update')->whereNotNull('old_value')->sole()->old_value['body_en'])->toBe('WhatsApp');
+});
+
+it('starts a new Terms or Privacy page with the reviews paragraph (BC-8)', function () {
+    actingAsAdmin(adminWithRole(AdminRole::SuperAdmin));
+
+    Livewire::test(Content::class)
+        ->call('edit', 'terms')
+        ->assertSet('bodyEn', ReviewsClause::for('terms')['en'])
+        ->assertSet('bodyAr', ReviewsClause::for('terms')['ar'])
+        ->call('edit', 'privacy')
+        ->assertSet('bodyEn', ReviewsClause::for('privacy')['en'])
+        ->call('edit', 'guidelines')
+        ->assertSet('bodyEn', '');
 });
 
 it('keeps Content to Admins', function () {

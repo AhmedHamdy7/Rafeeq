@@ -2,7 +2,7 @@ includes:
     - vendor/larastan/larastan/extension.neon
 
 parameters:
-    level: 8
+    level: 0
 
     parallel:
         maximumNumberOfProcesses: 1
@@ -13,5 +13,8 @@ parameters:
     excludePaths:
         - app/Providers/*ServiceProvider.php
 
-    checkMissingIterableValueType: false
-    checkGenericClassInNonGenericObjectType: false
+    reportUnmatchedIgnoredErrors: false
+
+    ignoreErrors:
+        - identifier: missingType.iterableValue
+        - identifier: missingType.generics

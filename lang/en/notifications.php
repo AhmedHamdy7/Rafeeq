@@ -31,7 +31,7 @@ return [
     ],
     'seat_requested' => [
         'title' => 'New seat request',
-        'body' => ':name would like to join your commute.',
+        'body' => ':name would like to join your trip.',
     ],
     'waitlist_application_received' => [
         'title' => 'New waiting-list request',
@@ -43,7 +43,7 @@ return [
     ],
     'seat_declined' => [
         'title' => 'Seat request not accepted',
-        'body' => ':name could not take you on this commute. Search again for another.',
+        'body' => ':name could not take you on this trip. Search again for another.',
     ],
     'chat_message' => [
         'title' => 'New message from :name',
@@ -53,11 +53,11 @@ return [
     'chat_report' => "Reported chat message.\nReason: :reason\nMessage: «:message»",
     'trip_day_cancelled' => [
         'title' => 'No ride on :date',
-        'body' => ':name cancelled the commute for :date. Your other days are unchanged.',
+        'body' => ':name cancelled the trip for :date. Your other days are unchanged.',
     ],
     'trip_day_cancelled_by_platform' => [
         'title' => 'YuGo cancelled your ride on :date',
-        'body' => 'Your :time ride on :date was cancelled by YuGo. You won\'t be charged. Find another commute for that day. Your other days are unchanged.',
+        'body' => 'Your :time ride on :date was cancelled by YuGo. You won\'t be charged. Find another trip for that day. Your other days are unchanged.',
     ],
     /*
      * 🔴 Leads with the fact she can act on. She is waiting somewhere, so "no car is coming" comes
@@ -65,7 +65,7 @@ return [
      */
     'active_trip_cancelled' => [
         'title' => 'No car is coming',
-        'body' => ':name had to stop the trip. Open it to see other commutes you can still catch.',
+        'body' => ':name had to stop the trip. Open it to see other trips you can still catch.',
     ],
     'active_trip_cancelled_aboard' => [
         'title' => 'The trip was stopped',
@@ -86,7 +86,7 @@ return [
      */
     'seat_offered' => [
         'title' => 'A seat just opened up',
-        'body' => 'A seat opened up on :name’s commute on :date. The first to accept gets it.',
+        'body' => 'A seat opened up on :name’s trip on :date. The first to accept gets it.',
     ],
     /*
      * 🔴 "You are back on the waiting list" rather than "your seat is being held". v5 is explicit
@@ -120,12 +120,12 @@ return [
         'body' => ':name now drives a :colour :make :model. Your rides stay as they are; the plate shows on the ride day.',
     ],
     'commute_deleted_seat_cancelled' => [
-        'title' => 'Your commute was cancelled',
-        'body' => ':name has deleted this commute, so :days booked day(s) were cancelled. Search for another commute on your route.',
+        'title' => 'Your trip was cancelled',
+        'body' => ':name has deleted this trip, so :days booked day(s) were cancelled. Search for another trip on your route.',
     ],
     'commute_paused_seat_cancelled' => [
-        'title' => 'Your commute was paused',
-        'body' => ':name’s commute has been paused, so :days booked day(s) were cancelled. You are back on the waiting list.',
+        'title' => 'Your trip was paused',
+        'body' => ':name’s trip has been paused, so :days booked day(s) were cancelled. You are back on the waiting list.',
     ],
     /*
      * 🔴 "Offered you a seat", not "gave you a seat". The driver chose who may race for these days;
@@ -181,27 +181,27 @@ return [
     ],
     'vehicle_registration_expired' => [
         'title' => 'Your car registration has expired',
-        'body' => 'Your car registration has expired, so your commutes are paused and your bookings were cancelled. Upload the new registration, and you can resume once we approve it.',
+        'body' => 'Your car registration has expired, so your trips are paused and your bookings were cancelled. Upload the new registration, and you can resume once we approve it.',
     ],
     'vehicle_suspended' => [
         'title' => 'Your car was suspended',
-        'body' => 'Your car was suspended after we reviewed a report about it, so your commutes are paused. Contact support to find out what is needed.',
+        'body' => 'Your car was suspended after we reviewed a report about it, so your trips are paused. Contact support to find out what is needed.',
     ],
     'vehicle_reinstated' => [
         'title' => 'Your car is approved again',
-        'body' => 'Your car is approved again, so you can resume your commutes now. Cancelled bookings do not come back automatically.',
+        'body' => 'Your car is approved again, so you can resume your trips now. Cancelled bookings do not come back automatically.',
     ],
     'pickup_moved_earlier' => [
         'title' => 'Your pickup is earlier now',
         'body' => 'Your pickup on :date is now at :time.',
     ],
     'commute_archived' => [
-        'title' => 'Your commute has ended',
-        'body' => 'Your commute :from → :to has ended and was archived. You can duplicate it and publish it again.',
+        'title' => 'Your trip has ended',
+        'body' => 'Your trip :from → :to has ended and was archived. You can duplicate it and publish it again.',
     ],
     'waitlisted_commute_ended' => [
-        'title' => 'A commute you were waiting for ended',
-        'body' => 'The commute :from → :to you were on the waiting list for has ended.',
+        'title' => 'A trip you were waiting for ended',
+        'body' => 'The trip :from → :to you were on the waiting list for has ended.',
     ],
     'departure_time_changed' => [
         'title' => 'Your departure time changed',
@@ -216,36 +216,36 @@ return [
         'body' => ':name is switching to another car, which has to be verified again, so :days booked day(s) were cancelled. You are back on the waiting list.',
     ],
     'match_found' => [
-        'title' => 'A commute that fits your request',
-        'body' => 'A new commute matches the trip you saved. Take a look before the seats go.',
+        'title' => 'A trip that fits your request',
+        'body' => 'A new trip matches the trip you saved. Take a look before the seats go.',
     ],
     'match_found_in_area' => [
-        'title' => 'A commute in :area',
-        'body' => 'A new commute runs in :area, near the trip you saved. Take a look before the seats go.',
+        'title' => 'A trip in :area',
+        'body' => 'A new trip runs in :area, near the trip you saved. Take a look before the seats go.',
     ],
     'match_found_return' => [
-        'title' => 'A return commute that fits your request',
-        'body' => 'A new return commute leaves at :time. Take a look before the seats go.',
+        'title' => 'A return trip that fits your request',
+        'body' => 'A new return trip leaves at :time. Take a look before the seats go.',
     ],
     'match_found_return_in_area' => [
-        'title' => 'A return commute in :area',
-        'body' => 'A new return commute leaves :area at :time, near the trip you saved. Take a look before the seats go.',
+        'title' => 'A return trip in :area',
+        'body' => 'A new return trip leaves :area at :time, near the trip you saved. Take a look before the seats go.',
     ],
     'rating_due' => [
-        'title' => 'How was your commute today?',
+        'title' => 'How was your trip today?',
         'body' => 'Rate your trip with :name. Neither of you sees the other’s rating until both have rated.',
     ],
     'rating_due_riders' => [
-        'title' => 'How was your commute today?',
-        'body' => 'Rate the riders on today’s commute. Nobody sees a rating until both sides have rated.',
+        'title' => 'How was your trip today?',
+        'body' => 'Rate the riders on today’s trip. Nobody sees a rating until both sides have rated.',
     ],
     'rating_reminder' => [
         'title' => 'Last day to rate your trip',
         'body' => 'Ratings for your trip on :date close soon, so rate it today.',
     ],
     'trip_started' => [
-        'title' => ':name has started today’s commute',
-        'body' => ':name has started today’s commute. Open the trip to follow the car.',
+        'title' => ':name has started today’s trip',
+        'body' => ':name has started today’s trip. Open the trip to follow the car.',
     ],
     /*
      * 🔒 No reason, and no suggestion that she owes the driver one. It may be about the driver. The
@@ -261,15 +261,15 @@ return [
      */
     'passenger_exited_driver_delay' => [
         'title' => ':name is no longer riding today',
-        'body' => ':name left because the commute had not set off. No charge to her; you do not need to stop for her.',
+        'body' => ':name left because the trip had not set off. No charge to her; you do not need to stop for her.',
     ],
     /*
      * To the driver, a minute after departure. Worded as a reminder and not a warning: the
      * commonest reason a run has not started is that she is already driving and has not tapped it.
      */
     'commute_not_started_reminder' => [
-        'title' => 'Your commute was due to leave',
-        'body' => 'Your commute was due to leave at :time and has not been started. Tap Start Commute so your passengers can see you are on the way.',
+        'title' => 'Your trip was due to leave',
+        'body' => 'Your trip was due to leave at :time and has not been started. Tap Start Trip so your passengers can see you are on the way.',
     ],
     /*
      * 🔴 To the passenger. It says what is true and stops there — it does NOT tell her she may
@@ -277,11 +277,11 @@ return [
      */
     'commute_not_started_warning' => [
         'title' => 'Your driver has not set off yet',
-        'body' => ':name’s commute was due to leave at :time and has not started yet.',
+        'body' => ':name’s trip was due to leave at :time and has not started yet.',
     ],
     'commute_day_expired' => [
-        'title' => 'Today’s commute did not run',
-        'body' => ':name’s commute of :date was never started, so your seat for today has ended. You have not been charged.',
+        'title' => 'Today’s trip did not run',
+        'body' => ':name’s trip of :date was never started, so your seat for today has ended. You have not been charged.',
     ],
     /*
      * 🔴 v5 §10 gives this message almost word for word, including the explanation and the dispute
@@ -296,7 +296,7 @@ return [
         'body' => 'You boarded after the 5-minute grace on :date. This is warning :ordinal: the 1st and 2nd are warnings; a 3rd may lead to a fee. Tap to review or dispute.',
     ],
     'missed_commitment_warning' => [
-        'title' => 'Missed commute recorded (warning :ordinal)',
+        'title' => 'Missed trip recorded (warning :ordinal)',
         'body' => 'Your seat on :date was not used and was too late to be filled. This is warning :ordinal: the 1st is a warning; a 2nd may lead to a fee. Tap to review or dispute.',
     ],
     'no_show_fee' => [
@@ -357,11 +357,11 @@ return [
     ],
     'debt_overdue' => [
         'title' => 'EGP :amount is overdue',
-        'body' => 'Your commission of EGP :amount is overdue. Pay with InstaPay to publish commutes and accept new riders again. Your booked rides continue.',
+        'body' => 'Your commission of EGP :amount is overdue. Pay with InstaPay to publish trips and accept new riders again. Your booked rides continue.',
     ],
     'debt_late_fee_added' => [
         'title' => 'Commission overdue: EGP :fee late fee added',
-        'body' => 'A late fee of EGP :fee was added to your overdue commission, so you now owe EGP :amount. Until it is paid you cannot publish commutes or accept new riders.',
+        'body' => 'A late fee of EGP :fee was added to your overdue commission, so you now owe EGP :amount. Until it is paid you cannot publish trips or accept new riders.',
     ],
     'debt_suspension_warning' => [
         'title' => 'Pay EGP :amount by Friday to keep driving',
@@ -392,12 +392,12 @@ return [
      * Feature 03 files §8 — the pushes that were missing (W6). Each deep-links through `data`.
      */
     'trip_starts_in_hour' => [
-        'title' => 'Your commute leaves in about an hour',
-        'body' => 'Your commute leaves at :time, in about an hour. Open the trip for the details.',
+        'title' => 'Your trip leaves in about an hour',
+        'body' => 'Your trip leaves at :time, in about an hour. Open the trip for the details.',
     ],
     'trip_starts_soon' => [
-        'title' => 'Your commute leaves in :minutes minutes',
-        'body' => 'Your commute leaves in :minutes minutes, at :time.',
+        'title' => 'Your trip leaves in :minutes minutes',
+        'body' => 'Your trip leaves in :minutes minutes, at :time.',
     ],
     'driver_heading_to_you' => [
         'title' => ':name is on the way to you',
@@ -409,11 +409,11 @@ return [
     ],
     'commute_still_not_started' => [
         'title' => 'Your driver is :minutes minutes late',
-        'body' => ':name is :minutes minutes late: the commute was due to leave at :time and still has not started.',
+        'body' => ':name is :minutes minutes late: the trip was due to leave at :time and still has not started.',
     ],
     'driver_verified' => [
         'title' => 'You are a verified driver',
-        'body' => 'Your documents were approved. You can publish your commute now.',
+        'body' => 'Your documents were approved. You can publish your trip now.',
     ],
     'driver_item_approved' => [
         'title' => ':item approved',
@@ -441,11 +441,11 @@ return [
     ],
     'driver_licence_expired' => [
         'title' => 'Your driving licence has expired',
-        'body' => 'Your driving licence has expired, so your commutes are paused and upcoming trips are cancelled. Send your renewed licence for review to drive again.',
+        'body' => 'Your driving licence has expired, so your trips are paused and upcoming trips are cancelled. Send your renewed licence for review to drive again.',
     ],
     'driver_suspended' => [
         'title' => 'Your driving is suspended',
-        'body' => 'Your driving is suspended: your commutes are paused and upcoming trips are cancelled, with no fee. You can still ride as a passenger. Contact support.',
+        'body' => 'Your driving is suspended: your trips are paused and upcoming trips are cancelled, with no fee. You can still ride as a passenger. Contact support.',
     ],
     'pickup_change_requested' => [
         'title' => ':name asks for a new pickup',

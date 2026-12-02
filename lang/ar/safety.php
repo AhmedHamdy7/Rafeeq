@@ -1,6 +1,6 @@
 <?php
 
 return [
-    'trusted_contact_added_sms' => ':name ضافك كجهة اتصال موثوق فيها على YuGo.',
-    'auto_share_sms' => ':name بيشاركك رحلة على YuGo. تابعها مباشر لحد ما الرحلة تخلص: :url',
+    'trusted_contact_added_sms' => 'أضافك :name جهةَ اتصال موثوقة على YuGo.',
+    'auto_share_sms' => 'يشاركك :name رحلة على YuGo. تابعها مباشرةً حتى تنتهي الرحلة: :url',
 ];

@@ -9,6 +9,7 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Shared\Exceptions\DomainException;
 use App\Domains\Shared\Support\ErrorCode;
 use App\Domains\Shared\ValueObjects\PhoneNumber;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 final readonly class ChangePhoneAction
@@ -58,7 +59,11 @@ final readonly class ChangePhoneAction
         return DB::transaction(function () use ($user, $change): User {
             $this->assertFree(PhoneNumber::fromRaw($change->phone_e164), $user);
 
-            $user->forceFill(['phone_e164' => $change->phone_e164, 'phone_verified_at' => now()])->save();
+            try {
+                $user->forceFill(['phone_e164' => $change->phone_e164, 'phone_verified_at' => now()])->save();
+            } catch (UniqueConstraintViolationException) {
+                throw DomainException::of(ErrorCode::PhoneTaken);
+            }
             $change->forceFill(['verified_at' => now()])->save();
             UserState::bump([(string) $user->id]);
 

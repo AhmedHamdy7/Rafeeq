@@ -638,6 +638,10 @@ final class BookingResource extends JsonResource
             return null;
         }
 
+        if (! $driver->user->relationLoaded('driverProfile')) {
+            $driver->user->setRelation('driverProfile', $driver);
+        }
+
         return [
             ...PersonSummary::for($driver->user, $request->user(), asDriver: true),
             // From the driver profile, as on `nextJourney`: the profile's counter is the one

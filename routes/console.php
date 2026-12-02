@@ -149,6 +149,12 @@ Schedule::command('payments:sweep-debts')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('earnings:rebuild-day', ['--since' => now('Africa/Cairo')->subDays(3)->toDateString()])
+    ->dailyAt('03:45')
+    ->timezone('Africa/Cairo')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 /*
  * Pitfall #39: every debt account (driver and passenger side) against the sum of its ledger.
  * Reports drift to the critical log and fails; never repairs it (see ReconcileDebtAccountsAction).

@@ -10,6 +10,7 @@ use App\Domains\Outbox\Enums\OutboxEventType;
 use App\Domains\Outbox\Events\OutboxEventPublished;
 use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\Undo\Models\UndoToken;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 
@@ -130,4 +131,20 @@ it('prunes tokens after an hour', function () {
     test()->artisan('model:prune', ['--model' => [UndoToken::class]])->assertExitCode(0);
 
     expect(UndoToken::query()->count())->toBe(0);
+});
+
+it('locks its pending pushes before checking they are unsent, so a push going out at the edge of the window wins', function () {
+    Event::fake([OutboxEventPublished::class]);
+    $undo = declineWithUndo($this->driverToken, $this->requestId);
+
+    $locked = false;
+    DB::listen(function ($query) use (&$locked): void {
+        if (str_contains($query->sql, 'from `outbox_events`') && str_contains($query->sql, 'for update')) {
+            $locked = true;
+        }
+    });
+
+    test()->flushHeaders()->withToken($this->driverToken)->postJson("/api/v1/undo/{$undo['token']}")->assertOk();
+
+    expect($locked)->toBeTrue();
 });

@@ -30,7 +30,7 @@ final readonly class UndoAction
 
             $ids = $undo->outboxEventIds();
 
-            if ($ids !== [] && OutboxEvent::query()->whereKey($ids)->whereNotNull('published_at')->exists()) {
+            if ($ids !== [] && OutboxEvent::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get(['id', 'published_at'])->contains(fn (OutboxEvent $event): bool => $event->published_at !== null)) {
                 throw DomainException::of(ErrorCode::UndoExpired);
             }
 

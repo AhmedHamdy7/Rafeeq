@@ -204,7 +204,7 @@ it('lists the tags to offer for each subject, localized', function () {
         ->assertOk()->json('data');
 
     expect(array_column($passenger, 'key'))->toBe(['on_time', 'ready_at_pickup', 'friendly', 'quiet'])
-        ->and($passenger[0]['label'])->toBe('في الميعاد');
+        ->and($passenger[0]['label'])->toBe('في الموعد');
 
     test()->withToken($this->paxToken)->getJson('/api/v1/ratings/tags')->assertStatus(422);
     test()->withToken($this->paxToken)->getJson('/api/v1/ratings/tags?subject=car')->assertStatus(422);

@@ -27,14 +27,14 @@ return [
     'triggers' => [
         'signed_up_no_booking' => 'Signed up and never booked a seat',
         'inactive' => 'Has not opened the app',
-        'driver_no_commute' => 'Approved driver with no commute published',
+        'driver_no_commute' => 'Approved driver with no trip published',
     ],
     'trigger_days' => 'After how many days',
     'trigger_hint' => 'Each member gets it once, ever, as soon as they match.',
     'trigger_summary' => [
         'signed_up_no_booking' => '{1} no booking 1 day after signing up|[2,*] no booking :days days after signing up',
         'inactive' => '{1} app not opened for 1 day|[2,*] app not opened for :days days',
-        'driver_no_commute' => '{1} approved driver, no commute after 1 day|[2,*] approved driver, no commute after :days days',
+        'driver_no_commute' => '{1} approved driver, no trip after 1 day|[2,*] approved driver, no trip after :days days',
     ],
     'who' => 'Who',
     'audience' => 'Audience',
@@ -43,7 +43,7 @@ return [
         'marketing' => 'Marketing',
     ],
     'purposes_hint' => [
-        'service' => 'About using YuGo (finish signing up, publish a commute). Reaches everyone who has not turned off trip notifications.',
+        'service' => 'About using YuGo (finish signing up, publish a trip). Reaches everyone who has not turned off trip notifications.',
         'marketing' => 'Offers and promotions. Reaches only members who turned marketing notifications ON (off by default).',
     ],
     'estimate' => '{0} Would reach nobody right now.|{1} Would reach about 1 member right now.|[2,*] Would reach about :count members right now.',

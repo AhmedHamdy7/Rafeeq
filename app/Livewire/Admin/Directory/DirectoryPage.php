@@ -119,8 +119,13 @@ abstract class DirectoryPage extends Component
     public function deleteView(string $name): void
     {
         $admin = $this->admin();
-        $all = (array) ($admin->table_views ?? []);
-        unset($all[static::tableKey()][$name]);
+        $all = is_array($admin->table_views) ? $admin->table_views : [];
+        $views = $all[static::tableKey()] ?? [];
+
+        if (is_array($views)) {
+            $all[static::tableKey()] = array_diff_key($views, [$name => true]);
+        }
+
         $admin->forceFill(['table_views' => $all])->save();
     }
 
