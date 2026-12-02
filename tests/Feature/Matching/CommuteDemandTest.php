@@ -9,6 +9,7 @@ use App\Domains\Matching\Models\MatchNotification;
 use App\Domains\Notification\Models\Notification;
 use App\Domains\Shared\ValueObjects\DaysMask;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -429,4 +430,23 @@ it('answers 404 for a cancelled request or somebody else\'s', function () {
 
     test()->withToken($this->paxToken)->patchJson("/api/v1/commute-demands/{$theirs}", ['paused' => true])
         ->assertStatus(404);
+});
+
+it('locks the rider before looking for the same watch, so a double tap saves one', function () {
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        if (str_contains($query->sql, 'for update') && str_contains($query->sql, '`users`')) {
+            $statements[] = 'lock';
+        } elseif (str_contains($query->sql, 'from `commute_demands`')) {
+            $statements[] = 'demands';
+        }
+    });
+
+    $first = saveDemand($this->paxToken)->assertCreated()->json('data.id');
+
+    expect($statements)->not->toBeEmpty()
+        ->and(array_search('lock', $statements, true))->toBeLessThan(array_search('demands', $statements, true));
+
+    expect(saveDemand($this->paxToken)->json('data.id'))->toBe($first)
+        ->and(CommuteDemand::query()->count())->toBe(1);
 });

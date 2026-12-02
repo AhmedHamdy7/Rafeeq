@@ -3,6 +3,8 @@
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Geo\Models\Place;
+use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Geo\Support\Polyline;
 use App\Domains\Identity\Models\User;
 use App\Domains\Matching\Actions\BuildDemandTripsAction;
@@ -139,6 +141,11 @@ it('reads the list within the aggregate budget', function () {
 });
 
 it('draws the trip on a map: ends, pickups in road order with their own times, the line and the seat price', function () {
+    foreach ([[30.0596, 31.4915], [30.0614, 31.4937], [30.0602, 31.4902]] as [$lat, $lng]) {
+        Place::factory()->create(['lat' => $lat, 'lng' => $lng, 'point' => new Coordinate($lat, $lng), 'is_public' => true]);
+    }
+    NearPlace::forget();
+
     rideDemand(['origin_lat' => 30.0594, 'origin_lng' => 31.4913]);
     rideDemand(['origin_lat' => 30.0612, 'origin_lng' => 31.4935]);
     rideDemand(['origin_lat' => 30.0600, 'origin_lng' => 31.4900]);
@@ -151,7 +158,7 @@ it('draws the trip on a map: ends, pickups in road order with their own times, t
     sort($sorted);
 
     expect($trip['origin'])->toHaveKeys(['lat', 'lng'])
-        ->and($trip['destination'])->toBe(['lat' => 30.0714, 'lng' => 30.9716])
+        ->and($trip['destination'])->toBe(['lat' => 30.07, 'lng' => 30.97])
         ->and(count(Polyline::decode($trip['polyline'])))->toBeGreaterThan(count($trip['pickups']) + 2)
         ->and($trip['pickups'])->toHaveCount(3)
         ->and($trip['pickups'][0])->toHaveKeys(['label', 'riders', 'lat', 'lng', 'plannedLocal', 'addedMinutes'])
@@ -163,4 +170,22 @@ it('draws the trip on a map: ends, pickups in road order with their own times, t
         ->and($trip['keep']['seatPricePiastres'])->toBeGreaterThan(0)
         ->and($trip['keep']['perDrivePiastres'])->toBeLessThan($trip['keep']['seats'] * $trip['keep']['seatPricePiastres'])
         ->and(json_encode($trip))->not->toContain('Mariam');
+});
+
+it('never shows a driver where a rider starts or ends: a public place nearby, else a point about a kilometre off', function () {
+    Place::factory()->create(['lat' => 30.0640, 'lng' => 31.4950, 'point' => new Coordinate(30.0640, 31.4950), 'is_public' => true, 'name' => 'Rehab Gate 2']);
+    NearPlace::forget();
+
+    rideDemand(['origin_lat' => 30.0612, 'origin_lng' => 31.4935]);
+    app(BuildDemandTripsAction::class)->execute();
+    $key = DemandTrip::query()->sole()->cluster_key;
+
+    $trip = $this->withToken($this->driverToken)->getJson("/api/v1/driver/trips-riders-need/{$key}")->assertOk()->json('data');
+
+    expect($trip['pickups'])->toHaveCount(1)
+        ->and([$trip['pickups'][0]['lat'], $trip['pickups'][0]['lng']])->toBe([30.064, 31.495])
+        ->and([$trip['origin']['lat'], $trip['origin']['lng']])->toBe([30.064, 31.495])
+        ->and($trip['destination'])->toBe(['lat' => 30.07, 'lng' => 30.97])
+        ->and(json_encode($trip))->not->toContain('30.0612')
+        ->and(json_encode($trip))->not->toContain('30.0714');
 });

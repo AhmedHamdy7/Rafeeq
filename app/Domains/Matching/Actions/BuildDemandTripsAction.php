@@ -6,6 +6,7 @@ use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Geo\Models\Area;
 use App\Domains\Geo\Models\Place;
 use App\Domains\Geo\Support\Geohash;
+use App\Domains\Geo\Support\NearPlace;
 use App\Domains\Identity\Enums\UserPlaceKind;
 use App\Domains\Identity\Models\User;
 use App\Domains\Identity\Models\UserPlace;
@@ -24,7 +25,7 @@ final readonly class BuildDemandTripsAction
 
     public const int BUCKET_MINUTES = 30;
 
-    public const int PICKUP_CELL = 7;
+    private const int COARSE_DECIMALS = 2;
 
     public const int MAX_PICKUPS = 6;
 
@@ -114,7 +115,8 @@ final readonly class BuildDemandTripsAction
     private function row(Collection $members, Collection $returns): array
     {
         $first = $members->first();
-        $origin = new Coordinate((float) $members->avg('origin_lat'), (float) $members->avg('origin_lng'));
+        $origin = self::publicPoint((float) $members->avg('origin_lat'), (float) $members->avg('origin_lng'));
+        $destination = self::publicPoint((float) $members->avg('dest_lat'), (float) $members->avg('dest_lng'));
         $cell = Geohash::encode(new Coordinate((float) $first->origin_lat, (float) $first->origin_lng), self::CELL);
         $mask = $members->reduce(fn (int $carry, CommuteDemand $demand): int => $carry | (int) $demand->days_mask, 0);
         $bucket = self::bucket((string) $first->preferred_arrival_end);
@@ -126,13 +128,13 @@ final readonly class BuildDemandTripsAction
             'cluster_key' => substr(hash('sha256', implode('|', [$cell, $dest, $bucket, $mask])), 0, 40),
             'origin_geohash' => $cell,
             'origin_label' => Area::nameOf($first->origin_area_id),
-            'origin_lat' => $origin->lat,
-            'origin_lng' => $origin->lng,
+            'origin_lat' => $origin['lat'],
+            'origin_lng' => $origin['lng'],
             'dest_label' => $first->destination_place_id !== null
                 ? Place::query()->find($first->destination_place_id)?->localName()
                 : Area::nameOf($first->destination_area_id),
-            'dest_lat' => (float) $members->avg('dest_lat'),
-            'dest_lng' => (float) $members->avg('dest_lng'),
+            'dest_lat' => $destination['lat'],
+            'dest_lng' => $destination['lng'],
             'dest_place_id' => $first->destination_place_id,
             'days_mask' => $mask,
             'arrive_by' => $bucket.':00',
@@ -146,6 +148,24 @@ final readonly class BuildDemandTripsAction
     }
 
     /**
+     * @return array{lat: float, lng: float, label: string|null}
+     */
+    private static function publicPoint(float $lat, float $lng): array
+    {
+        $near = NearPlace::closest(new Coordinate($lat, $lng), (int) config('rafeeq.geo.near_label_metres'));
+
+        if ($near !== null) {
+            return [
+                'lat' => (float) $near['place']['lat'],
+                'lng' => (float) $near['place']['lng'],
+                'label' => app()->getLocale() === 'en' ? $near['place']['name'] : $near['place']['nameAr'],
+            ];
+        }
+
+        return ['lat' => round($lat, self::COARSE_DECIMALS), 'lng' => round($lng, self::COARSE_DECIMALS), 'label' => null];
+    }
+
+    /**
      * @param  Collection<int, CommuteDemand>  $members
      * @return list<array{label: string|null, lat: float, lng: float, riders: int}>
      */
@@ -153,14 +173,20 @@ final readonly class BuildDemandTripsAction
     {
         $pickups = [];
 
-        foreach ($members->groupBy(fn (CommuteDemand $demand): string => Geohash::encode(new Coordinate((float) $demand->origin_lat, (float) $demand->origin_lng), self::PICKUP_CELL)) as $cell) {
-            $pickups[] = [
-                'label' => Area::nameOf($cell->first()->origin_area_id),
-                'lat' => round((float) $cell->avg('origin_lat'), 4),
-                'lng' => round((float) $cell->avg('origin_lng'), 4),
-                'riders' => $cell->count(),
+        foreach ($members as $demand) {
+            $point = self::publicPoint((float) $demand->origin_lat, (float) $demand->origin_lng);
+            $key = $point['lat'].','.$point['lng'];
+
+            $pickups[$key] ??= [
+                'label' => $point['label'] ?? Area::nameOf($demand->origin_area_id),
+                'lat' => $point['lat'],
+                'lng' => $point['lng'],
+                'riders' => 0,
             ];
+            $pickups[$key]['riders']++;
         }
+
+        $pickups = array_values($pickups);
 
         usort($pickups, fn (array $a, array $b): int => $b['riders'] <=> $a['riders']);
 

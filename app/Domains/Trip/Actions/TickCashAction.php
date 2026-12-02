@@ -44,15 +44,16 @@ final readonly class TickCashAction
                 ->where('status', ($paid ? UnpaidRideStatus::Open : UnpaidRideStatus::Collected)->value)
                 ->value('id');
 
-            $paid
-                ? UnpaidRide::query()
-                    ->where(fn ($query) => $query->where('settle_booking_id', $booking->getKey())->orWhere('booking_id', $booking->getKey()))
-                    ->where('status', UnpaidRideStatus::Open->value)
-                    ->update(['status' => UnpaidRideStatus::Collected->value, 'settled_at' => now()])
-                : UnpaidRide::query()
-                    ->where(fn ($query) => $query->where('settle_booking_id', $booking->getKey())->orWhere('booking_id', $booking->getKey()))
-                    ->where('status', UnpaidRideStatus::Collected->value)
-                    ->update(['status' => UnpaidRideStatus::Open->value, 'settled_at' => null]);
+            $rides = UnpaidRide::query()
+                ->where(fn ($query) => $query->where('settle_booking_id', $booking->getKey())->orWhere('booking_id', $booking->getKey()))
+                ->where('status', ($paid ? UnpaidRideStatus::Open : UnpaidRideStatus::Collected)->value)
+                ->get();
+
+            foreach ($rides as $ride) {
+                $ride->forceFill($paid
+                    ? ['status' => UnpaidRideStatus::Collected->value, 'settled_at' => now()]
+                    : ['status' => UnpaidRideStatus::Open->value, 'settled_at' => null])->save();
+            }
 
             if (! $paid || $own !== null) {
                 OwedRides::refresh((string) $booking->passenger_user_id, (string) $booking->driver_profile_id);

@@ -31,6 +31,13 @@ final readonly class SaveCommuteDemandAction
 {
     public function execute(User $passenger, SearchCriteria $criteria, ?PlaceLabels $labels = null): CommuteDemand
     {
+        return DB::transaction(fn (): CommuteDemand => $this->create($passenger, $criteria, $labels));
+    }
+
+    private function create(User $passenger, SearchCriteria $criteria, ?PlaceLabels $labels): CommuteDemand
+    {
+        User::query()->whereKey($passenger->id)->lockForUpdate()->first(['id']);
+
         $existing = $this->duplicateOf($passenger->id, $criteria);
 
         if ($existing !== null) {

@@ -3,7 +3,10 @@
 use App\Domains\Admin\Enums\AdminRole;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Commute\Models\ScheduledTrip;
+use App\Domains\Driver\Actions\RebuildEarningsDayAction;
+use App\Domains\Driver\Models\DriverEarningsDay;
 use App\Domains\Driver\Models\Vehicle;
+use App\Domains\Driver\Support\DriverEarnings;
 use App\Domains\Notification\Enums\NotificationType;
 use App\Domains\Outbox\Models\OutboxEvent;
 use App\Domains\Payment\Actions\MoveDueUnpaidRidesAction;
@@ -238,6 +241,30 @@ it('refuses a cash tick on a rider who did not ride', function () {
         ->postJson("/api/v1/trips/{$this->firstTrip->id}/cash", ['bookingId' => $this->bookingId, 'paid' => true])
         ->assertStatus(409)
         ->assertJsonPath('error.code', 'CASH_NOT_TICKABLE');
+});
+
+it('counts an owed ride in the driver’s earnings on the day he collects it, and takes it out on an untick', function () {
+    weeklyRider($this);
+    $nextBooking = $this->nextBookingId;
+    rideAndDropOff($this->driverToken, $this->firstTrip->id, $this->bookingId);
+    test()->withToken($this->driverToken)->postJson("/api/v1/bookings/{$this->bookingId}/unpaid-report")->assertCreated();
+    test()->travelTo(CarbonImmutable::instance($this->nextTrip->departure_at)->subMinutes(10));
+    rideAndDropOff($this->driverToken, $this->nextTrip->id, $nextBooking);
+
+    $driver = (string) Booking::query()->find($nextBooking)->driver_profile_id;
+    $day = DriverEarnings::dayOf(now());
+    $stored = fn (): ?int => DriverEarningsDay::query()->where('driver_id', $driver)->whereDate('date', $day)->value('kept_piastres');
+    $fresh = fn (): ?int => app(RebuildEarningsDayAction::class)->execute($driver, $day)?->kept_piastres;
+    $before = $stored();
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->nextTrip->id}/cash", ['bookingId' => $nextBooking, 'paid' => true])->assertOk();
+
+    expect($stored())->toBe($fresh())
+        ->and($stored())->toBeGreaterThan($before);
+
+    test()->withToken($this->driverToken)->postJson("/api/v1/trips/{$this->nextTrip->id}/cash", ['bookingId' => $nextBooking, 'paid' => false])->assertOk();
+
+    expect($stored())->toBe($before);
 });
 
 final class TripPlanAmount
