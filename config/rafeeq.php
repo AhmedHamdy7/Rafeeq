@@ -306,7 +306,7 @@ return [
         'auto_book_min_rating_tenths' => 45,
         'swap_offer_widen_hours_before' => 12,
         'swap_offer_wait_minutes' => 60,
-        'late_request_cutoff_minutes' => 30,
+        'late_request_cutoff_minutes' => 0,
         'late_request_window_minutes' => 120,
         'answer_deadline_evening_hour' => 20,
         'answer_deadline_hours' => 24,
@@ -522,7 +522,6 @@ return [
 
     'commute' => [
         'suggest_max_walk_minutes' => 10,
-        'first_trip_min_hours' => 24,
         'change_notice_days' => 7,
         'change_reminder_hours' => 24,
         /*
@@ -592,12 +591,10 @@ return [
         /*
          * How long before departure a driver may press "start".
          *
-         * There has to be a window. Starting the night before would put a run "underway"
-         * for twelve hours, which breaks the two things read off that state: the
-         * passenger's live map, and the GPS trail a dispute is settled from. Ninety
-         * minutes is enough for a driver who leaves early and not enough to matter.
+         * 0 (owner, 2026-12-02): a drive starts at its departure time or any time after it, so
+         * a driver with nobody booked may wait for requests and set off later.
          */
-        'start_window_minutes' => 90,
+        'start_window_minutes' => 0,
 
         'driver_starting_soon_minutes' => 15,
         'leave_now_buffer_minutes' => 2,

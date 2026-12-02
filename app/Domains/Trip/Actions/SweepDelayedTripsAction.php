@@ -53,6 +53,9 @@ final readonly class SweepDelayedTripsAction
     /**
      * Walk every day that should have left and has not.
      *
+     * A day nobody booked is left alone until its date has passed (owner, 2026-12-02): the driver
+     * may wait for requests and start late, so it is neither chased nor expired before then.
+     *
      * @return array{reminded: int, warned: int, violations: int, expired: int}
      */
     public function sweep(): array
@@ -75,6 +78,12 @@ final readonly class SweepDelayedTripsAction
             ->where('status', ScheduledTripStatus::Scheduled->value)
             ->whereNotNull('departure_at')
             ->where('departure_at', '<=', $now->subMinutes(self::reminderMinutes()))
+            ->where(fn ($query) => $query
+                ->whereHas('bookings', fn ($booking) => $booking->whereIn('status', [
+                    BookingStatus::Confirmed->value,
+                    BookingStatus::ExitedDueToDriverDelay->value,
+                ]))
+                ->orWhere('trip_date', '<', $now->setTimezone('Africa/Cairo')->toDateString()))
             ->whereHas('commuteOffer', fn ($offer) => $offer->driving())
             ->with('commuteOffer.driverProfile.user')
             ->orderBy('departure_at')
@@ -192,7 +201,7 @@ final readonly class SweepDelayedTripsAction
                 'expired_at' => now(),
                 // Stamped even if the ladder skipped it, so a day that expired without ever being
                 // swept still records that it was in violation.
-                'delay_violation_at' => $locked->delay_violation_at ?? now(),
+                'delay_violation_at' => $bookings->isEmpty() && $gaveUp->isEmpty() ? $locked->delay_violation_at : ($locked->delay_violation_at ?? now()),
                 // The seat count is made to agree with the rows: nothing can book an expired day,
                 // but a derived figure should never contradict what the bookings say.
                 'seats_taken' => max(0, (int) $locked->seats_taken - (int) $bookings->sum('seats_reserved')),

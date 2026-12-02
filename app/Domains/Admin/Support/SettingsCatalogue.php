@@ -92,7 +92,7 @@ final class SettingsCatalogue
         'booking.max_waitlist_size' => ['group' => 'booking', 'min' => 0, 'max' => 50, 'unit' => 'passengers'],
 
         // ---- The trip itself (Chapter 8) ---------------------------------
-        'trip.start_window_minutes' => ['group' => 'trip', 'min' => 15, 'max' => 240, 'unit' => 'minutes'],
+        'trip.start_window_minutes' => ['group' => 'trip', 'min' => 0, 'max' => 240, 'unit' => 'minutes'],
         'trip.driver_starting_soon_minutes' => ['group' => 'trip', 'min' => 5, 'max' => 120, 'unit' => 'minutes'],
         'trip.wait_grace_seconds' => ['group' => 'trip', 'min' => 60, 'max' => 900, 'unit' => 'seconds'],
         'trip.leave_now_buffer_minutes' => ['group' => 'trip', 'min' => 0, 'max' => 30, 'unit' => 'minutes'],
@@ -216,14 +216,13 @@ final class SettingsCatalogue
         'search.popular_radius_meters' => ['group' => 'search', 'min' => 500, 'max' => 20000, 'unit' => 'meters'],
         'ui.undo_seconds' => ['group' => 'ui', 'min' => 5, 'max' => 30, 'unit' => 'seconds'],
 
-        'commute.first_trip_min_hours' => ['group' => 'commute', 'min' => 1, 'max' => 96, 'unit' => 'hours'],
         'commute.suggest_max_walk_minutes' => ['group' => 'commute', 'min' => 1, 'max' => 30, 'unit' => 'minutes'],
         'commute.change_notice_days' => ['group' => 'commute', 'min' => 1, 'max' => 30, 'unit' => 'days'],
         'commute.change_reminder_hours' => ['group' => 'commute', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
         'booking.answer_deadline_hours' => ['group' => 'booking', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
         'booking.answer_deadline_evening_hour' => ['group' => 'booking', 'min' => 12, 'max' => 23, 'unit' => 'hour_of_day'],
         'booking.late_request_window_minutes' => ['group' => 'booking', 'min' => 15, 'max' => 360, 'unit' => 'minutes'],
-        'booking.late_request_cutoff_minutes' => ['group' => 'booking', 'min' => 5, 'max' => 120, 'unit' => 'minutes'],
+        'booking.late_request_cutoff_minutes' => ['group' => 'booking', 'min' => 0, 'max' => 120, 'unit' => 'minutes'],
         'booking.swap_offer_wait_minutes' => ['group' => 'booking', 'min' => 5, 'max' => 720, 'unit' => 'minutes'],
         'booking.swap_offer_widen_hours_before' => ['group' => 'booking', 'min' => 1, 'max' => 72, 'unit' => 'hours'],
         'booking.auto_book_min_rating_tenths' => ['group' => 'booking', 'min' => 0, 'max' => 50, 'unit' => 'tenths'],

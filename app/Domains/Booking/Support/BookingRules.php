@@ -51,11 +51,6 @@ final class BookingRules
         return self::get('booking.answered_list_days');
     }
 
-    public static function firstTripMinHours(): int
-    {
-        return self::get('commute.first_trip_min_hours');
-    }
-
     public static function suggestMaxWalkMinutes(): int
     {
         return self::get('commute.suggest_max_walk_minutes');

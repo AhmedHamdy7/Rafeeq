@@ -40,6 +40,8 @@ use Illuminate\Support\Facades\Cache;
  */
 final readonly class RecordTripLocationAction
 {
+    private const int EARLY_FIX_MINUTES = 5;
+
     public function __construct(
         private LiveLocationStore $store,
         private GeoQueryEngine $geo,
@@ -229,7 +231,7 @@ final readonly class RecordTripLocationAction
          * of those would have been thrown away.
          */
         return [
-            $session->scheduledTrip->departure_at->copy()->subMinutes(TripSettings::startWindowMinutes()),
+            $session->scheduledTrip->departure_at->copy()->subMinutes(max(TripSettings::startWindowMinutes(), self::EARLY_FIX_MINUTES)),
             now()->addSeconds(TripSettings::locationClockSkewSeconds()),
         ];
     }

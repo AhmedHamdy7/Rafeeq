@@ -21,7 +21,7 @@ final class TripSettings
     /** How long before departure a driver may press "start". */
     public static function startWindowMinutes(): int
     {
-        return max(1, (int) self::get('trip.start_window_minutes'));
+        return max(0, (int) self::get('trip.start_window_minutes'));
     }
 
     public static function startingSoonMinutes(): int

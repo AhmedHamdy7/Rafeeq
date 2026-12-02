@@ -177,7 +177,8 @@ final readonly class StartTripAction
     }
 
     /**
-     * A run may be started shortly before it leaves, and not the night before.
+     * A run may be started from its departure time (minus `trip.start_window_minutes`, 0 by
+     * default), and any time after it.
      *
      * 🔴 Without a window, a driver could put a run "underway" for twelve hours — and
      * two things are read off that state: the live map a passenger watches for a car

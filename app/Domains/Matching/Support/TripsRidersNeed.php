@@ -3,7 +3,6 @@
 namespace App\Domains\Matching\Support;
 
 use App\Domains\Admin\Models\PlatformSetting;
-use App\Domains\Booking\Support\BookingRules;
 use App\Domains\Commute\Support\PricingSettings;
 use App\Domains\Commute\Support\SeatPriceQuote;
 use App\Domains\Driver\Enums\VehicleTier;
@@ -188,10 +187,9 @@ final class TripsRidersNeed
     public static function firstDrives(DemandTrip $trip, int $count): array
     {
         $mask = DaysMask::fromBits($trip->days_mask);
-        $earliest = CarbonImmutable::now()->addHours(BookingRules::firstTripMinHours());
+        $now = CarbonImmutable::now();
         $day = CarbonImmutable::now(self::TIMEZONE)->startOfDay();
         $dates = [];
-        $tooSoon = null;
 
         for ($i = 0; $i < 21 && count($dates) < $count; $i++, $day = $day->addDay()) {
             if (! $mask->includesDate($day)) {
@@ -200,16 +198,14 @@ final class TripsRidersNeed
 
             $at = CarbonImmutable::parse($day->toDateString().' '.$trip->arrive_by, self::TIMEZONE);
 
-            if ($at->lt($earliest)) {
-                $tooSoon ??= $day->toDateString();
-
+            if ($at->lt($now)) {
                 continue;
             }
 
             $dates[] = $day->toDateString();
         }
 
-        return ['dates' => $dates, 'tooSoon' => $tooSoon];
+        return ['dates' => $dates, 'tooSoon' => null];
     }
 
     public static function routeMeters(DemandTrip $trip): int

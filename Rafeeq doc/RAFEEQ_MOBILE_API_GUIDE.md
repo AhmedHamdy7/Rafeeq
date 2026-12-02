@@ -14,7 +14,7 @@
 >
 > **Base URL:** `{host}/api/v1` · **Auth:** bearer token · **Format:** JSON only.
 
-**Last updated:** 2026-12-01 · **355 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
+**Last updated:** 2026-12-02 · **355 endpoints live** · Phases 0–7, 9 and 11 complete · 10, 12 and 13 all but a decision each
 
 ---
 
@@ -2161,8 +2161,9 @@ Return. The Return needs the Going's road: without a route (none saved above and
 `422 COMMUTE_INCOMPLETE` with `missing: [route]`, and nothing is saved. `perDay` keys are `sat` … `fri`.
 The commute then carries **`seatsMax`** (the car's approved seats, `null` until reviewed; every commute response
 loads the car, so it is never `null` only because it was left out),
-**`firstTrips`** (the first three dates) and **`firstTripSkipped`** (the one day too soon to fill, under
-`commute.first_trip_min_hours` (24) away, or `null`): "First trips · Tue 20 Oct · Thu 22 Oct · Sun 25 Oct".
+**`firstTrips`** (the first three dates still ahead, today included) and **`firstTripSkipped`** (always `null` since
+2026-12-02: there is no notice before the first drive, so a trip published at 08:00 leaving at 08:30 drives today):
+"First trips · Tue 20 Oct · Thu 22 Oct · Sun 25 Oct".
 
 | Field | Left out |
 |---|---|
@@ -2354,7 +2355,7 @@ Labels are area and place names, never what a rider typed; riders are counted, n
 `GET /driver/trips-riders-need/{clusterKey}` adds `origin {lat, lng}`, `destination {lat, lng}`, `polyline` (an encoded
 line through the start, the pickups and the end, for the map; not a driven road), `pickups[] {label, riders, lat, lng,
 plannedLocal, addedMinutes}` in road order (each pickup's own time; `addedMinutes` is the drive from the stop before),
-`day[] {kind (leave · arrive · free · leave_back · back), local, hours?}`, `firstDrives[] {date}`, `tooSoon {date} | null`
+`day[] {kind (leave · arrive · free · leave_back · back), local, hours?}`, `firstDrives[] {date}` (today included when still ahead), `tooSoon` (always `null`)
 (the day too soon to fill) and `keep {perDrivePiastres, perWeekPiastres, seats, seatPricePiastres}` (`seats` is the
 riders a car of four would carry, `seatPricePiastres` one seat's price on this road). `404` once the riders are gone.
 
@@ -3227,12 +3228,13 @@ the read and the tap.
 (Cairo, `YYYY-MM-DD HH:MM:SS`) are on every open request:
 
 - **Normal:** the earlier of 24 h after it was sent and **8:00 PM the evening before** the first ride day.
-- **Sent after that 8:00 PM:** the earlier of 2 h after it was sent and 30 min before her pickup.
-- **Under 30 min before her pickup:** refused, `422 REQUEST_TOO_LATE` (`error.fields.pickupAt`).
-- The first ride day is the one-ride date, or for a weekly request the first requested weekday whose pickup is more
-  than 30 min away. "Pickup" is her pickup time that day. Cairo time, DST-aware. All the numbers are settings
+- **Sent after that 8:00 PM:** the earlier of 2 h after it was sent and her pickup.
+- **After her pickup time:** refused, `422 REQUEST_TOO_LATE` (`error.fields.pickupAt`). After the trip's departure:
+  `422 BOOKING_DEADLINE_PASSED`. So she can ask right up to the trip's departure (since 2026-12-02; it was 30 min before her pickup).
+- The first ride day is the one-ride date, or for a weekly request the first requested weekday whose pickup is still
+  ahead. "Pickup" is her pickup time that day. Cairo time, DST-aware. All the numbers are settings
   (`booking.answer_deadline_hours` 24, `booking.answer_deadline_evening_hour` 20,
-  `booking.late_request_window_minutes` 120, `booking.late_request_cutoff_minutes` 30).
+  `booking.late_request_window_minutes` 120, `booking.late_request_cutoff_minutes` 0).
 - A suggested pickup (`COUNTEROFFERED`) moves the clock to her: `answerBy` is recomputed from that moment.
 - A place on the waiting list (`WAITLISTED`) never expires: `answerBy` is `null`.
 - At `answerBy` with no answer, `requests:expire` (every minute) moves it to **`EXPIRED`** with `endedAt`, and she
@@ -4384,9 +4386,11 @@ they are two sides of the same state.
 approved and active, the day not cancelled. Each was true when the commute was published and may
 have stopped being true since.
 
-May only be called within **90 minutes before departure** (`TRIP_TOO_EARLY_TO_START`, 422, with
-`departureAt` and `windowMinutes` in `error.fields`). **There is no lower bound** — a run whose
-departure has passed is exactly the one a late driver needs to start.
+May be called **from the departure time** (`trip.start_window_minutes`, 0 since 2026-12-02; before it,
+`TRIP_TOO_EARLY_TO_START`, 422, with `departureAt` and `windowMinutes` in `error.fields`) **and any time after it**.
+A trip nobody booked is never chased or expired on its day: the driver may wait for requests and start at 18:20 a
+trip set for 18:00. It closes quietly (`EXPIRED`) only once its date has passed. With a booked rider the
+not-started ladder (reminder, warning, lateness, expiry at +20 min) is unchanged.
 
 Returns the trip session (4.9) and opens a `pending` attendance row per confirmed seat.
 
@@ -5186,7 +5190,7 @@ role switch lives on this screen, and a 404 would make tapping "drive" look brok
 | `nextRun.startedAt` / `startedLocal` | When the driver tapped start. `null` until then. |
 | `nextRun.canStart` | The checks `POST /trips/{trip}/start` runs, so it is not refused when this is `true` (short of something changing between the two calls). |
 | `nextRun.startOpensAt` / `startOpensLocal` | When the start window opens. `null` once started. |
-| `nextRun.startDeadlines` | `{warningAt, warningLocal, lateAt, lateLocal, expiresAt, expiresLocal}` from the server's settings: do not hard-code 5, 10 and 20. For a run not started that is within 3 h or late; `null` otherwise. **Leaving free starts at `warningAt`**, not `lateAt`. |
+| `nextRun.startDeadlines` | `{warningAt, warningLocal, lateAt, lateLocal, expiresAt, expiresLocal}` from the server's settings: do not hard-code 5, 10 and 20. For a run not started that is within 3 h or late, with a booked rider; `null` otherwise (a run nobody booked has no deadlines). **Leaving free starts at `warningAt`**, not `lateAt`. |
 | `nextRun.leaveBy` | `{at, local, lateWarning}` — "Leave by 7:10" from the traffic-aware route to the day's promised arrival (TRIP-29). Only for a run not started yet, leaving within 3 h, with a promised arrival; `null` otherwise. `lateWarning: true` when traffic means leaving at the scheduled departure would be late. Refreshed every 5 min. |
 | `nextRun.seatsTotal` / `seatsTaken` / `seatsOpen` | |
 | `nextRun.waitlistCount` | People waiting who could take **this date**: a recurring member whose days include it, or a one-day request for this trip. Not somebody who paused or said she is away that day. `0`, never `null`. |
@@ -7306,6 +7310,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 🕒 **A trip whenever the driver wants (owner).** No endpoint or field added. 🔴 No notice before the first drive: a trip published today drives today (`firstTrips` can start today; `firstTripSkipped` and riders-need `tooSoon` are always `null`). Riders may ask right up to the trip's departure (`booking.late_request_cutoff_minutes` 0; was 30 before her pickup). 🔴 **Start drive opens at the departure time** (`trip.start_window_minutes` 0; was 90 min before): `canStart` is `false` and `startOpensAt` equals the departure until then. A trip nobody booked can be started any time later that day and is not expired; `startDeadlines` is `null` for it. With a booked rider the not-started ladder is unchanged. |
 | 2026-12-02 | 📨 **Codes through Akedly.** Production sends the sign-in code through Akedly (WhatsApp first, SMS as the fallback). No field or endpoint changed. `POST /auth/otp/request` can also answer `429 TOO_MANY_REQUESTS` with `Retry-After` when Akedly limits the number, and `503 AUTH_OTP_DELIVERY_FAILED` when it refuses or is down. Copy should say WhatsApp or SMS. |
 | 2026-12-02 | 💵 **Cash ticks.** `POST /trips/{trip}/cash` on a rider who did not ride answers `409 CASH_NOT_TICKABLE` (was `BOOKING_NOT_CANCELLABLE`). Ticking a ride he reported unpaid settles it and takes it off her next ride; unticking reopens it. |
 | 2026-12-02 | ⚡ **Ride-day nudges.** The passenger's private channel gets `card.updated` `{kind: booking, id}` at the run's start, when its status moves (en route, in progress, cancelled), at the driver's arrival, at her check-in or no-show, at her drop-off or early exit, and when the run completes. Her Home's ETag changes with each, so a refetch always answers new data. |

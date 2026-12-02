@@ -89,6 +89,7 @@ final class DriverRun
         $departure = CarbonImmutable::instance($trip->departure_at);
 
         if ($trip->status !== ScheduledTripStatus::Scheduled
+            || (int) $trip->seats_taken === 0
             || CarbonImmutable::now()->addMinutes(self::DEADLINES_HORIZON_MINUTES)->lessThan($departure)) {
             return null;
         }
