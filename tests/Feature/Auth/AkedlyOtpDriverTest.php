@@ -28,9 +28,15 @@ function akedlyOtpRequest(string $phone = '01012345678')
         ]);
 }
 
+/** The proof-of-work challenge, answered "none needed" (solving it is covered in the unit test). */
+function akedlyNoChallenge(): array
+{
+    return ['api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(['status' => 'success', 'data' => ['challengeRequired' => false]])];
+}
+
 function akedlyAccepts(): void
 {
-    Http::fake([
+    Http::fake(akedlyNoChallenge() + [
         'api.akedly.io/api/v1.2/transactions/send' => Http::response([
             'status' => 'success',
             'data' => ['transactionID' => 'tx-main-1', 'transactionReqID' => 'tx-req-1', 'channels' => ['whatsapp'], 'otpLanguage' => 'ar'],
@@ -107,7 +113,7 @@ it('reports a wrong code too and still answers AUTH_OTP_INVALID', function () {
 });
 
 it('signs in even when Akedly verify is down, because our own check decides', function () {
-    Http::fake([
+    Http::fake(akedlyNoChallenge() + [
         'api.akedly.io/api/v1.2/transactions/send' => Http::response([
             'status' => 'success',
             'data' => ['transactionID' => 'tx-main-1', 'transactionReqID' => 'tx-req-1'],

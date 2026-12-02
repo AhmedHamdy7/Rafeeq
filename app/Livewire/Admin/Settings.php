@@ -94,7 +94,8 @@ class Settings extends Component
         $this->mode = $mode === 'reset' ? 'reset' : 'update';
         $this->value = match (true) {
             $this->editing === null => '',
-            $isText => (string) SettingsCatalogue::text($key),
+            // A choice opens on what is in force, which is the shipped default until staff pick one.
+            $isText => (string) (SettingsCatalogue::text($key) ?? (isset(SettingsCatalogue::textEntry($key)['options']) ? SettingsCatalogue::defaultFor($key) : '')),
             default => (string) PlatformSetting::value($key, SettingsCatalogue::defaultFor($key)),
         };
         $this->reason = '';
@@ -126,7 +127,7 @@ class Settings extends Component
                     'url' => 'url:https',
                     'email' => 'email',
                     default => null,
-                }]));
+                }, isset($text['options']) ? 'in:'.implode(',', $text['options']) : null]));
         }
 
         $this->validate($rules, attributes: [

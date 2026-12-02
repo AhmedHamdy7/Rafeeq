@@ -254,3 +254,16 @@ it('opens the section of the setting being changed', function () {
         ->assertViewHas('active', 'trip')
         ->assertSee(__('admin.settings.new_value'));
 });
+
+it('lets staff choose how the sign-in code is delivered, from the fixed choices only', function () {
+    actingAsAdmin(adminWithRole(AdminRole::SuperAdmin));
+
+    // On automatic until somebody chooses.
+    Livewire::test(Settings::class)->call('edit', 'auth.otp.channel')->assertSet('value', 'auto');
+
+    changeSetting('auth.otp.channel', 'sms', 'Members asked for SMS, not WhatsApp.')->assertHasNoErrors();
+    expect(SettingsCatalogue::text('auth.otp.channel'))->toBe('sms');
+
+    changeSetting('auth.otp.channel', 'pigeon', 'Trying a channel that does not exist.')->assertHasErrors('value');
+    expect(SettingsCatalogue::text('auth.otp.channel'))->toBe('sms');
+});

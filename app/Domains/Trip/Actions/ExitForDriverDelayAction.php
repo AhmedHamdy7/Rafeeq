@@ -22,8 +22,8 @@ use App\Domains\Trip\Enums\AttendanceStatus;
 use App\Domains\Trip\Models\Attendance;
 use App\Domains\Trip\Support\DriverDelay;
 use App\Domains\Trip\Support\LiveActivities;
-use App\Domains\Trip\Support\RunningLate;
 use App\Domains\Trip\Support\RideDayNudges;
+use App\Domains\Trip\Support\RunningLate;
 use Illuminate\Support\Facades\DB;
 
 /**

@@ -1341,6 +1341,14 @@ return [
             'driver' => env('RAFEEQ_OTP_DRIVER', 'log'),
 
             /*
+             * Akedly's channel for the code when staff have not chosen one on the dashboard
+             * (Settings → Sign-in → Code channel): `auto` lets Akedly pick (WhatsApp, then SMS),
+             * `sms` or `whatsapp` forces one. Forcing needs "Let users choose the channel" on in
+             * the Akedly integration; when Akedly refuses, the send falls back to `auto`.
+             */
+            'channel' => env('RAFEEQ_OTP_CHANNEL', 'auto'),
+
+            /*
              * DEPLOY-ONLY. The SMS gateway `driver = http` posts to (F1-6). What a provider
              * hands over when the account is opened: an endpoint URL, an API key, and an
              * approved sender name (Egyptian networks drop messages from an unregistered one).

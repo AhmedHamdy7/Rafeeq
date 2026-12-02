@@ -179,7 +179,12 @@
 
                                 <div class="ad-set-row__value">
                                     @if ($isText)
-                                        <span class="ad-set-row__text" dir="ltr">{{ $row['current'] ?? __('admin.settings.not_set') }}</span>
+                                        @if (isset($row['entry']['options']))
+                                            {{-- A choice reads as its label, and shows the default until staff pick one. --}}
+                                            <span class="ad-set-row__text">{{ __('admin.settings.choices.'.str_replace('.', '__', $row['key']).'.'.($row['current'] ?? \App\Domains\Admin\Support\SettingsCatalogue::defaultFor($row['key']))) }}</span>
+                                        @else
+                                            <span class="ad-set-row__text" dir="ltr">{{ $row['current'] ?? __('admin.settings.not_set') }}</span>
+                                        @endif
                                     @else
                                         <span class="ad-set-row__num ad-num">{{ number_format((int) $row['current']) }}</span>
                                         <span class="ad-set-row__unit">{{ $unit }}</span>
@@ -220,7 +225,20 @@
 
                             @if ($isEditing)
                                 <form wire:submit="save" class="ad-set-row__panel">
-                                    @if ($mode === 'update' && $isText)
+                                    @if ($mode === 'update' && $isText && isset($row['entry']['options']))
+                                        <div class="ad-field">
+                                            <label class="ad-label" for="value-{{ $row['key'] }}">{{ __('admin.settings.new_value') }}</label>
+                                            <select id="value-{{ $row['key'] }}" class="ad-select" style="max-inline-size:320px" wire:model="value">
+                                                @foreach ($row['entry']['options'] as $option)
+                                                    <option value="{{ $option }}">{{ __('admin.settings.choices.'.str_replace('.', '__', $row['key']).'.'.$option) }}</option>
+                                                @endforeach
+                                            </select>
+                                            @if (\Illuminate\Support\Facades\Lang::has('admin.settings.choice_hints.'.str_replace('.', '__', $row['key'])))
+                                                <span class="ad-hint">{{ __('admin.settings.choice_hints.'.str_replace('.', '__', $row['key'])) }}</span>
+                                            @endif
+                                            @error('value') <span class="ad-error">{{ $message }}</span> @enderror
+                                        </div>
+                                    @elseif ($mode === 'update' && $isText)
                                         <div class="ad-field">
                                             <label class="ad-label" for="value-{{ $row['key'] }}">{{ __('admin.settings.new_value') }}</label>
                                             <input id="value-{{ $row['key'] }}" type="{{ ($row['entry']['format'] ?? null) === 'url' ? 'url' : (($row['entry']['format'] ?? null) === 'email' ? 'email' : 'text') }}" class="ad-input" wire:model="value"

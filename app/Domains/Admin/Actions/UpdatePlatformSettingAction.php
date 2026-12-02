@@ -91,6 +91,11 @@ final readonly class UpdatePlatformSettingAction
             throw DomainException::of(ErrorCode::ValidationFailed, fields: ['value' => [__('admin.settings.required_text')]]);
         }
 
+        // A setting with a fixed list of choices takes only those.
+        if (isset($entry['options']) && ! in_array($value, $entry['options'], true)) {
+            throw DomainException::of(ErrorCode::ValidationFailed, fields: ['value' => [__('validation.in', ['attribute' => __('admin.settings.value')])]]);
+        }
+
         DB::transaction(function () use ($key, $value, $admin, $reason): void {
             $before = PlatformSetting::value($key);
 

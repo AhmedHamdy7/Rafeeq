@@ -597,6 +597,16 @@ return [
         'locked' => [
             'client_contract' => 'ثابت، فتطبيق الهاتف مبني عليه',
         ],
+        'choices' => [
+            'auth__otp__channel' => [
+                'auto' => 'تلقائي: واتساب، ثم رسالة نصية إذا فشل',
+                'sms' => 'رسالة نصية (SMS) فقط',
+                'whatsapp' => 'واتساب فقط',
+            ],
+        ],
+        'choice_hints' => [
+            'auth__otp__channel' => 'لفرض طريقة واحدة يجب تفعيل «Let users choose the channel» في ربط أكّدلي (تبويب Channels). إذا رفضها أكّدلي، يُرسل الرمز تلقائيًا ويُسجَّل تحذير.',
+        ],
         'units' => [
             'tenths' => 'عُشر نجمة',
             'accepts' => 'مرات قبول',
@@ -628,6 +638,7 @@ return [
         'keys' => [
             'auth__otp__length' => 'طول رمز الدخول',
             'auth__otp__ttl_seconds' => 'مدة صلاحية رمز الدخول',
+            'auth__otp__channel' => 'طريقة إرسال رمز الدخول',
             'auth__otp__resend_cooldown_seconds' => 'الانتظار قبل إرسال رمز جديد',
             'auth__otp__max_attempts' => 'محاولات الرمز الخاطئ المسموح بها',
             'auth__otp__lock_seconds' => 'مدة القفل بعد الرمز الخاطئ',

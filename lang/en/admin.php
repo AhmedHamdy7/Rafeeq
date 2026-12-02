@@ -600,6 +600,16 @@ return [
         'locked' => [
             'client_contract' => 'Fixed — the mobile app is built around it',
         ],
+        'choices' => [
+            'auth__otp__channel' => [
+                'auto' => 'Automatic: WhatsApp, then SMS if it fails',
+                'sms' => 'SMS only',
+                'whatsapp' => 'WhatsApp only',
+            ],
+        ],
+        'choice_hints' => [
+            'auth__otp__channel' => 'Forcing one channel needs "Let users choose the channel" on in the Akedly integration (Channels tab). If Akedly refuses it, the code is still sent automatically and a warning is logged.',
+        ],
         'units' => [
             'tenths' => 'tenths of a star',
             'accepts' => 'accepts',
@@ -631,6 +641,7 @@ return [
         'keys' => [
             'auth__otp__length' => 'Sign-in code length',
             'auth__otp__ttl_seconds' => 'How long a sign-in code works',
+            'auth__otp__channel' => 'How the sign-in code is delivered',
             'auth__otp__resend_cooldown_seconds' => 'Wait before a new code can be sent',
             'auth__otp__max_attempts' => 'Wrong codes allowed per challenge',
             'auth__otp__lock_seconds' => 'Lock after too many wrong codes',

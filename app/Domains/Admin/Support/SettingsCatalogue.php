@@ -243,6 +243,9 @@ final class SettingsCatalogue
      * @return array{group: string, min: int, max: int, unit: string, locked?: string}|null
      */
     public const array TEXT_ENTRIES = [
+        // How Akedly delivers the sign-in code: `auto` (WhatsApp first, SMS if that fails), or one
+        // channel only. A channel Akedly will not take falls back to `auto` (AkedlyOtpSender).
+        'auth.otp.channel' => ['group' => 'auth', 'max' => 10, 'required' => true, 'options' => ['auto', 'sms', 'whatsapp']],
         'support.email' => ['group' => 'support', 'max' => 191, 'format' => 'email'],
         'support.working_hours_en' => ['group' => 'support', 'max' => 200],
         'support.working_hours_ar' => ['group' => 'support', 'max' => 200],

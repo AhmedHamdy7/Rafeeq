@@ -37,8 +37,25 @@ function akedlySent(array $data = []): array
     ];
 }
 
+function akedlyChallenge(bool $required = true, int $difficulty = 2): array
+{
+    return [
+        'status' => 'success',
+        'data' => [
+            'challengeRequired' => $required,
+            'challenge' => str_repeat('ab', 32),
+            'difficulty' => $difficulty,
+            'challengeToken' => 'pow-token-1',
+            'algorithm' => 'sha256',
+        ],
+    ];
+}
+
 it('sends our own code to the Headless send endpoint with the end user IP and returns the request id', function () {
-    Http::fake(['api.akedly.io/api/v1.2/transactions/send' => Http::response(akedlySent())]);
+    Http::fake([
+        'api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(akedlyChallenge(required: false)),
+        'api.akedly.io/api/v1.2/transactions/send' => Http::response(akedlySent()),
+    ]);
 
     $reference = akedlySender()->send(PhoneNumber::fromRaw('01012345678'), '482913', OtpPurpose::Authentication, '41.33.10.7');
 
@@ -165,3 +182,99 @@ it('refuses to be built without a key and an integration id', function (string $
     ['api_key', 'AKEDLY_API_KEY'],
     ['pipeline_id', 'AKEDLY_PIPELINE_ID'],
 ]);
+
+/*
+ * Proof-of-work. Some integrations have it "Always on" in the Akedly dashboard; the server solves
+ * it so the app needs no Shield SDK.
+ */
+it('solves the proof-of-work challenge and sends the solution with the code', function () {
+    Http::fake([
+        'api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(akedlyChallenge(difficulty: 3)),
+        'api.akedly.io/api/v1.2/transactions/send' => Http::response(akedlySent()),
+    ]);
+
+    expect(akedlySender()->send(PhoneNumber::fromRaw('01012345678'), '482913', OtpPurpose::Authentication))->toBe('tx-req-1');
+
+    // The challenge is fetched with our key and integration, never with the code.
+    Http::assertSent(fn (Request $request) => $request->method() === 'GET'
+        && str_starts_with($request->url(), 'https://api.akedly.io/api/v1.2/transactions/challenge')
+        && $request['APIKey'] === 'test-akedly-key'
+        && $request['pipelineID'] === 'test-pipeline'
+        && ! isset($request['otp']));
+
+    // And the nonce sent really solves it: sha256("{challenge}:{nonce}") starts with 3 zeros.
+    Http::assertSent(function (Request $request) {
+        if (! str_ends_with($request->url(), '/transactions/send')) {
+            return false;
+        }
+
+        $solution = $request['powSolution'] ?? null;
+
+        return is_array($solution)
+            && $solution['challengeToken'] === 'pow-token-1'
+            && is_int($solution['nonce'])
+            && str_starts_with(hash('sha256', str_repeat('ab', 32).':'.$solution['nonce']), '000');
+    });
+});
+
+it('refuses a difficulty too high to solve on the server instead of hanging the request', function () {
+    Http::fake(['api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(akedlyChallenge(difficulty: 9))]);
+
+    expect(fn () => akedlySender()->send(PhoneNumber::fromRaw('01012345678'), '482913', OtpPurpose::Authentication))
+        ->toThrow(RuntimeException::class, 'difficulty 9');
+
+    Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/transactions/send'));
+});
+
+it('treats a refused challenge request like a refused send', function () {
+    Http::fake(['api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(['status' => 'error', 'code' => 'INVALID_API_KEY'], 401)]);
+
+    expect(fn () => akedlySender()->send(PhoneNumber::fromRaw('01012345678'), '482913', OtpPurpose::Authentication))
+        ->toThrow(RuntimeException::class, 'INVALID_API_KEY');
+
+    Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/transactions/send'));
+});
+
+/*
+ * The code channel staff choose on the dashboard (Settings → Sign-in).
+ */
+function akedlySenderOn(string $channel): AkedlyOtpSender
+{
+    return new AkedlyOtpSender(baseUrl: 'https://api.akedly.io', apiKey: 'test-akedly-key', pipelineId: 'test-pipeline', channel: $channel);
+}
+
+it('asks Akedly for the chosen channel, and for none on automatic', function (string $chosen, ?string $sent) {
+    Http::fake([
+        'api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(akedlyChallenge(required: false)),
+        'api.akedly.io/api/v1.2/transactions/send' => Http::response(akedlySent()),
+    ]);
+
+    akedlySenderOn($chosen)->send(PhoneNumber::fromRaw('01012345678'), '482913', OtpPurpose::Authentication);
+
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/transactions/send')
+        && ($request['channel'] ?? null) === $sent);
+})->with([
+    'SMS only' => ['sms', 'sms'],
+    'WhatsApp only' => ['whatsapp', 'whatsapp'],
+    'automatic' => ['auto', null],
+]);
+
+it('falls back to automatic when Akedly will not take the chosen channel, and says so in the log', function () {
+    Log::spy();
+    Http::fake([
+        'api.akedly.io/api/v1.2/transactions/challenge*' => Http::response(akedlyChallenge(required: false)),
+        'api.akedly.io/api/v1.2/transactions/send' => Http::sequence()
+            ->push(['status' => 'error', 'code' => 'channel_choice_not_enabled'], 400)
+            ->push(akedlySent()),
+    ]);
+
+    expect(akedlySenderOn('sms')->send(PhoneNumber::fromRaw('01012345678'), '482913', OtpPurpose::Authentication))->toBe('tx-req-1');
+
+    $sends = collect(Http::recorded())->filter(fn (array $pair) => str_ends_with($pair[0]->url(), '/transactions/send'))->values();
+
+    expect($sends)->toHaveCount(2)
+        ->and($sends[0][0]['channel'] ?? null)->toBe('sms')
+        ->and(isset($sends[1][0]['channel']))->toBeFalse();
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'channel'))->once();
+});
