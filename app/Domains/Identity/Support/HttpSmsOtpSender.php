@@ -56,7 +56,7 @@ final class HttpSmsOtpSender implements OtpSender
         );
     }
 
-    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose): void
+    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose, ?string $endUserIp = null): ?string
     {
         $body = [
             $this->fields['to'] => $phone->e164,
@@ -79,5 +79,7 @@ final class HttpSmsOtpSender implements OtpSender
         if (! $response->successful()) {
             throw new RuntimeException("SMS gateway refused the OTP message (HTTP {$response->status()}).");
         }
+
+        return null;
     }
 }

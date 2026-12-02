@@ -25,6 +25,7 @@ use App\Domains\Geo\Support\PlaceLearning;
 use App\Domains\Geo\Support\RouteLookups;
 use App\Domains\Geo\Support\StraightLineGeoEngine;
 use App\Domains\Identity\Contracts\OtpSender;
+use App\Domains\Identity\Support\AkedlyOtpSender;
 use App\Domains\Identity\Support\HttpSmsOtpSender;
 use App\Domains\Identity\Support\LogOtpSender;
 use App\Domains\Identity\Support\PersonSnapshot;
@@ -109,6 +110,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(OtpSender::class, fn () => match (config('rafeeq.auth.otp.driver')) {
             'log' => new LogOtpSender,
             'http' => HttpSmsOtpSender::fromConfig(),
+            'akedly' => AkedlyOtpSender::fromConfig(),
             default => throw new InvalidArgumentException(
                 'Unsupported OTP driver ['.config('rafeeq.auth.otp.driver').'].'
             ),

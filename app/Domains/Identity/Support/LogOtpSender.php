@@ -21,7 +21,7 @@ use RuntimeException;
  */
 final class LogOtpSender implements OtpSender
 {
-    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose): void
+    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose, ?string $endUserIp = null): ?string
     {
         if (app()->isProduction()) {
             throw new RuntimeException(
@@ -35,5 +35,7 @@ final class LogOtpSender implements OtpSender
             'purpose' => $purpose->value,
             'code' => $code,
         ]);
+
+        return null;
     }
 }

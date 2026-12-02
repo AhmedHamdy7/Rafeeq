@@ -25,5 +25,5 @@ interface OtpSender
      *                         fails, so the caller can answer AUTH_OTP_DELIVERY_FAILED
      *                         instead of falsely claiming the code was sent (scenario I).
      */
-    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose): void;
+    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose, ?string $endUserIp = null): ?string;
 }

@@ -98,8 +98,32 @@ php artisan demo:refresh             # بيئة تجربة بس: يحط حساب
 
 | الإعداد | لو مش مضبوط | السؤال المفتوح |
 |---|---|---|
-| `RAFEEQ_OTP_DRIVER` | **المصادقة كلها متوقفة** | مزوّد SMS لسه ما اتحددش (الخطة §19 سؤال 2). الكلاس جاهز (F1-6): `RAFEEQ_OTP_DRIVER=http` + `RAFEEQ_SMS_URL` + `RAFEEQ_SMS_API_KEY` + `RAFEEQ_SMS_SENDER` (اسم المرسل المسجّل عند الشبكات). لو المزوّد بيسمّي الحقول بأسامي تانية: `RAFEEQ_SMS_FIELD_TO` / `_MESSAGE` / `_SENDER` / `_API_KEY`، ولو المفتاح بيتبعت في الـ body مش header: `RAFEEQ_SMS_AUTH=field` |
+| `RAFEEQ_OTP_DRIVER` | **المصادقة كلها متوقفة** | في production: `akedly` (شوف «📨 أكواد الدخول عن طريق Akedly» تحت). `log` للـ local وstaging من غير مزوّد، و`http` لأي SMS gateway تاني: `RAFEEQ_SMS_URL` + `RAFEEQ_SMS_API_KEY` + `RAFEEQ_SMS_SENDER`، ولو المزوّد بيسمّي الحقول بأسامي تانية `RAFEEQ_SMS_FIELD_TO` / `_MESSAGE` / `_SENDER` / `_API_KEY`، ولو المفتاح في الـ body `RAFEEQ_SMS_AUTH=field` |
 | `RAFEEQ_VIRUS_SCANNER` | **رفع أي مستند متوقف** | محرك فحص لسه ما اتحددش |
+
+### 📨 أكواد الدخول عن طريق Akedly
+
+إحنا اللي بنعمل الكود ونحفظه hash زي ما هو، وAkedly بيوصّله (WhatsApp الأول، وSMS لو WhatsApp فشل) عن طريق Headless API (`/api/v1.2/transactions/send` بالكود بتاعنا في `otp`). التحقق بيفضل عندنا (المدة، الـ ٣ محاولات، القفل، كود المراجعة)، وكل كود الشخص بيكتبه بيتبعت كمان لـ `/api/v1.2/transactions/verify` بعد الرد، صح أو غلط، لأن Akedly بيطلب كده وإلا ممكن يوقف الإرسال للرقم (`IDENTITY_TEMPORARILY_BLOCKED`). لو Akedly verify وقع، الدخول بيكمّل عادي.
+
+| الإعداد | القيمة |
+|---|---|
+| `RAFEEQ_OTP_DRIVER` | `akedly` |
+| `AKEDLY_API_KEY` | من Akedly: **Developers → API keys**. في `.env` بس، عمره ما يتكتب في git |
+| `AKEDLY_PIPELINE_ID` | الـ **Integration ID** بتاع integration من نوع **Headless** |
+| `AKEDLY_OTP_LANGUAGE` | `ar` (الافتراضي) أو `en`: لغة رسالة الكود |
+| `AKEDLY_BASE_URL` | اختياري، الافتراضي `https://api.akedly.io` |
+| `AKEDLY_TIMEOUT_SECONDS` | اختياري، الافتراضي `10` |
+
+إعدادات الـ integration في لوحة Akedly:
+
+- النوع **Headless**. الـ API key لازم يغطي الـ integration ده.
+- **Security → Bot checks**: proof-of-work وTurnstile **مقفولين**. الاتنين محتاجين Shield SDK جوه التطبيق، والـ API بتاعنا مش بيبعتهم؛ لو اتفتحوا كل طلب كود هيرجع `503 AUTH_OTP_DELIVERY_FAILED` واللوج هيقول `POW_SOLUTION_MISSING` أو `TURNSTILE_TOKEN_MISSING`.
+- **Server URL** (webhook) مش محتاجينه: النتيجة بتتقرر عندنا.
+- قبل الإطلاق: اقفل developer mode، اشحن رصيد، وحوّل الـ integration لـ **Live**.
+
+الأخطاء: أي `429` من Akedly (حدود الرقم أو الـ IP أو الـ integration، `IDENTITY_TEMPORARILY_BLOCKED`) بيرجع للتطبيق `429 TOO_MANY_REQUESTS` بالـ `Retry-After` بتاع Akedly. أي رفض تاني أو timeout أو circuit breaker بيرجع `503 AUTH_OTP_DELIVERY_FAILED` والكود بيتلغي. الـ IP بتاع المستخدم بيتبعت في `x-end-user-ip`، فلازم الـ proxy يبعت `X-Forwarded-For` صح (`trustProxies` مفتوح). اللوج بيكتب كود الخطأ بتاع Akedly بس، من غير الكود أو المفتاح؛ أخطاء الإعداد (`INVALID_API_KEY`، `PIPELINE_INACTIVE`، …) بتتكتب `error`.
+
+local وstaging: `RAFEEQ_OTP_DRIVER=log` و`RAFEEQ_DEV_OTP_CODE=123456` زي ما هما. لو staging اشتغل على `akedly`، الكود الثابت بيتبعت هو نفسه عن طريق Akedly. رقم مراجعة المتاجر مابيتبعتلوش حاجة في أي driver.
 
 ### 🍎 دخول مراجعة المتاجر (F1-1)
 

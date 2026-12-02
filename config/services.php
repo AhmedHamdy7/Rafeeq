@@ -60,6 +60,14 @@ return [
         'places_endpoint' => env('GOOGLE_PLACES_ENDPOINT', 'https://places.googleapis.com/v1/places'),
     ],
 
+    'akedly' => [
+        'base_url' => env('AKEDLY_BASE_URL', 'https://api.akedly.io'),
+        'api_key' => env('AKEDLY_API_KEY'),
+        'pipeline_id' => env('AKEDLY_PIPELINE_ID'),
+        'otp_language' => env('AKEDLY_OTP_LANGUAGE', 'ar'),
+        'timeout_seconds' => (int) env('AKEDLY_TIMEOUT_SECONDS', 10),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -20,13 +20,15 @@ final class FakeOtpSender implements OtpSender
 
     public bool $shouldFail = false;
 
-    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose): void
+    public function send(PhoneNumber $phone, string $code, OtpPurpose $purpose, ?string $endUserIp = null): ?string
     {
         if ($this->shouldFail) {
             throw new RuntimeException('SMS provider unavailable.');
         }
 
         $this->sent[] = ['phone' => $phone->e164, 'code' => $code, 'purpose' => $purpose];
+
+        return null;
     }
 
     public function lastCode(): string

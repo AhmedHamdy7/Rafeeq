@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
     'phone_e164', 'purpose', 'code_hash', 'expires_at', 'max_attempts',
     'device_fingerprint_hash', 'ip_hash',
 ])]
-#[Hidden(['code_hash'])]
+#[Hidden(['code_hash', 'provider_reference'])]
 class OtpChallenge extends Model
 {
     /** @use HasFactory<OtpChallengeFactory> */

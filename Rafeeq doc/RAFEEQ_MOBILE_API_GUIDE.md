@@ -1135,6 +1135,12 @@ reset it. While locked, both `/request` and `/verify` answer **`429 AUTH_OTP_LOC
 Show a countdown to `lockedUntil` and disable both "verify" and "resend" until it passes. All three
 numbers are admin settings, so read them from the response, never hard-code them.
 
+📨 **How the code arrives.** In production the code goes out through Akedly: on **WhatsApp** first,
+then SMS if WhatsApp fails. Say "We sent a code to your WhatsApp or by SMS", not "SMS" alone. The
+request, the response and the codes are unchanged; the provider's own limit on a number also answers
+`429 TOO_MANY_REQUESTS` with `Retry-After`, and a send it refuses or cannot make answers
+`503 AUTH_OTP_DELIVERY_FAILED` as before.
+
 #### `POST /auth/otp/verify` — public
 
 | Response field | Meaning |
@@ -7300,6 +7306,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | 📨 **Codes through Akedly.** Production sends the sign-in code through Akedly (WhatsApp first, SMS as the fallback). No field or endpoint changed. `POST /auth/otp/request` can also answer `429 TOO_MANY_REQUESTS` with `Retry-After` when Akedly limits the number, and `503 AUTH_OTP_DELIVERY_FAILED` when it refuses or is down. Copy should say WhatsApp or SMS. |
 | 2026-12-02 | 💵 **Cash ticks.** `POST /trips/{trip}/cash` on a rider who did not ride answers `409 CASH_NOT_TICKABLE` (was `BOOKING_NOT_CANCELLABLE`). Ticking a ride he reported unpaid settles it and takes it off her next ride; unticking reopens it. |
 | 2026-12-02 | ⚡ **Ride-day nudges.** The passenger's private channel gets `card.updated` `{kind: booking, id}` at the run's start, when its status moves (en route, in progress, cancelled), at the driver's arrival, at her check-in or no-show, at her drop-off or early exit, and when the run completes. Her Home's ETag changes with each, so a refetch always answers new data. |
 | 2026-12-01 | 💸 **"I paid" on an unpaid ride (I · P-41).** **New `POST /unpaid-rides/{unpaidRide}/paid`**: no reason needed (optional `note`), `Idempotency-Key`, `201` with the ride `ON_HOLD`; refused after `disputeBy` (`APPEAL_WINDOW_CLOSED`), now on the older appeal route too. iOS `aps.category` is set on `time_change_received` and `time_change_reminder`. |

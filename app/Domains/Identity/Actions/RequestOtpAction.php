@@ -87,7 +87,7 @@ final readonly class RequestOtpAction
         // The review number is not a real person's phone: an SMS to it would only cost money and
         // hand the code to whoever owns that number later.
         if ($review === null) {
-            $this->deliver($phone, $code, $purpose, $challenge);
+            $this->deliver($phone, $code, $purpose, $challenge, $ip);
         } else {
             SecurityLog::record(SecurityEventType::ReviewOtpIssued, metadata: [
                 'phone' => SecurityLog::maskPhone($phone),
@@ -205,14 +205,22 @@ final readonly class RequestOtpAction
      * fails the challenge is withdrawn, so the person is not left staring
      * at an OTP screen waiting for a message that will never arrive.
      */
-    private function deliver(PhoneNumber $phone, string $code, OtpPurpose $purpose, OtpChallenge $challenge): void
+    private function deliver(PhoneNumber $phone, string $code, OtpPurpose $purpose, OtpChallenge $challenge, ?string $ip): void
     {
         try {
-            $this->sender->send($phone, $code, $purpose);
+            $reference = $this->sender->send($phone, $code, $purpose, $ip);
         } catch (\Throwable $e) {
             $challenge->forceFill(['status' => OtpStatus::Expired->value])->save();
 
+            if ($e instanceof DomainException) {
+                throw $e;
+            }
+
             throw DomainException::of(ErrorCode::OtpDeliveryFailed, previous: $e);
+        }
+
+        if ($reference !== null) {
+            $challenge->forceFill(['provider_reference' => $reference])->save();
         }
     }
 

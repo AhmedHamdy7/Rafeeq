@@ -2,6 +2,8 @@
 
 namespace App\Domains\Identity\Actions;
 
+use App\Domains\Identity\Contracts\OtpSender;
+use App\Domains\Identity\Contracts\ReportsOtpAttempts;
 use App\Domains\Identity\Enums\OtpPurpose;
 use App\Domains\Identity\Enums\OtpStatus;
 use App\Domains\Identity\Enums\SecurityEventType;
@@ -16,6 +18,8 @@ use App\Domains\Shared\ValueObjects\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+
+use function Illuminate\Support\defer;
 
 /**
  * Checks a submitted code against a challenge and, on success, burns it.
@@ -132,6 +136,8 @@ final readonly class VerifyOtpAction
 
     private function assertCodeMatches(OtpChallenge $challenge, string $code): void
     {
+        $this->reportToProvider($challenge, $code);
+
         if (Hash::check($code, $challenge->code_hash)) {
             return;
         }
@@ -154,5 +160,22 @@ final readonly class VerifyOtpAction
         }
 
         throw DomainException::of(ErrorCode::OtpInvalid);
+    }
+
+    private function reportToProvider(OtpChallenge $challenge, string $code): void
+    {
+        $reference = $challenge->provider_reference;
+
+        if ($reference === null || $reference === '') {
+            return;
+        }
+
+        defer(function () use ($reference, $code): void {
+            $sender = app(OtpSender::class);
+
+            if ($sender instanceof ReportsOtpAttempts) {
+                $sender->reportAttempt($reference, $code);
+            }
+        })->always();
     }
 }
