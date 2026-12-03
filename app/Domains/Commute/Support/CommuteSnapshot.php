@@ -60,6 +60,7 @@ final class CommuteSnapshot
 
         if ($missing !== []) {
             foreach (CommuteOffer::query()->whereKey($missing)->with(self::RELATIONS)->get() as $offer) {
+                $offer->driverProfile?->user?->setRelation('driverProfile', $offer->driverProfile);
                 Cache::put(self::key((string) $offer->id), $offer, self::TTL_SECONDS);
                 $found[(string) $offer->id] = clone $offer;
             }
