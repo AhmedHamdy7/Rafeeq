@@ -41,6 +41,17 @@ beforeEach(function () {
     $this->tripId = ScheduledTrip::query()->orderBy('trip_date')->first()->id;
 });
 
+/**
+ * A confirmed rider on the run. Since 2026-12-02 a day nobody booked waits for the driver: it
+ * has no start deadlines and the sweep leaves it alone until its date has passed.
+ */
+function bookRiderOn(string $tripId): void
+{
+    $pax = verifiedPassenger('01223339999', device: 'pax-2');
+
+    approveSeat(test()->driverToken, requestSeat($pax, test()->commuteId, ['scheduledTripId' => $tripId])->assertStatus(201)->json('data.id'));
+}
+
 function driverHome(): array
 {
     return test()->withToken(test()->driverToken)->getJson('/api/v1/driver/home')->assertOk()->json('data');
@@ -66,6 +77,7 @@ it('keeps a late run on the card until the sweep expires it', function (int $lat
 })->with([1, 10, 19]);
 
 it('moves on once the sweep has expired the run, and shows it as expired today', function () {
+    bookRiderOn($this->tripId);
     runLeavingIn($this->tripId, -21);
 
     app(SweepDelayedTripsAction::class)->sweep();
@@ -117,6 +129,7 @@ it('publishes the deadlines from the settings, within 3 hours or late, and null 
         'rafeeq.trip.delay_violation_minutes' => 11,
         'rafeeq.trip.delay_expiry_minutes' => 21,
     ]);
+    bookRiderOn($this->tripId);
 
     $trip = runLeavingIn($this->tripId, 60);
     $deadlines = driverHome()['nextRun']['startDeadlines'];

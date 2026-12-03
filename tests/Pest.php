@@ -70,6 +70,14 @@ pest()->extend(TestCase::class)
          * relative to this one.
          */
         test()->travelTo(CarbonImmutable::parse('2026-09-26 08:00:00', 'Africa/Cairo'));
+
+        /*
+         * The shipped start window is 0 since 2026-12-02 (a drive starts at its departure, not
+         * before). The ride-day tests were all written for a run started some minutes ahead of
+         * its departure — their pickup, lateness and ETA timings assume it — so they keep the
+         * old 90-minute window. NoTimeLimitTest puts it back to 0 and tests the rule itself.
+         */
+        config(['rafeeq.trip.start_window_minutes' => 90]);
     })
     ->in('Feature');
 

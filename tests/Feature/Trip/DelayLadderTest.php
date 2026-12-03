@@ -190,8 +190,9 @@ it('costs nothing on a day nobody had booked', function () {
     sweepAt($empty->getKey(), 25);
 
     expect(ScheduledTrip::query()->whereKey($empty->getKey())->sole()->status)
-        ->toBe(ScheduledTripStatus::Expired)
-        // The day is written off and her record is untouched.
+        // Owner, 2026-12-02: a day nobody booked waits for the driver until its date has passed.
+        ->toBe(ScheduledTripStatus::Scheduled)
+        // And her record is untouched.
         ->and(ReliabilityEvent::query()->count())->toBe(0);
 });
 
