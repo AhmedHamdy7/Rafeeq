@@ -148,6 +148,36 @@ it('waits for verification, then goes live by itself on driver_verified', functi
         ->and(ScheduledTrip::query()->where('commute_offer_id', $going)->exists())->toBeTrue();
 });
 
+it('gives a trip saved before the car the approved car on verification, seats capped, and opens it', function () {
+    $token = readyDriverApplicant();
+    completeDriverApplication($token);
+    setupAs($token)->postJson('/api/v1/driver/application/submit')->assertOk();
+
+    $going = setupAs($token)->postJson('/api/v1/commutes', [])->assertStatus(201)->json('data.id');
+    saveRoute($token, $going)->assertOk();
+    setupAs($token)->patchJson("/api/v1/commutes/{$going}", ['daysMask' => 62, 'seatsTotal' => 5, 'going' => ['arriveByLocal' => '08:00']])->assertOk();
+    CommuteOffer::query()->whereKey($going)->update(['vehicle_id' => null]);
+    setupAs($token)->postJson("/api/v1/commutes/{$going}/publish")->assertOk()->assertJsonPath('data.status', 'AWAITING_VERIFICATION');
+
+    expect(CommuteOffer::query()->findOrFail($going)->vehicle_id)->toBeNull();
+
+    $profile = DriverProfile::query()->where('status', DriverProfileStatus::PendingReview->value)->sole();
+    $reviewer = AdminUser::factory()->create();
+
+    foreach ($profile->vehicles()->get() as $vehicle) {
+        app(ReviewVehicleAction::class)->execute($vehicle, $reviewer, 3, VehicleTier::Standard, true);
+    }
+
+    app(ReviewDriverApplicationAction::class)->approve($profile->refresh(), $reviewer);
+
+    $offer = CommuteOffer::query()->findOrFail($going);
+
+    expect($offer->status)->toBe(CommuteOfferStatus::Active)
+        ->and($offer->vehicle_id)->toBe(Vehicle::sole()->id)
+        ->and($offer->seats_total)->toBe(3)
+        ->and(ScheduledTrip::query()->where('commute_offer_id', $going)->exists())->toBeTrue();
+});
+
 it('has no separate call for the way back any more', function () {
     $token = approvedDriver();
     $going = draftWithRoute($token, Vehicle::sole()->id);
