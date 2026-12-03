@@ -98,7 +98,7 @@ final readonly class DriverHome
         $profile = DriverProfile::query()->whereKey($userId)->first();
 
         if ($profile === null) {
-            return $this->noProfile($user);
+            return $this->noProfile($request, $user, $boundary);
         }
 
         $commutes = CommuteOffer::query()
@@ -176,14 +176,18 @@ final readonly class DriverHome
     /**
      * @return array<string, mixed>
      */
-    private function noProfile(User $user): array
+    private function noProfile(Request $request, User $user, NextBoundary $boundary): array
     {
+        $verification = VerificationCentre::appliesTo($user) ? DriverChecklist::summary($user) : null;
+        $standing = DebtStanding::of((string) $user->id, DebtSide::Driver);
+        $candidates = $verification === null ? [] : DriverHomeCards::candidates((string) $user->id, null, [], $verification, $boundary, [], $standing);
+
         return [
             'greetingName' => $user->public_first_name,
             'suspension' => $user->account_status === AccountStatus::Suspended ? SuspensionSummary::forMember($user) : null,
-            'verification' => VerificationCentre::appliesTo($user) ? DriverChecklist::summary($user) : null,
-            'upNext' => null,
-            'needsYouCount' => 0,
+            'verification' => $verification,
+            'upNext' => $this->upNext($request, $candidates, collect(), $standing, $verification ?? []),
+            'needsYouCount' => count(array_filter($candidates, fn (HomeCandidate $candidate): bool => $candidate->card->needsYou())),
             'expiredRun' => null,
             'nextRun' => null,
             'notices' => [],
@@ -645,7 +649,7 @@ final readonly class DriverHome
                 'next' => $verification['actionItem']['key'] ?? null,
                 'actionItem' => $verification['actionItem'] ?? null,
                 'groups' => $verification['groups'] ?? [],
-                'trip' => $this->awaitingTrip($commutes),
+                'trip' => $this->awaitingTrip($commutes) ?? $this->draftTrip($commutes),
             ]],
             DriverCardReason::VerificationChecking => ['checking' => [
                 'expectedHours' => DriverChecklist::EXPECTED_HOURS,
@@ -769,6 +773,29 @@ final readonly class DriverHome
             'commuteId' => (string) $offer->id,
             ...JourneyCard::route($offer),
             'startDate' => $offer->schedule?->start_date?->toDateString(),
+            'draft' => false,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, CommuteOffer>  $commutes
+     * @return array<string, mixed>|null
+     */
+    private function draftTrip(Collection $commutes): ?array
+    {
+        $draft = $commutes->first(fn (CommuteOffer $commute): bool => $commute->status === CommuteOfferStatus::Draft && ! $commute->isReturn());
+
+        if ($draft === null) {
+            return null;
+        }
+
+        $offer = CommuteOffer::query()->with(['locations', 'schedule'])->findOrFail($draft->id);
+
+        return [
+            'commuteId' => (string) $offer->id,
+            ...JourneyCard::route($offer),
+            'startDate' => null,
+            'draft' => true,
         ];
     }
 

@@ -129,7 +129,7 @@ it('tells a suspended driver to contact support', function () {
 /**
  * 🔴 F2-1: the application and the car are drafts in any order, so none of these asks for a
  * verified identity any more — none answers VERIFICATION_REQUIRED. Approval is where the ID and the
- * selfie must be approved (F2-2), and publishing a commute keeps its own gate.
+ * selfie must be approved (F2-2), and publishing before that only saves the commute as awaiting verification.
  */
 it('lets an unverified identity reach every application and vehicle route', function (string $method, string $uri) {
     completeBasicProfile($this->token);
@@ -145,10 +145,10 @@ it('lets an unverified identity reach every application and vehicle route', func
     ['POST', '/api/v1/driver/vehicles'],
 ]);
 
-it('still blocks publishing a commute behind a verified identity', function () {
+it('still blocks copying a commute behind a verified identity', function () {
     completeBasicProfile($this->token);
 
-    $this->withToken($this->token)->postJson('/api/v1/commutes/01JABCDEFGHJKMNPQRSTVWXYZ0/publish')
+    $this->withToken($this->token)->postJson('/api/v1/commutes/01JABCDEFGHJKMNPQRSTVWXYZ0/duplicate')
         ->assertStatus(403)
         ->assertJsonPath('error.code', 'VERIFICATION_REQUIRED');
 });

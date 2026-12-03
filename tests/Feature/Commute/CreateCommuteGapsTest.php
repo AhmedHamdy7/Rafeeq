@@ -63,7 +63,7 @@ beforeEach(function () {
     Storage::fake('documents');
 });
 
-it('lets a driver who has not started verification save a whole draft and gates only publish', function () {
+it('lets a driver who has not started verification save a trip, and Home then asks for verification', function () {
     $token = unverifiedDriver();
 
     $draft = minimalCommute($token)->assertStatus(201);
@@ -103,9 +103,20 @@ it('lets a driver who has not started verification save a whole draft and gates 
         ->and($price['tier'])->toBeNull()
         ->and($price['approvedSeats'])->toBeNull();
 
+    test()->withToken($token)->getJson('/api/v1/driver/home')
+        ->assertOk()
+        ->assertJsonPath('data.upNext.homeCard.card.reason', 'verification_unfinished')
+        ->assertJsonPath('data.upNext.details.verification.trip.commuteId', $id)
+        ->assertJsonPath('data.upNext.details.verification.trip.draft', true);
+
     test()->withToken($token)->postJson("/api/v1/commutes/{$id}/publish")
-        ->assertStatus(403)
-        ->assertJsonPath('error.code', 'VERIFICATION_REQUIRED');
+        ->assertOk()
+        ->assertJsonPath('data.status', 'AWAITING_VERIFICATION');
+
+    test()->withToken($token)->getJson('/api/v1/driver/home')
+        ->assertOk()
+        ->assertJsonPath('data.upNext.homeCard.card.reason', 'verification_unfinished')
+        ->assertJsonPath('data.upNext.details.verification.trip.draft', false);
 });
 
 it('refuses a draft from an account without the driver capability', function () {
@@ -747,4 +758,14 @@ it('takes HH:MM times on the schedule as well as HH:MM:SS', function () {
 
     expect(collect($weekdays)->firstWhere('weekdayBit', 2)['promisedArrivalTime'])->toBe('12:00:00')
         ->and(collect($weekdays)->firstWhere('weekdayBit', 8)['promisedArrivalTime'])->toBe('10:30:00');
+});
+
+it('asks a new driver with no trip yet to get verified on Home', function () {
+    $token = unverifiedDriver('01223334466');
+
+    test()->withToken($token)->getJson('/api/v1/driver/home')
+        ->assertOk()
+        ->assertJsonPath('data.upNext.homeCard.card.reason', 'verification_unfinished')
+        ->assertJsonPath('data.upNext.details.verification.trip', null)
+        ->assertJsonPath('data.needsYouCount', 1);
 });

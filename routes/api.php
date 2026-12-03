@@ -446,6 +446,8 @@ Route::prefix('v1')->group(function (): void {
             Route::put('{commute}/route', [CommuteController::class, 'saveRoute']);
             Route::put('{commute}/schedule', [CommuteController::class, 'saveSchedule']);
 
+            Route::post('{commute}/publish', [CommuteController::class, 'publish']);
+
             Route::get('{commute}/route-preview', [CommuteController::class, 'routePreview']);
 
             /*
@@ -473,7 +475,6 @@ Route::prefix('v1')->group(function (): void {
             Route::get('{commute}/pause-preview', [CommuteController::class, 'pausePreview']);
             Route::get('{commute}/delete-preview', [CommuteController::class, 'deletePreview']);
 
-            Route::post('{commute}/publish', [CommuteController::class, 'publish']);
             Route::post('{commute}/pause', [CommuteController::class, 'pause']);
             Route::post('{commute}/resume', [CommuteController::class, 'resume']);
 

@@ -386,7 +386,7 @@ it('answers 404 for another driver commute', function () {
     expect(CommuteOffer::findOrFail($mine)->status)->toBe(CommuteOfferStatus::Draft);
 });
 
-it('requires a verified identity to publish or run a commute', function (string $method, string $uri) {
+it('requires a verified identity to copy a commute', function (string $method, string $uri) {
     fakeOtpSender();
     $token = signIn(phone: '01223334455', devicePublicId: 'unverified')['session']['accessToken'];
     completeBasicProfile($token);
@@ -395,7 +395,6 @@ it('requires a verified identity to publish or run a commute', function (string 
         ->assertStatus(403)
         ->assertJsonPath('error.code', 'VERIFICATION_REQUIRED');
 })->with([
-    ['POST', '/api/v1/commutes/01JABCDEFGHJKMNPQRSTVWXYZ0/publish'],
     ['POST', '/api/v1/commutes/01JABCDEFGHJKMNPQRSTVWXYZ0/duplicate'],
 ]);
 

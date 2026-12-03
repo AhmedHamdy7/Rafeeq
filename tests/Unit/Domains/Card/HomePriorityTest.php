@@ -104,7 +104,8 @@ it('picks the driver Home card in the D-01 order', function (array $present, ?st
         ->and($pick?->label)->toBe($label);
 })->with([
     'H1 no trip' => [[], null, null],
-    'H2 setup unfinished' => [['setup_unfinished', 'verification_unfinished'], 'setup', 'needs_you'],
+    'H2 setup unfinished' => [['setup_unfinished'], 'setup', 'needs_you'],
+    'H3 verification unfinished beats the unfinished setup' => [['setup_unfinished', 'verification_unfinished'], 'verify', 'needs_you'],
     'H3 verification unfinished' => [['verification_unfinished', 'verification_checking'], 'verify', 'needs_you'],
     'H4 checking' => [['verification_checking', 'open_no_request'], 'checking', 'waiting'],
     'H5 retake beats the fee due' => [['photo_retake', 'fee_due', 'paper_ending', 'next'], 'retake', 'needs_you'],

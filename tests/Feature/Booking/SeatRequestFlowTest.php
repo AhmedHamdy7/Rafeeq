@@ -522,8 +522,9 @@ it('still refuses an unverified identity the driver surface', function () {
     completeBasicProfile($unverified);
 
     // The application itself is open in any order since F2-1 (the five items are checked on
-    // submit), so the gate that still stands is publishing a commute.
-    test()->withToken($unverified)->postJson('/api/v1/commutes/01JABCDEFGHJKMNPQRSTVWXYZ0/publish')
+    // submit), and publishing only saves a commute as awaiting verification, so the gate that
+    // still stands is copying or running one.
+    test()->withToken($unverified)->postJson('/api/v1/commutes/01JABCDEFGHJKMNPQRSTVWXYZ0/duplicate')
         ->assertStatus(403)
         ->assertJsonPath('error.code', 'VERIFICATION_REQUIRED');
 });
