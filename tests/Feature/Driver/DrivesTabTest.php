@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Commute\Enums\CommuteIntake;
+use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Enums\CommuteOperation;
 use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Driver\Models\Vehicle;
@@ -92,6 +93,15 @@ it('labels a trip pausing before its date and paused after, and shows an unfinis
     $this->travelTo(CarbonImmutable::parse('2026-12-10 04:00:00', 'Africa/Cairo'));
 
     expect(collect(drivesTab($this->driverToken)['trips']['items'])->keyBy('commuteId')[$this->commuteIds[0]]['status'])->toBe('open');
+});
+
+it('labels a trip still waiting for the driver to be verified as waiting, not open', function () {
+    CommuteOffer::query()->whereKey($this->commuteIds[0])->update(['status' => CommuteOfferStatus::AwaitingVerification->value]);
+
+    $byId = collect(drivesTab($this->driverToken)['trips']['items'])->keyBy('commuteId');
+
+    expect($byId[$this->commuteIds[0]]['status'])->toBe('waiting')
+        ->and($byId[$this->commuteIds[1]]['status'])->toBe('open');
 });
 
 it('answers 304 to a repeat and a new body after a change', function () {

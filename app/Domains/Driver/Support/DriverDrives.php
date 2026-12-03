@@ -361,6 +361,10 @@ final class DriverDrives
 
     public static function tripStatus(CommuteOffer $commute): string
     {
+        if ($commute->status === CommuteOfferStatus::AwaitingVerification) {
+            return 'waiting';
+        }
+
         if ($commute->operation === CommuteOperation::Paused) {
             return 'paused';
         }
