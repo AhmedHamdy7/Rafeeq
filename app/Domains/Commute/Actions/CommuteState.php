@@ -40,7 +40,7 @@ final class CommuteState
 
     public static function assertEditable(CommuteOffer $offer): void
     {
-        if (! self::isEditable($offer)) {
+        if (! self::isEditable($offer) && $offer->status !== CommuteOfferStatus::AwaitingVerification) {
             throw DomainException::of(ErrorCode::CommuteNotEditable);
         }
     }

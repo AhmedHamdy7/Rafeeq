@@ -144,6 +144,18 @@ it('lets a driver whose trip waits for verification change its seats and rules, 
     test()->withToken($token)->deleteJson("/api/v1/commutes/{$id}")->assertSuccessful();
 });
 
+it('saves new days and times straight away on a trip waiting for verification, and keeps it waiting', function () {
+    $token = unverifiedDriver('01223334499');
+    $id = minimalCommute($token)->assertStatus(201)->json('data.id');
+    CommuteOffer::query()->whereKey($id)->update(['status' => CommuteOfferStatus::AwaitingVerification->value]);
+
+    arrivalSchedule($token, $id, ['daysMask' => 6, 'promisedArrivalTime' => '10:00:00'])->assertOk();
+
+    $offer = CommuteOffer::query()->with('schedule')->findOrFail($id);
+    expect($offer->status)->toBe(CommuteOfferStatus::AwaitingVerification)
+        ->and($offer->schedule->days_mask)->toBe(6);
+});
+
 it('refuses a draft from an account without the driver capability', function () {
     fakeOtpSender();
     $token = signIn(phone: '01223334466', devicePublicId: 'passenger-only')['session']['accessToken'];
