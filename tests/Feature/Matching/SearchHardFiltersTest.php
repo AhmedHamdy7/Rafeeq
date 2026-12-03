@@ -272,6 +272,7 @@ it('never reveals the commute route polyline in a search result', function () {
 it('rate limits searching, as an unbounded search endpoint spends provider money', function () {
     $token = passenger('01112223344');
 
+    config(['rafeeq.matching.searches_per_user_per_minute' => 3]);
     $limit = (int) config('rafeeq.matching.searches_per_user_per_minute');
 
     foreach (range(1, $limit) as $ignored) {
