@@ -130,6 +130,20 @@ it('lets a driver who is not verified yet preview deleting a trip and delete it'
     test()->withToken($token)->deleteJson("/api/v1/commutes/{$id}")->assertSuccessful();
 });
 
+it('lets a driver whose trip waits for verification change its seats and rules, and delete it', function () {
+    $token = unverifiedDriver('01223334488');
+    $id = minimalCommute($token)->assertStatus(201)->json('data.id');
+    CommuteOffer::query()->whereKey($id)->update(['status' => CommuteOfferStatus::AwaitingVerification->value]);
+
+    test()->withToken($token)->patchJson("/api/v1/commutes/{$id}", ['seatsTotal' => 2, 'allowsCustomPickup' => false])
+        ->assertOk()
+        ->assertJsonPath('data.seatsTotal', 2)
+        ->assertJsonPath('data.allowsCustomPickup', false);
+
+    test()->withToken($token)->getJson("/api/v1/commutes/{$id}/delete-preview")->assertOk();
+    test()->withToken($token)->deleteJson("/api/v1/commutes/{$id}")->assertSuccessful();
+});
+
 it('refuses a draft from an account without the driver capability', function () {
     fakeOtpSender();
     $token = signIn(phone: '01223334466', devicePublicId: 'passenger-only')['session']['accessToken'];

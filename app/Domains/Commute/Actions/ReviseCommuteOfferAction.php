@@ -73,7 +73,7 @@ final readonly class ReviseCommuteOfferAction
             }
         }
 
-        if (! CommuteState::isEditable($offer) && array_key_exists('seatsTotal', $attributes)) {
+        if (! CommuteState::isEditable($offer) && array_key_exists('seatsTotal', $attributes) && $vehicle !== null) {
             $this->assertSeatsFit($offer, $vehicle, (int) $attributes['seatsTotal']);
         }
 

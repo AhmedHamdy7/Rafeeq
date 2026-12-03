@@ -557,7 +557,7 @@ final class CommuteController extends Controller
 
     private function assertVerifiedUnlessDraft(Request $request, CommuteOffer $offer): void
     {
-        if (CommuteState::isEditable($offer)) {
+        if (CommuteState::isEditable($offer) || $offer->status === CommuteOfferStatus::AwaitingVerification) {
             return;
         }
 
