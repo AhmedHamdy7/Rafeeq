@@ -76,7 +76,7 @@ it('sends road demand with its rider count under the next drive', function () {
     $upNext = m1Fields($this->driverToken, '/api/v1/driver/home')['upNext'];
 
     expect($upNext['homeCard']['card']['reason'])->toBeIn(['drive_next', 'drive_today'])
-        ->and($upNext['details']['roadDemand'])->toHaveKeys(['extraDays', 'wayBack', 'times', 'demandCount'])
+        ->and($upNext['details']['roadDemand'])->toHaveKeys(['commuteId', 'extraDays', 'wayBack', 'times', 'demandCount'])
         ->and($upNext['details']['roadDemand']['demandCount'])->toBe(0);
 });
 

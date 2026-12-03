@@ -50,7 +50,7 @@ final class RoadDemand
     }
 
     /**
-     * @return array{extraDays: list<array{weekday: string, riders: int}>, wayBack: array{riders: int, wantedLeaveLocal: string|null, yourLeaveLocal: string|null, seatsFree: int|null}|null, times: list<array{arriveByLocal: string, riders: int}>, demandCount: int}
+     * @return array{commuteId: string, extraDays: list<array{weekday: string, riders: int}>, wayBack: array{riders: int, wantedLeaveLocal: string|null, yourLeaveLocal: string|null, seatsFree: int|null}|null, times: list<array{arriveByLocal: string, riders: int}>, demandCount: int}
      */
     public static function for(CommuteOffer $offer): array
     {
@@ -83,6 +83,7 @@ final class RoadDemand
         $wanted = $clusters->filter(fn (DemandTrip $trip): bool => $trip->way_back_leave !== null)->sortByDesc('way_back_riders')->first()?->way_back_leave;
 
         return [
+            'commuteId' => (string) $offer->id,
             'extraDays' => $extra,
             'wayBack' => $wayBackRiders === 0 ? null : [
                 'riders' => $wayBackRiders,
