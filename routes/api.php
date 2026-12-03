@@ -440,6 +440,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('{commute}', [CommuteController::class, 'show']);
             Route::patch('{commute}', [CommuteController::class, 'update']);
             Route::delete('{commute}', [CommuteController::class, 'destroy']);
+            Route::get('{commute}/delete-preview', [CommuteController::class, 'deletePreview']);
 
             // PUT, not PATCH: each is replaced as a whole, because half a route
             // or half a schedule can describe a journey that makes no sense.
@@ -473,7 +474,6 @@ Route::prefix('v1')->group(function (): void {
             Route::get('{commute}/days/{date}/cancel-preview', [CommuteDayController::class, 'cancelPreview']);
             Route::post('{commute}/days/{date}/cancel', [CommuteDayController::class, 'cancel']);
             Route::get('{commute}/pause-preview', [CommuteController::class, 'pausePreview']);
-            Route::get('{commute}/delete-preview', [CommuteController::class, 'deletePreview']);
 
             Route::post('{commute}/pause', [CommuteController::class, 'pause']);
             Route::post('{commute}/resume', [CommuteController::class, 'resume']);

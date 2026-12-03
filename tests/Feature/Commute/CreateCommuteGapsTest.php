@@ -119,6 +119,17 @@ it('lets a driver who has not started verification save a trip, and Home then as
         ->assertJsonPath('data.upNext.details.verification.trip.draft', false);
 });
 
+it('lets a driver who is not verified yet preview deleting a trip and delete it', function () {
+    $token = unverifiedDriver('01223334477');
+    $id = minimalCommute($token)->assertStatus(201)->json('data.id');
+
+    test()->withToken($token)->getJson("/api/v1/commutes/{$id}/delete-preview")
+        ->assertOk()
+        ->assertJsonPath('data.riders', []);
+
+    test()->withToken($token)->deleteJson("/api/v1/commutes/{$id}")->assertSuccessful();
+});
+
 it('refuses a draft from an account without the driver capability', function () {
     fakeOtpSender();
     $token = signIn(phone: '01223334466', devicePublicId: 'passenger-only')['session']['accessToken'];
