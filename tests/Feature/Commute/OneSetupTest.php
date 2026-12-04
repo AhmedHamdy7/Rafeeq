@@ -178,6 +178,36 @@ it('gives a trip saved before the car the approved car on verification, seats ca
         ->and(ScheduledTrip::query()->where('commute_offer_id', $going)->exists())->toBeTrue();
 });
 
+it('makes the way back of a trip saved before the car wait for verification too, and opens both', function () {
+    $token = readyDriverApplicant();
+    completeDriverApplication($token);
+    setupAs($token)->postJson('/api/v1/driver/application/submit')->assertOk();
+
+    $going = setupAs($token)->postJson('/api/v1/commutes', [])->assertStatus(201)->json('data.id');
+    saveRoute($token, $going)->assertOk();
+    setupAs($token)->patchJson("/api/v1/commutes/{$going}", ['daysMask' => 62, 'seatsTotal' => 3, 'going' => ['arriveByLocal' => '08:00'], 'return' => ['enabled' => true, 'leaveAtLocal' => '17:10']])->assertOk();
+    CommuteOffer::query()->whereKey($going)->update(['vehicle_id' => null]);
+    CommuteOffer::query()->where('return_of_commute_id', $going)->update(['vehicle_id' => null]);
+
+    setupAs($token)->postJson("/api/v1/commutes/{$going}/publish")->assertOk()->assertJsonPath('data.status', 'AWAITING_VERIFICATION');
+
+    $return = CommuteOffer::query()->where('return_of_commute_id', $going)->sole();
+
+    expect($return->status)->toBe(CommuteOfferStatus::AwaitingVerification);
+
+    $profile = DriverProfile::query()->where('status', DriverProfileStatus::PendingReview->value)->sole();
+    $reviewer = AdminUser::factory()->create();
+
+    foreach ($profile->vehicles()->get() as $vehicle) {
+        app(ReviewVehicleAction::class)->execute($vehicle, $reviewer, 3, VehicleTier::Standard, true);
+    }
+
+    app(ReviewDriverApplicationAction::class)->approve($profile->refresh(), $reviewer);
+
+    expect(CommuteOffer::query()->findOrFail($going)->status)->toBe(CommuteOfferStatus::Active)
+        ->and($return->refresh()->status)->toBe(CommuteOfferStatus::Active);
+});
+
 it('has no separate call for the way back any more', function () {
     $token = approvedDriver();
     $going = draftWithRoute($token, Vehicle::sole()->id);

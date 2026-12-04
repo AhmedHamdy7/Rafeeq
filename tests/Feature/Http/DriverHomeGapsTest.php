@@ -493,3 +493,16 @@ it('carries the unread notification count the inbox reports', function () {
     expect(driverHome()['unreadNotifications'])->toBe($inbox)
         ->and($inbox)->toBeGreaterThan(0);
 });
+
+it('does not ask to finish a trip whose way back was left as a draft', function () {
+    $going = CommuteOffer::query()->findOrFail($this->commuteId);
+    $return = $going->replicate();
+    $return->forceFill([
+        'status' => 'draft',
+        'direction' => 'return',
+        'return_of_commute_id' => $going->id,
+        'published_at' => null,
+    ])->save();
+
+    expect(driverHome()['upNext']['homeCard']['card']['reason'] ?? null)->not->toBe('setup_unfinished');
+});

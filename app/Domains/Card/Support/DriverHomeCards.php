@@ -80,7 +80,7 @@ final class DriverHomeCards
 
         foreach ($commutes as $commute) {
             $reason = match (true) {
-                $commute->status === CommuteOfferStatus::Draft => DriverCardReason::SetupUnfinished,
+                $commute->status === CommuteOfferStatus::Draft && $commute->return_of_commute_id === null => DriverCardReason::SetupUnfinished,
                 $commute->status === CommuteOfferStatus::Active && $commute->operation === CommuteOperation::Paused => DriverCardReason::TripPaused,
                 $commute->status === CommuteOfferStatus::Active && $commute->intake === CommuteIntake::PausedForPause => DriverCardReason::TripPausing,
                 default => null,

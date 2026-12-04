@@ -52,9 +52,10 @@ final readonly class PublishCommuteOfferAction
     public function execute(CommuteOffer $offer): CommuteOffer
     {
         $offer->load(['locations', 'schedule', 'vehicle', 'driverProfile']);
-        $linked = $this->linkedReturnToPublish($offer);
+        $awaiting = self::awaitsVerification($offer->driverProfile);
+        $linked = $this->linkedReturnToPublish($offer, $awaiting);
 
-        if (self::awaitsVerification($offer->driverProfile)) {
+        if ($awaiting) {
             return DB::transaction(function () use ($offer, $linked): CommuteOffer {
                 $this->awaitVerification($offer);
 
@@ -88,7 +89,7 @@ final readonly class PublishCommuteOfferAction
         return in_array($profile?->status, [DriverProfileStatus::Draft, DriverProfileStatus::PendingReview], true);
     }
 
-    private function linkedReturnToPublish(CommuteOffer $offer): ?CommuteOffer
+    private function linkedReturnToPublish(CommuteOffer $offer, bool $awaiting): ?CommuteOffer
     {
         $linked = $offer->isReturn() ? null : $offer->returnCommute()->first();
 
@@ -98,7 +99,13 @@ final readonly class PublishCommuteOfferAction
 
         $linked->load(['locations', 'schedule', 'vehicle', 'driverProfile']);
 
-        return CommuteChecklist::missingFor($linked) === [] ? $linked : null;
+        $missing = CommuteChecklist::missingFor($linked);
+
+        if ($awaiting) {
+            $missing = array_values(array_diff($missing, ['vehicle']));
+        }
+
+        return $missing === [] ? $linked : null;
     }
 
     private function prepare(CommuteOffer $offer): Route
