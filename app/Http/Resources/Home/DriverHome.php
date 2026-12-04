@@ -11,6 +11,7 @@ use App\Domains\Booking\Models\SeatRequest;
 use App\Domains\Booking\Models\WaitlistEntry;
 use App\Domains\Booking\Support\WaitlistEligibility;
 use App\Domains\Card\Enums\DriverCardReason;
+use App\Domains\Card\Enums\PassengerCardReason;
 use App\Domains\Card\Support\DriveCardState;
 use App\Domains\Card\Support\DriverHomeCards;
 use App\Domains\Card\Support\HomePriority;
@@ -80,6 +81,19 @@ final readonly class DriverHome
 
     private const int REQUEST_ROWS_TTL_SECONDS = 60;
 
+    private const int NEEDS_YOU_SHOWN = 2;
+
+    private const array NEEDS_YOU = [
+        DriverCardReason::PaperExpired,
+        DriverCardReason::FeeOverdue,
+        DriverCardReason::RequestNew,
+        DriverCardReason::PhotoRetake,
+        DriverCardReason::FeeDue,
+        DriverCardReason::PaperEnding,
+    ];
+
+    private const array CANT_COME_CODES = [null, 'passenger_cancelled', 'absence_planned', 'declared_away'];
+
     private const array LIVE = [ScheduledTripStatus::Preparing, ScheduledTripStatus::EnRoute, ScheduledTripStatus::InProgress];
 
     public function __construct(
@@ -105,7 +119,7 @@ final readonly class DriverHome
             ->where('driver_profile_id', $userId)
             ->where('status', '!=', CommuteOfferStatus::Archived->value)
             ->orderBy('id')
-            ->get(['id', 'status', 'direction', 'return_of_commute_id', 'intake', 'operation', 'operation_reason', 'paused_from']);
+            ->get(['id', 'status', 'direction', 'return_of_commute_id', 'intake', 'operation', 'operation_reason', 'paused_from', 'paused_at']);
         $ids = $commutes->pluck('id')->map(fn ($id): string => (string) $id)->all();
 
         $verification = DriverChecklist::cachedSummary($user, $profile);
@@ -127,6 +141,8 @@ final readonly class DriverHome
             'verification' => $verification,
             'upNext' => $this->upNext($request, $candidates, $commutes, $standing, $verification, $nextRun),
             'needsYouCount' => count(array_filter($candidates, fn (HomeCandidate $candidate): bool => $candidate->card->needsYou())),
+            'drive' => $this->drive($candidates, $commutes, $nextRun),
+            'needsYou' => $this->needsYou($request, $candidates, $pending, $commutes, $standing, $verification, $nextRun),
             'expiredRun' => $this->expiredRun($trips),
             'nextRun' => $nextRun,
             'notices' => $this->notices($request, $ids),
@@ -188,6 +204,8 @@ final readonly class DriverHome
             'verification' => $verification,
             'upNext' => $this->upNext($request, $candidates, collect(), $standing, $verification ?? []),
             'needsYouCount' => count(array_filter($candidates, fn (HomeCandidate $candidate): bool => $candidate->card->needsYou())),
+            'drive' => null,
+            'needsYou' => $this->needsYou($request, $candidates, ['count' => 0, 'items' => []], collect(), $standing, $verification ?? [], null),
             'expiredRun' => null,
             'nextRun' => null,
             'notices' => [],
@@ -344,7 +362,7 @@ final readonly class DriverHome
         $confirmed = $trip->bookings->filter(fn (Booking $booking): bool => in_array($booking->status, [BookingStatus::Pending, BookingStatus::Confirmed], true))->values();
         $date = $trip->trip_date->toDateString();
         $cantCome = $trip->bookings->filter(fn (Booking $booking): bool => $booking->status === BookingStatus::CancelledByPassenger
-            && $booking->cancelled_at?->setTimezone('Africa/Cairo')->toDateString() === $date)->values();
+            && in_array($booking->cancel_code, self::CANT_COME_CODES, true))->values();
         $people = PersonSnapshot::many($confirmed->concat($cantCome)->pluck('passenger_user_id')->map(fn ($id): string => (string) $id));
 
         return [
@@ -640,8 +658,120 @@ final readonly class DriverHome
             return null;
         }
 
-        $reason = $pick->homeCard->card->reason;
-        $details = match ($reason) {
+        $details = $this->details($request, $pick->homeCard->card->reason, $commutes, $standing, $verification, $nextRun);
+
+        return $pick->toArray(['details' => $details === [] ? null : $details]);
+    }
+
+    /**
+     * @param  list<HomeCandidate>  $candidates
+     * @param  Collection<int, CommuteOffer>  $commutes
+     * @param  array<string, mixed>|null  $nextRun
+     * @return array<string, mixed>|null
+     */
+    private function drive(array $candidates, Collection $commutes, ?array $nextRun): ?array
+    {
+        $live = collect($candidates)->first(fn (HomeCandidate $candidate): bool => in_array($candidate->card->reason, [DriverCardReason::DriveLive, DriverCardReason::DriveToday], true));
+
+        if ($live === null && ($stopped = $commutes->first(fn (CommuteOffer $commute): bool => $commute->status === CommuteOfferStatus::Active && $commute->operation === CommuteOperation::Stopped)) !== null) {
+            $stopped->loadMissing('locations');
+
+            return [
+                'label' => HomePriority::LABEL_STOPPED,
+                'reason' => 'trip_stopped',
+                'commuteId' => (string) $stopped->id,
+                'tripId' => null,
+                'destinationLabel' => JourneyCard::route($stopped)['destinationLabel'],
+                'card' => null,
+                'stopped' => [
+                    'reason' => $stopped->operation_reason?->value,
+                    'sinceLocal' => $stopped->paused_at?->setTimezone('Africa/Cairo')->toDateString(),
+                    ...JourneyCard::route($stopped),
+                ],
+            ];
+        }
+
+        $drives = [DriverCardReason::DriveLive, DriverCardReason::DriveToday, DriverCardReason::DriveNext, DriverCardReason::TripPausing, DriverCardReason::TripPaused, DriverCardReason::VerificationChecking, DriverCardReason::OpenNoRequest];
+        $pick = collect($candidates)
+            ->filter(fn (HomeCandidate $candidate): bool => in_array($candidate->card->reason, $drives, true))
+            ->sortBy(fn (HomeCandidate $candidate): int => $candidate->card->priority)
+            ->first();
+
+        if ($pick === null) {
+            return null;
+        }
+
+        $isRun = in_array($pick->card->reason, [DriverCardReason::DriveLive, DriverCardReason::DriveToday, DriverCardReason::DriveNext], true);
+        $commute = $isRun ? null : $commutes->first(fn (CommuteOffer $commute): bool => (string) $commute->id === $pick->id);
+        $commute?->loadMissing('locations');
+
+        return [
+            'label' => HomePriority::driverLabel($pick->card->reason),
+            'reason' => $pick->card->reason->value,
+            'commuteId' => $isRun ? ($nextRun['commuteId'] ?? null) : $pick->id,
+            'tripId' => $isRun ? ($nextRun['tripId'] ?? null) : null,
+            'destinationLabel' => $isRun ? ($nextRun['destinationLabel'] ?? null) : ($commute === null ? null : JourneyCard::route($commute)['destinationLabel']),
+            'card' => $pick->card->toArray(),
+            'stopped' => null,
+        ];
+    }
+
+    /**
+     * @param  list<HomeCandidate>  $candidates
+     * @param  array{count: int, items: array<int, array<string, mixed>>}  $pending
+     * @param  Collection<int, CommuteOffer>  $commutes
+     * @param  array<string, mixed>  $verification
+     * @param  array<string, mixed>|null  $nextRun
+     * @return array{count: int, items: list<array<string, mixed>>}
+     */
+    private function needsYou(Request $request, array $candidates, array $pending, Collection $commutes, DebtStanding $standing, array $verification, ?array $nextRun): array
+    {
+        $account = collect($candidates)
+            ->filter(fn (HomeCandidate $candidate): bool => $candidate->kind === 'account' && in_array($candidate->card->reason, self::NEEDS_YOU, true))
+            ->map(fn (HomeCandidate $candidate): array => [
+                'rank' => array_search($candidate->card->reason, self::NEEDS_YOU, true),
+                'item' => [
+                    'kind' => 'account',
+                    'reason' => $candidate->card->reason->value,
+                    'id' => $candidate->id,
+                    'commuteId' => null,
+                    'destinationLabel' => null,
+                    'details' => $this->details($request, $candidate->card->reason, $commutes, $standing, $verification, $nextRun) ?: null,
+                ],
+            ]);
+        $requestRank = array_search(DriverCardReason::RequestNew, self::NEEDS_YOU, true);
+        $requests = collect($pending['items'])->map(fn (array $row): array => [
+            'rank' => $requestRank,
+            'item' => [
+                'kind' => 'seat_request',
+                'reason' => DriverCardReason::RequestNew->value,
+                'id' => (string) $row['id'],
+                'commuteId' => isset($row['commuteId']) ? (string) $row['commuteId'] : null,
+                'destinationLabel' => $row['destinationLabel'] ?? null,
+                'details' => ['request' => $row],
+            ],
+        ]);
+
+        return [
+            'count' => $account->count() + (int) $pending['count'],
+            'items' => $account->concat($requests)
+                ->sortBy('rank', SORT_NUMERIC)
+                ->take(self::NEEDS_YOU_SHOWN)
+                ->pluck('item')
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, CommuteOffer>  $commutes
+     * @param  array<string, mixed>  $verification
+     * @param  array<string, mixed>|null  $nextRun
+     * @return array<string, mixed>
+     */
+    private function details(Request $request, DriverCardReason|PassengerCardReason $reason, Collection $commutes, DebtStanding $standing, array $verification, ?array $nextRun): array
+    {
+        return match ($reason) {
             DriverCardReason::SetupUnfinished => ['draft' => $this->draftCard((string) $request->user()->id, $commutes)],
             DriverCardReason::VerificationUnfinished, DriverCardReason::PhotoRetake => ['verification' => [
                 'done' => (int) ($verification['completed'] ?? 0),
@@ -673,8 +803,6 @@ final readonly class DriverHome
             DriverCardReason::OpenNoRequest => ['roadDemand' => ($open = $commutes->first(fn (CommuteOffer $commute): bool => $commute->takesRequests())) === null ? null : RoadDemand::for(CommuteOffer::query()->with('locations')->findOrFail($open->id))],
             default => [],
         };
-
-        return $pick->toArray(['details' => $details === [] ? null : $details]);
     }
 
     /**

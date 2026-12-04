@@ -27,6 +27,7 @@ final class CardPriority
         return match ($reason) {
             DriverCardReason::DriveLive => 10,
             DriverCardReason::DriveToday => 12,
+            DriverCardReason::PaperExpired => 19,
             DriverCardReason::FeeOverdue => 20,
             DriverCardReason::RequestNew => 21,
             DriverCardReason::PhotoRetake => 22,
@@ -35,7 +36,6 @@ final class CardPriority
             DriverCardReason::VerificationUnfinished => 25,
             DriverCardReason::SetupUnfinished => 26,
             DriverCardReason::TripPausing => 27,
-            DriverCardReason::PaperExpired => 28,
             DriverCardReason::DriveNext => 30,
             DriverCardReason::VerificationChecking => 40,
             DriverCardReason::OpenNoRequest => 41,

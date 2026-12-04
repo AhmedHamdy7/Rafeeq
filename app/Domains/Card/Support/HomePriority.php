@@ -23,6 +23,8 @@ final class HomePriority
 
     public const string LABEL_PAUSED = 'paused';
 
+    public const string LABEL_STOPPED = 'stopped';
+
     /**
      * @param  list<HomeCandidate>  $candidates
      */
