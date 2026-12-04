@@ -3,7 +3,9 @@
 use App\Domains\Admin\Models\AdminUser;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
+use App\Domains\Commute\Enums\CommuteRuleKey;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Commute\Models\CommuteRule;
 use App\Domains\Commute\Models\ScheduledTrip;
 use App\Domains\Driver\Actions\ReviewDriverApplicationAction;
 use App\Domains\Driver\Actions\ReviewVehicleAction;
@@ -176,6 +178,35 @@ it('gives a trip saved before the car the approved car on verification, seats ca
         ->and($offer->vehicle_id)->toBe(Vehicle::sole()->id)
         ->and($offer->seats_total)->toBe(3)
         ->and(ScheduledTrip::query()->where('commute_offer_id', $going)->exists())->toBeTrue();
+});
+
+it('turns AC off on a trip saved before a car with no AC, and opens it on verification', function () {
+    $token = readyDriverApplicant();
+    completeDriverApplication($token);
+    setupAs($token)->postJson('/api/v1/driver/application/submit')->assertOk();
+
+    $going = setupAs($token)->postJson('/api/v1/commutes', [])->assertStatus(201)->json('data.id');
+    saveRoute($token, $going)->assertOk();
+    setupAs($token)->patchJson("/api/v1/commutes/{$going}", ['daysMask' => 62, 'seatsTotal' => 3, 'going' => ['arriveByLocal' => '08:00']])->assertOk();
+    CommuteOffer::query()->whereKey($going)->update(['vehicle_id' => null]);
+    CommuteRule::query()->updateOrCreate(['commute_offer_id' => $going, 'rule_key' => CommuteRuleKey::Ac->value], ['rule_value' => true]);
+    setupAs($token)->postJson("/api/v1/commutes/{$going}/publish")->assertOk()->assertJsonPath('data.status', 'AWAITING_VERIFICATION');
+
+    $profile = DriverProfile::query()->where('status', DriverProfileStatus::PendingReview->value)->sole();
+    $reviewer = AdminUser::factory()->create();
+
+    foreach ($profile->vehicles()->get() as $vehicle) {
+        app(ReviewVehicleAction::class)->execute($vehicle, $reviewer, 3, VehicleTier::Standard, false);
+    }
+
+    app(ReviewDriverApplicationAction::class)->approve($profile->refresh(), $reviewer);
+
+    $offer = CommuteOffer::query()->findOrFail($going);
+
+    expect($offer->status)->toBe(CommuteOfferStatus::Active)
+        ->and($offer->vehicle_id)->toBe(Vehicle::sole()->id)
+        ->and($offer->runsAc())->toBeFalse()
+        ->and($offer->rules()->where('rule_key', CommuteRuleKey::Ac->value)->where('rule_value', true)->exists())->toBeFalse();
 });
 
 it('makes the way back of a trip saved before the car wait for verification too, and opens both', function () {

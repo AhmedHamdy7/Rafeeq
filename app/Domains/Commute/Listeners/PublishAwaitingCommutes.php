@@ -6,6 +6,7 @@ use App\Domains\Commute\Actions\PublishCommuteOfferAction;
 use App\Domains\Commute\Enums\CommuteDirection;
 use App\Domains\Commute\Enums\CommuteOfferStatus;
 use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Commute\Support\CommuteGuards;
 use App\Domains\Driver\Enums\VehicleVerificationStatus;
 use App\Domains\Driver\Events\DriverVerified;
 use App\Domains\Driver\Models\Vehicle;
@@ -40,7 +41,8 @@ final class PublishAwaitingCommutes implements ShouldQueue
 
             try {
                 $this->attachApprovedCar($offer);
-                $this->publish->execute($offer);
+                CommuteGuards::clearAcOnOffer($offer, $offer->vehicle()->first());
+                $this->publish->execute($offer->refresh());
             } catch (DomainException $e) {
                 Log::info('An awaiting trip could not go live on verification.', [
                     'commute_offer_id' => $offer->id,

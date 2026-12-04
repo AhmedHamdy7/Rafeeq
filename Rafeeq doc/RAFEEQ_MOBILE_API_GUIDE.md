@@ -2435,7 +2435,7 @@ linked Return too** when it is complete (D-05). Re-checks driver and vehicle.
 
 **Before the driver is verified** (his application is a draft or waiting for review) it answers `200`
 with `status: AWAITING_VERIFICATION` on both directions, and nothing is bookable yet. They go live **by
-themselves** the moment he is verified (`driver_verified`), with no second tap.
+themselves** the moment he is verified (`driver_verified`), with no second tap. If the approved car has no AC, a trip that asked for AC goes live with AC off (the car decides), so it never stays waiting for that.
 
 | Code | Status | `error.fields` | Means |
 |---|---|---|---|
@@ -7312,6 +7312,7 @@ exist, and every live endpoint must be named here.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 | 🚗 **A waiting trip opens on verification even when the car has no AC.** A trip saved with the AC rule before the car was approved now goes live on `driver_verified` with AC off, instead of staying `AWAITING_VERIFICATION`. |
 | 2026-12-04 | 🏠 **Driver Home in a fixed order (H2 → H17).** `GET /driver/home` adds **`drive`** (the drive slot, with `destinationLabel` and its `card`, and `label: stopped` with `stopped {reason, sinceLocal}` for a stopped trip) and **`needsYou {count, items[]}`** (up to 2, an ended paper first, request rows with their trip). `paper_expired` now ranks first among the needs-you cards. `nextRun.cantCome[]` lists every rider who can't come, also those who said so before the day. `upNext` is unchanged. |
 | 2026-12-02 | 🕒 **A trip whenever the driver wants (owner).** No endpoint or field added. 🔴 No notice before the first drive: a trip published today drives today (`firstTrips` can start today; `firstTripSkipped` and riders-need `tooSoon` are always `null`). Riders may ask right up to the trip's departure (`booking.late_request_cutoff_minutes` 0; was 30 before her pickup). 🔴 **Start drive opens at the departure time** (`trip.start_window_minutes` 0; was 90 min before): `canStart` is `false` and `startOpensAt` equals the departure until then. A trip nobody booked can be started any time later that day and is not expired; `startDeadlines` is `null` for it. With a booked rider the not-started ladder is unchanged. |
 | 2026-12-02 | 📨 **Codes through Akedly.** Production sends the sign-in code through Akedly (WhatsApp first, SMS as the fallback). No field or endpoint changed. `POST /auth/otp/request` can also answer `429 TOO_MANY_REQUESTS` with `Retry-After` when Akedly limits the number, and `503 AUTH_OTP_DELIVERY_FAILED` when it refuses or is down. Copy should say WhatsApp or SMS. |
