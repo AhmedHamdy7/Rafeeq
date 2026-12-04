@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Domains\Commute\Models\CommuteOffer;
 use App\Domains\Identity\Enums\CapabilityStatus;
 use App\Domains\Identity\Models\User;
 use App\Domains\Identity\Models\UserCapability;
@@ -42,7 +43,8 @@ final class OnboardingStateResource extends JsonResource
 
             // What the person already saw, so a resumed sign-up does not replay it.
             'onboardingSeen' => $preference?->onboarding_seen_at !== null,
-            'driverWalkthroughSeen' => $preference?->driver_walkthrough_seen_at !== null,
+            'driverWalkthroughSeen' => $preference?->driver_walkthrough_seen_at !== null
+                || CommuteOffer::query()->where('driver_profile_id', $this->id)->exists(),
             'activeMode' => $preference?->last_active_mode?->value,
         ];
     }

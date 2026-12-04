@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Commute\Models\CommuteOffer;
+use App\Domains\Driver\Models\DriverProfile;
 use App\Domains\Identity\Enums\AccountStatus;
 use App\Domains\Identity\Enums\Capability;
 use App\Domains\Identity\Enums\CapabilityStatus;
@@ -351,4 +353,18 @@ it('switches mode both ways and reminds a driver of his published commutes', fun
     test()->withToken($token)->patchJson('/api/v1/account/preferences', ['activeMode' => 'passenger'])
         ->assertOk()
         ->assertJsonPath('data.publishedCommutesCount', 0);
+});
+
+it('counts the driver walkthrough as seen once the driver has a trip', function () {
+    $signIn = signIn();
+    $user = User::sole();
+
+    $this->withToken($signIn['session']['accessToken'])->getJson('/api/v1/account/onboarding-state')
+        ->assertOk()->assertJsonPath('data.driverWalkthroughSeen', false);
+
+    $profile = DriverProfile::factory()->create(['user_id' => $user->id]);
+    CommuteOffer::factory()->create(['driver_profile_id' => $profile->user_id]);
+
+    $this->withToken($signIn['session']['accessToken'])->getJson('/api/v1/account/onboarding-state')
+        ->assertOk()->assertJsonPath('data.driverWalkthroughSeen', true);
 });
