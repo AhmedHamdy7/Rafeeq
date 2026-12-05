@@ -115,3 +115,39 @@ it('seeds a review account that is both a verified passenger and a driver with a
     expect(User::query()->where('phone_e164', '+201099990000')->count())->toBe(1)
         ->and(Booking::query()->where('passenger_user_id', $review->id)->count())->toBe(1);
 });
+
+it('gives each extra fixed-code number its own code and sends no SMS, beside the review number', function () {
+    config(['rafeeq.auth.otp.fixed_codes' => '01011112222:123456, 01033334444:654321']);
+    app()->detectEnvironment(fn () => 'production');
+
+    $challengeId = reviewOtpRequest('+201011112222')->assertStatus(202)->json('data.challengeId');
+
+    expect($this->sender->sent)->toBe([])
+        ->and(Hash::check('123456', OtpChallenge::query()->where('phone_e164', '+201011112222')->sole()->code_hash))->toBeTrue();
+
+    test()->postJson('/api/v1/auth/otp/verify', [
+        'challengeId' => $challengeId,
+        'code' => '123456',
+        'device' => ['publicId' => 'review-device', 'platform' => 'ios'],
+    ])->assertOk();
+
+    reviewOtpRequest('01033334444')->assertStatus(202);
+    reviewOtpRequest()->assertStatus(202);
+
+    expect($this->sender->sent)->toBe([])
+        ->and(Hash::check('654321', OtpChallenge::query()->where('phone_e164', '+201033334444')->sole()->code_hash))->toBeTrue()
+        ->and(Hash::check('246810', OtpChallenge::query()->where('phone_e164', '+201099990000')->sole()->code_hash))->toBeTrue();
+});
+
+it('works with only the extra fixed-code numbers set', function () {
+    config([
+        'rafeeq.auth.otp.review_phone' => null,
+        'rafeeq.auth.otp.fixed_codes' => '01011112222:123456',
+    ]);
+
+    reviewOtpRequest('01011112222')->assertStatus(202);
+    reviewOtpRequest('01012345678')->assertStatus(202);
+
+    expect($this->sender->sent)->toHaveCount(1)
+        ->and(Hash::check('123456', OtpChallenge::query()->where('phone_e164', '+201011112222')->sole()->code_hash))->toBeTrue();
+});

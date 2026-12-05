@@ -252,14 +252,16 @@ final readonly class RequestOtpAction
      */
     private function reviewCodeFor(PhoneNumber $phone): ?string
     {
-        $reviewPhone = (string) config('rafeeq.auth.otp.review_phone');
-        $reviewCode = (string) config('rafeeq.auth.otp.review_code');
+        $reviewCode = null;
 
-        if ($reviewPhone === '' || $reviewCode === '') {
-            return null;
+        foreach ($this->fixedCodePairs() as [$reviewPhone, $code]) {
+            if ($phone->equals(PhoneNumber::fromRaw($reviewPhone))) {
+                $reviewCode = $code;
+                break;
+            }
         }
 
-        if (! $phone->equals(PhoneNumber::fromRaw($reviewPhone))) {
+        if ($reviewCode === null) {
             return null;
         }
 
@@ -278,6 +280,28 @@ final readonly class RequestOtpAction
         ]);
 
         return $reviewCode;
+    }
+
+    private function fixedCodePairs(): array
+    {
+        $pairs = [];
+
+        $reviewPhone = (string) config('rafeeq.auth.otp.review_phone');
+        $reviewCode = (string) config('rafeeq.auth.otp.review_code');
+
+        if ($reviewPhone !== '' && $reviewCode !== '') {
+            $pairs[] = [$reviewPhone, $reviewCode];
+        }
+
+        foreach (explode(',', (string) config('rafeeq.auth.otp.fixed_codes')) as $entry) {
+            $parts = array_map('trim', explode(':', $entry, 2));
+
+            if (count($parts) === 2 && $parts[0] !== '' && $parts[1] !== '') {
+                $pairs[] = $parts;
+            }
+        }
+
+        return $pairs;
     }
 
     /**

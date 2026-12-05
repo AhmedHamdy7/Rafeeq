@@ -1412,6 +1412,8 @@ return [
             'review_phone' => env('RAFEEQ_REVIEW_PHONE'),
             'review_code' => env('RAFEEQ_REVIEW_OTP'),
 
+            'fixed_codes' => env('RAFEEQ_FIXED_OTP'),
+
             // Chapter 2 §23.2 shows a six-digit code. This is the OTP, not the
             // local PIN (which is four digits per MASTER_PLAN §13).
             'length' => 6,
