@@ -19,6 +19,8 @@ use RuntimeException;
  */
 final class SignatureVirusScanner implements VirusScanner
 {
+    public function __construct(private bool $allowInProduction = false) {}
+
     /**
      * Leading bytes of the formats we accept. Anything else — including a
      * script, an archive, or a PDF with an embedded payload — is refused.
@@ -41,7 +43,7 @@ final class SignatureVirusScanner implements VirusScanner
 
     public function isClean(string $contents, string $originalName): bool
     {
-        if (app()->isProduction()) {
+        if (app()->isProduction() && ! $this->allowInProduction) {
             throw new RuntimeException(
                 'SignatureVirusScanner is a development stand-in and must never run in production. '
                 .'Configure a real engine via rafeeq.verification.virus_scanner.'

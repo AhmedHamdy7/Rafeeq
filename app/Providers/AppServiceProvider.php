@@ -150,6 +150,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(VirusScanner::class, fn () => match (config('rafeeq.verification.virus_scanner')) {
             'signature' => new SignatureVirusScanner,
+            'image' => new SignatureVirusScanner(allowInProduction: true),
             default => throw new InvalidArgumentException(
                 'Unsupported virus scanner ['.config('rafeeq.verification.virus_scanner').'].'
             ),

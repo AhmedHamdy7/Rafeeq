@@ -5,6 +5,7 @@ use App\Domains\Identity\Models\SecurityEvent;
 use App\Domains\Verification\Enums\VirusScanStatus;
 use App\Domains\Verification\Models\IdentityDocument;
 use App\Domains\Verification\Support\DocumentStorage;
+use App\Domains\Verification\Support\SignatureVirusScanner;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -284,3 +285,12 @@ function jpegWithGpsExif(): string
     // APP1 goes immediately after the SOI marker.
     return substr($image, 0, 2).$segment.substr($image, 2);
 }
+
+it('lets the image scanner run in production and still refuses non-images', function () {
+    $this->app['env'] = 'production';
+    $scanner = new SignatureVirusScanner(allowInProduction: true);
+
+    expect($scanner->isClean("\xFF\xD8\xFF\xE0jpegbytes", 'id.jpg'))->toBeTrue()
+        ->and($scanner->isClean('<?php echo 1;', 'id.jpg'))->toBeFalse()
+        ->and(fn () => (new SignatureVirusScanner)->isClean("\xFF\xD8\xFF", 'id.jpg'))->toThrow(RuntimeException::class);
+});
