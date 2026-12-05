@@ -196,3 +196,14 @@ it('does not geocode on a search, only when a point is saved', function () {
 
     Http::assertNothingSent();
 });
+
+it('lists one row for the same name within a kilometre and keeps the others', function () {
+    foreach ([[30.0710, 31.0170, 159], [30.0722, 31.0185, 1], [30.0714, 30.9716, 44]] as [$lat, $lng, $uses]) {
+        PlaceSuggestion::create(['kind' => PlaceSuggestionKind::CommutePoint, 'label' => 'Smart Village', 'lat' => $lat, 'lng' => $lng, 'uses' => $uses, 'roles' => 0, 'search_text' => 'smart village']);
+    }
+
+    $list = suggestions($this->paxToken, ['q' => 'smart'])->assertOk()->json('data');
+
+    expect($list)->toHaveCount(2)
+        ->and(collect($list)->pluck('uses')->all())->toBe([159, 44]);
+});

@@ -18,6 +18,8 @@ final class SuggestPlacesAction
 
     private const int SEARCH_BUCKET_METRES = 2000;
 
+    private const int SAME_PLACE_METRES = 1000;
+
     /**
      * @return Collection<int, array{row: PlaceSuggestion, distance: int|null}>
      */
@@ -58,8 +60,34 @@ final class SuggestPlacesAction
             ->sort(function (array $a, array $b) use ($needle, $role, $bucket): int {
                 return $this->rank($a, $needle, $role, $bucket) <=> $this->rank($b, $needle, $role, $bucket);
             })
+            ->values()
+            ->pipe(fn (Collection $sorted): Collection => $this->withoutRepeats($sorted))
             ->take($limit)
             ->values();
+    }
+
+    /**
+     * @param  Collection<int, array{row: PlaceSuggestion, distance: int|null}>  $items
+     * @return Collection<int, array{row: PlaceSuggestion, distance: int|null}>
+     */
+    private function withoutRepeats(Collection $items): Collection
+    {
+        $kept = [];
+
+        foreach ($items as $item) {
+            $name = $item['row']->localLabel();
+            $name = $name === null ? '' : PlaceNameMatch::normalise($name);
+
+            foreach ($kept as $other) {
+                if ($name !== '' && $name === $other['name'] && Haversine::between($other['at'], new Coordinate((float) $item['row']->lat, (float) $item['row']->lng))->metres <= self::SAME_PLACE_METRES) {
+                    continue 2;
+                }
+            }
+
+            $kept[] = ['name' => $name, 'at' => new Coordinate((float) $item['row']->lat, (float) $item['row']->lng), 'item' => $item];
+        }
+
+        return collect(array_column($kept, 'item'));
     }
 
     /**
