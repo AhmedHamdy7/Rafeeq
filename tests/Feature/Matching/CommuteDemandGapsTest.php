@@ -155,6 +155,17 @@ it('answers the create with the matches already found', function () {
         ->assertJsonPath('data.matchCount', 1);
 });
 
+it('does not count the commute the signed-in driver publishes themself', function () {
+    $driverToken = approvedDriver(phone: '01012345678', devicePublicId: 'driver-1');
+    $commuteId = readyCommute($driverToken, Vehicle::sole()->id);
+    test()->withToken($driverToken)->postJson("/api/v1/commutes/{$commuteId}/publish")->assertOk();
+
+    $query = '/api/v1/search/commutes/preview?'.http_build_query(searchCriteria());
+
+    test()->withToken($driverToken)->getJson($query)->assertOk()->assertJsonPath('data.count', 0);
+    test()->withToken($this->paxToken)->getJson($query)->assertOk()->assertJsonPath('data.count', 1);
+});
+
 it('adds the Greater Cairo places once', function () {
     $this->artisan('places:seed-greater-cairo')->expectsOutputToContain('26 places added')->assertSuccessful();
     $this->artisan('places:seed-greater-cairo')->expectsOutputToContain('0 places added')->assertSuccessful();

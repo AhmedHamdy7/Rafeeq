@@ -36,7 +36,10 @@ final class SearchCounts
         $key = 'search-count:'.$parsed->signature((string) $passenger->id).':'.SupplyVersion::of($parsed->origin);
         $ttl = max(1, (int) PlatformSetting::value('search.count_cache_seconds', config('rafeeq.search.count_cache_seconds')));
 
-        return (int) Cache::remember($key, $ttl, fn (): int => count(app(SearchCommutesAction::class)->execute($passenger, $parsed)));
+        return (int) Cache::remember($key, $ttl, fn (): int => count(array_filter(
+            app(SearchCommutesAction::class)->execute($passenger, $parsed),
+            fn ($result): bool => $result->offer->driver_profile_id !== $passenger->id,
+        )));
     }
 
     /**
